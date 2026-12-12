@@ -11,8 +11,6 @@ concurrency:
 jobs:
   test:
     uses: ./.github/workflows/test.yml
-    with:
-      skip-mobile-builds: true
 
   prepare-release:
     needs: test
