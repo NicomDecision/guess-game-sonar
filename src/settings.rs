@@ -5,10 +5,32 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::Lang;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum ThemePref {
-  Light,
-  Dark,
+  // Persisted ids stay "dark"/"light" for existing settings files.
+  #[serde(rename = "dark")]
+  Abyss,
+  #[serde(rename = "light")]
+  Arctic,
+  #[serde(rename = "magma")]
+  Magma,
+  #[serde(rename = "solstice")]
+  Solstice,
+  #[serde(rename = "voltaic")]
+  Voltaic,
+  #[serde(rename = "cypress")]
+  Cypress,
+  #[serde(rename = "blossom")]
+  Blossom,
+}
+
+impl ThemePref {
+  // Brightness is fixed per theme; GPUI still needs a matching ThemeMode.
+  pub fn is_dark(self) -> bool {
+    matches!(
+      self,
+      ThemePref::Abyss | ThemePref::Magma | ThemePref::Voltaic | ThemePref::Cypress
+    )
+  }
 }
 
 // None = follow system.
@@ -79,7 +101,7 @@ mod tests {
     let path = dir.join("settings.json");
     let settings = Settings {
       language: Some(Lang::Uk),
-      theme: Some(ThemePref::Light),
+      theme: Some(ThemePref::Arctic),
     };
     settings.save(&path);
     assert_eq!(Settings::load(&path), settings);
