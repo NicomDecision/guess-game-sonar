@@ -28,14 +28,14 @@ runs:
       id: package
       shell: bash
       run: |
-        xcodebuild -project ios/GuessGame.xcodeproj \
-          -scheme GuessGame \
+        xcodebuild -project ios/GuessGameSonar.xcodeproj \
+          -scheme GuessGameSonar \
           -destination 'generic/platform=iOS' \
           -configuration Release \
           -derivedDataPath ios/build \
           CODE_SIGNING_ALLOWED=NO build
-        test -d ios/build/Build/Products/Release-iphoneos/GuessGame.app
+        test -d ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app
         mkdir Payload
-        cp -R ios/build/Build/Products/Release-iphoneos/GuessGame.app Payload/
-        ditto -c -k --sequesterRsrc --keepParent Payload guess-game-ios-unsigned.ipa
-        echo "ipa-path=guess-game-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"
+        cp -R ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app Payload/
+        ditto -c -k --sequesterRsrc --keepParent Payload guess-game-sonar-ios-unsigned.ipa
+        echo "ipa-path=guess-game-sonar-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"

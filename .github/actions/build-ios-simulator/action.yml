@@ -29,13 +29,13 @@ runs:
       shell: bash
       run: |
         # The project's pre-build script compiles the Rust static library.
-        xcodebuild -project ios/GuessGame.xcodeproj \
-          -scheme GuessGame \
+        xcodebuild -project ios/GuessGameSonar.xcodeproj \
+          -scheme GuessGameSonar \
           -destination 'generic/platform=iOS Simulator' \
           -configuration Release \
           -derivedDataPath ios/build-sim \
           CODE_SIGNING_ALLOWED=NO build
-        APP=ios/build-sim/Build/Products/Release-iphonesimulator/GuessGame.app
+        APP=ios/build-sim/Build/Products/Release-iphonesimulator/GuessGameSonar.app
         test -d "$APP"
-        ditto -c -k --sequesterRsrc --keepParent "$APP" guess-game-ios-simulator.zip
-        echo "zip-path=guess-game-ios-simulator.zip" >> "$GITHUB_OUTPUT"
+        ditto -c -k --sequesterRsrc --keepParent "$APP" guess-game-sonar-ios-simulator.zip
+        echo "zip-path=guess-game-sonar-ios-simulator.zip" >> "$GITHUB_OUTPUT"

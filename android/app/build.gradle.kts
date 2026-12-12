@@ -10,11 +10,11 @@ val abis = (providers.gradleProperty("abi").orNull?.takeIf { it.isNotBlank() } ?
   .filter { it.isNotEmpty() }
 
 android {
-  namespace = "com.nicomua.guessgame"
+  namespace = "com.nicomua.guessgamesonar"
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "com.nicomua.guessgame"
+    applicationId = "com.nicomua.guessgamesonar"
     minSdk = 26
     targetSdk = 35
     versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orNull?.toIntOrNull() ?: 1
@@ -22,7 +22,7 @@ android {
     ndk {
       abiFilters += abis
     }
-    manifestPlaceholders["nativeLibraryName"] = "guess_game"
+    manifestPlaceholders["nativeLibraryName"] = "guess_game_sonar"
   }
 
   buildTypes {

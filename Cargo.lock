@@ -3263,7 +3263,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "guess-game"
+name = "guess-game-sonar"
 version = "0.2.5"
 dependencies = [
  "clap",

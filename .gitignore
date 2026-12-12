@@ -5,7 +5,7 @@
 mobile-rust/target/
 android/.idea/
 android/.gradle/
-/ios/GuessGame.xcodeproj/
+/ios/GuessGameSonar.xcodeproj/
 /ios/Info.plist
 /ios/build/
 .DS_Store

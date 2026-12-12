@@ -3,7 +3,7 @@
 #
 #   script/push-vphone.sh [APP.ipa] [--cid N]
 #
-# With no APP.ipa it downloads guess-game-ios-unsigned.ipa from the newest
+# With no APP.ipa it downloads guess-game-sonar-ios-unsigned.ipa from the newest
 # release into IPA_DIR, then runs (as in the vphone docs):
 #
 #   $VPHONE_LINUX/tools/install-ipa.py <ipa> --cid N
@@ -12,7 +12,7 @@
 #   VPHONE_LINUX  vphone-linux checkout next to this repo (default: ../vphone-linux)
 #   IPA_DIR       where the release .ipa is cached (default: ../ios-device-ipa)
 #   CID           guest vsock CID (default: 3)
-#   REPO_SLUG     GitHub repo holding the release (default: NicomUA/rust-learn)
+#   REPO_SLUG     GitHub repo holding the release (default: NicomDecision/guess-game-sonar)
 #   VPHONE_IPA    path to an existing .ipa (skips the download)
 #   VPHONE_REFRESH  set to 1 to re-download an already-cached .ipa
 set -euo pipefail
@@ -20,8 +20,8 @@ set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 vphone="${VPHONE_LINUX:-$repo_root/../vphone-linux}"
 ipa_dir="${IPA_DIR:-$repo_root/../ios-device-ipa}"
-repo_slug="${REPO_SLUG:-NicomUA/rust-learn}"
-asset="guess-game-ios-unsigned.ipa"
+repo_slug="${REPO_SLUG:-NicomDecision/guess-game-sonar}"
+asset="guess-game-sonar-ios-unsigned.ipa"
 cid="${CID:-3}"
 ipa=""
 
