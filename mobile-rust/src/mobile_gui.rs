@@ -122,10 +122,8 @@ impl MobileGuessGameSonar {
       .map(Settings::load)
       .unwrap_or_default();
     i18n::apply(settings.language);
-    match settings.theme {
-      Some(ThemePref::Light) => Theme::change(ThemeMode::Light, None, cx),
-      Some(ThemePref::Dark) => Theme::change(ThemeMode::Dark, None, cx),
-      None => {}
+    if let Some(theme) = settings.theme {
+      Theme::change(theme_mode(theme), None, cx);
     }
 
     let this = Self {
@@ -387,8 +385,7 @@ impl MobileGuessGameSonar {
     self.settings.theme = theme;
     self.persist_settings();
     match theme {
-      Some(ThemePref::Light) => Theme::change(ThemeMode::Light, None, cx),
-      Some(ThemePref::Dark) => Theme::change(ThemeMode::Dark, None, cx),
+      Some(theme) => Theme::change(theme_mode(theme), None, cx),
       None => Theme::sync_system_appearance(Some(window), cx),
     }
     cx.notify();
@@ -1460,46 +1457,101 @@ impl MobileGuessGameSonar {
           ),
       );
 
-    let theme_row = div()
-      .w_full()
-      .flex()
-      .flex_col()
-      .gap(px(6.0))
-      .child(section_label(t!("settings.theme").to_string()))
-      .child(
-        div()
-          .flex()
-          .flex_wrap()
-          .gap(px(8.0))
-          .child(
-            option_style(
-              t!("settings.follow_system").to_string(),
-              self.settings.theme.is_none(),
+    let theme_row =
+      div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(6.0))
+        .child(section_label(t!("settings.theme").to_string()))
+        .child(
+          div()
+            .flex()
+            .flex_wrap()
+            .gap(px(8.0))
+            .child(
+              option_style(
+                t!("settings.follow_system").to_string(),
+                self.settings.theme.is_none(),
+              )
+              .id("m-theme-follow")
+              .on_click(cx.listener(|this, _, window, cx| this.set_theme(None, window, cx))),
             )
-            .id("m-theme-follow")
-            .on_click(cx.listener(|this, _, window, cx| this.set_theme(None, window, cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.theme_dark").to_string(),
-              self.settings.theme == Some(ThemePref::Dark),
+            .child(
+              option_style(
+                t!("settings.theme_dark").to_string(),
+                self.settings.theme == Some(ThemePref::Abyss),
+              )
+              .id("m-theme-dark")
+              .on_click(
+                cx.listener(|this, _, window, cx| {
+                  this.set_theme(Some(ThemePref::Abyss), window, cx)
+                }),
+              ),
             )
-            .id("m-theme-dark")
-            .on_click(
-              cx.listener(|this, _, window, cx| this.set_theme(Some(ThemePref::Dark), window, cx)),
+            .child(
+              option_style(
+                t!("settings.theme_light").to_string(),
+                self.settings.theme == Some(ThemePref::Arctic),
+              )
+              .id("m-theme-light")
+              .on_click(cx.listener(|this, _, window, cx| {
+                this.set_theme(Some(ThemePref::Arctic), window, cx)
+              })),
+            )
+            .child(
+              option_style(
+                t!("settings.theme_magma").to_string(),
+                self.settings.theme == Some(ThemePref::Magma),
+              )
+              .id("m-theme-magma")
+              .on_click(
+                cx.listener(|this, _, window, cx| {
+                  this.set_theme(Some(ThemePref::Magma), window, cx)
+                }),
+              ),
+            )
+            .child(
+              option_style(
+                t!("settings.theme_solstice").to_string(),
+                self.settings.theme == Some(ThemePref::Solstice),
+              )
+              .id("m-theme-solstice")
+              .on_click(cx.listener(|this, _, window, cx| {
+                this.set_theme(Some(ThemePref::Solstice), window, cx)
+              })),
+            )
+            .child(
+              option_style(
+                t!("settings.theme_voltaic").to_string(),
+                self.settings.theme == Some(ThemePref::Voltaic),
+              )
+              .id("m-theme-voltaic")
+              .on_click(cx.listener(|this, _, window, cx| {
+                this.set_theme(Some(ThemePref::Voltaic), window, cx)
+              })),
+            )
+            .child(
+              option_style(
+                t!("settings.theme_cypress").to_string(),
+                self.settings.theme == Some(ThemePref::Cypress),
+              )
+              .id("m-theme-cypress")
+              .on_click(cx.listener(|this, _, window, cx| {
+                this.set_theme(Some(ThemePref::Cypress), window, cx)
+              })),
+            )
+            .child(
+              option_style(
+                t!("settings.theme_blossom").to_string(),
+                self.settings.theme == Some(ThemePref::Blossom),
+              )
+              .id("m-theme-blossom")
+              .on_click(cx.listener(|this, _, window, cx| {
+                this.set_theme(Some(ThemePref::Blossom), window, cx)
+              })),
             ),
-          )
-          .child(
-            option_style(
-              t!("settings.theme_light").to_string(),
-              self.settings.theme == Some(ThemePref::Light),
-            )
-            .id("m-theme-light")
-            .on_click(
-              cx.listener(|this, _, window, cx| this.set_theme(Some(ThemePref::Light), window, cx)),
-            ),
-          ),
-      );
+        );
 
     let back = div()
       .id("m-settings-back")
@@ -2538,7 +2590,7 @@ impl Render for MobileGuessGameSonar {
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::new(dark);
+    let palette = GuiPalette::for_theme(self.settings.theme, dark);
 
     if let Some(flight) = &mut self.flight
       && flight.to.is_none()
@@ -2627,6 +2679,14 @@ impl Render for MobileGuessGameSonar {
     }
 
     app
+  }
+}
+
+fn theme_mode(theme: ThemePref) -> ThemeMode {
+  if theme.is_dark() {
+    ThemeMode::Dark
+  } else {
+    ThemeMode::Light
   }
 }
 
@@ -2806,7 +2866,7 @@ mod tests {
     });
     cx.update(|_, cx| {
       game.update(cx, |game, _| {
-        game.settings.theme = Some(super::ThemePref::Dark)
+        game.settings.theme = Some(super::ThemePref::Abyss)
       });
     });
     cx.update(|_, cx| {
