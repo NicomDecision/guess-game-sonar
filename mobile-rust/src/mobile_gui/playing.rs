@@ -397,7 +397,7 @@ impl MobileGuessGameSonar {
       }
       for &g in state.guesses.iter().take(shown).rev() {
         chip_numbers.push(Some(g));
-        let hidden = self.flight.as_ref().is_some_and(|f| f.number == g);
+        let hidden = self.app.flight.as_ref().is_some_and(|f| f.number == g);
         let dir = state.direction_of(g);
         let (arrow, color, is_win) = match dir {
           GuessDirection::Low => ("▲", palette.cold, false),
@@ -562,10 +562,10 @@ impl MobileGuessGameSonar {
                 .position(|n| *n == number)
                 .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
             };
-            let was_transitioning = this.transition.is_some();
+            let was_transitioning = this.app.transition.is_some();
             this.guess(number, cx);
             let still_playing = matches!(
-              &this.screen,
+              &this.app.screen,
               Screen::Playing { state, .. } if !state.won() && !state.lost()
             );
             if let Some(from) = from
@@ -573,7 +573,7 @@ impl MobileGuessGameSonar {
               && !was_transitioning
               && !cx.reduce_motion()
             {
-              this.flight = Some(GuessFlight {
+              this.app.flight = Some(GuessFlight {
                 number,
                 from,
                 to: None,

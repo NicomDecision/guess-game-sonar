@@ -53,7 +53,7 @@ impl GuessGameSonarApp {
           .child(
             option_style(
               t!("settings.follow_system").to_string(),
-              self.settings.language.is_none(),
+              self.app.settings.language.is_none(),
             )
             .id("lang-follow")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(None, cx))),
@@ -61,7 +61,7 @@ impl GuessGameSonarApp {
           .child(
             option_style(
               t!("settings.english").to_string(),
-              self.settings.language == Some(Lang::En),
+              self.app.settings.language == Some(Lang::En),
             )
             .id("lang-en")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::En), cx))),
@@ -69,7 +69,7 @@ impl GuessGameSonarApp {
           .child(
             option_style(
               t!("settings.ukrainian").to_string(),
-              self.settings.language == Some(Lang::Uk),
+              self.app.settings.language == Some(Lang::Uk),
             )
             .id("lang-uk")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Uk), cx))),
@@ -77,7 +77,7 @@ impl GuessGameSonarApp {
           .child(
             option_style(
               t!("settings.french").to_string(),
-              self.settings.language == Some(Lang::Fr),
+              self.app.settings.language == Some(Lang::Fr),
             )
             .id("lang-fr")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Fr), cx))),
@@ -85,7 +85,7 @@ impl GuessGameSonarApp {
           .child(
             option_style(
               t!("settings.spanish").to_string(),
-              self.settings.language == Some(Lang::Es),
+              self.app.settings.language == Some(Lang::Es),
             )
             .id("lang-es")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Es), cx))),
@@ -107,7 +107,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.follow_system").to_string(),
-                self.settings.theme.is_none(),
+                self.app.settings.theme.is_none(),
               )
               .id("theme-follow")
               .on_click(cx.listener(|this, _, window, cx| this.set_theme(None, window, cx))),
@@ -115,7 +115,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_dark").to_string(),
-                self.settings.theme == Some(ThemePref::Abyss),
+                self.app.settings.theme == Some(ThemePref::Abyss),
               )
               .id("theme-dark")
               .on_click(
@@ -127,7 +127,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_light").to_string(),
-                self.settings.theme == Some(ThemePref::Arctic),
+                self.app.settings.theme == Some(ThemePref::Arctic),
               )
               .id("theme-light")
               .on_click(cx.listener(|this, _, window, cx| {
@@ -137,7 +137,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_magma").to_string(),
-                self.settings.theme == Some(ThemePref::Magma),
+                self.app.settings.theme == Some(ThemePref::Magma),
               )
               .id("theme-magma")
               .on_click(
@@ -149,7 +149,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_solstice").to_string(),
-                self.settings.theme == Some(ThemePref::Solstice),
+                self.app.settings.theme == Some(ThemePref::Solstice),
               )
               .id("theme-solstice")
               .on_click(cx.listener(|this, _, window, cx| {
@@ -159,7 +159,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_voltaic").to_string(),
-                self.settings.theme == Some(ThemePref::Voltaic),
+                self.app.settings.theme == Some(ThemePref::Voltaic),
               )
               .id("theme-voltaic")
               .on_click(cx.listener(|this, _, window, cx| {
@@ -169,7 +169,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_cypress").to_string(),
-                self.settings.theme == Some(ThemePref::Cypress),
+                self.app.settings.theme == Some(ThemePref::Cypress),
               )
               .id("theme-cypress")
               .on_click(cx.listener(|this, _, window, cx| {
@@ -179,7 +179,7 @@ impl GuessGameSonarApp {
             .child(
               option_style(
                 t!("settings.theme_blossom").to_string(),
-                self.settings.theme == Some(ThemePref::Blossom),
+                self.app.settings.theme == Some(ThemePref::Blossom),
               )
               .id("theme-blossom")
               .on_click(cx.listener(|this, _, window, cx| {
@@ -338,13 +338,13 @@ impl GuessGameSonarApp {
             t!("custom.min").to_string(),
             min.to_string(),
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, .. } = &mut this.screen {
+              if let Screen::CustomSetup { min, .. } = &mut this.app.screen {
                 *min = min.saturating_sub(5).max(1);
                 cx.notify();
               }
             }),
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.screen {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
                 *min = (*min + 5).min(max.saturating_sub(1));
                 cx.notify();
               }
@@ -356,13 +356,13 @@ impl GuessGameSonarApp {
             t!("custom.max").to_string(),
             max.to_string(),
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.screen {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
                 *max = max.saturating_sub(10).max(min.saturating_add(1));
                 cx.notify();
               }
             }),
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { max, .. } = &mut this.screen {
+              if let Screen::CustomSetup { max, .. } = &mut this.app.screen {
                 *max = (*max + 10).min(250);
                 cx.notify();
               }
@@ -374,7 +374,7 @@ impl GuessGameSonarApp {
             t!("custom.tries").to_string(),
             tries_label,
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.screen {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
                 *max_attempts = match *max_attempts {
                   Some(n) if n > 1 => Some(n - 1),
                   Some(_) => None,
@@ -384,7 +384,7 @@ impl GuessGameSonarApp {
               }
             }),
             Box::new(|this, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.screen {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
                 *max_attempts = match *max_attempts {
                   Some(n) => Some((n + 1).min(50)),
                   None => Some(1),

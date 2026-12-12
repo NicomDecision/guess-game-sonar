@@ -1,6 +1,7 @@
-use crate::game::{GameState, GuessDirection, GuessResult, Level, PlayerStats, default_stats_path};
-use crate::i18n::{self, Lang};
-use crate::settings::{Settings, ThemePref, default_settings_path};
+use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition, guess_feedback};
+use crate::game::{GameState, GuessDirection, Level, PlayerStats};
+use crate::i18n::Lang;
+use crate::settings::ThemePref;
 use rust_i18n::t;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -42,7 +43,7 @@ const CONTENT_GAP: f32 = 14.0;
 actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
 
 fn key_bindings() -> [KeyBinding; 4] {
-  let quit_key: &'static str = if cfg!(target_os = "macos") {
+  let quit_key = if cfg!(target_os = "macos") {
     "cmd-q"
   } else {
     "ctrl-q"
@@ -55,58 +56,11 @@ fn key_bindings() -> [KeyBinding; 4] {
   ]
 }
 
-#[derive(Clone)]
-enum Screen {
-  Menu {
-    selected: usize,
-  },
-  Playing {
-    level: Level,
-    level_key: String,
-    state: GameState,
-  },
-  Stats,
-  CustomSetup {
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
-  },
-  Settings,
-}
-
-#[derive(Clone, Copy)]
-enum ScreenFade {
-  None,
-  Out,
-  In,
-}
-
-struct Transition {
-  started: std::time::Instant,
-  target: Screen,
-}
-
-struct GuessFlight {
-  number: u8,
-  from: Bounds<Pixels>,
-  to: Option<Bounds<Pixels>>,
-  started: Option<Instant>,
-}
-
 pub struct GuessGameSonarApp {
-  screen: Screen,
-  transition: Option<Transition>,
+  app: AppState,
   focus_handle: FocusHandle,
-  tick: u64,
   win_selected: usize,
   confirm_quit: bool,
-  stats: PlayerStats,
-  stats_path: Option<std::path::PathBuf>,
-  settings: Settings,
-  settings_path: Option<std::path::PathBuf>,
-  settings_return: Option<Screen>,
-  flight: Option<GuessFlight>,
-  win_started: Option<Instant>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
@@ -116,58 +70,39 @@ pub struct GuessGameSonarApp {
 impl GuessGameSonarApp {
   pub fn new(initial_level: Option<Level>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     cx.bind_keys(key_bindings());
-    let stats_path = default_stats_path();
-    let stats = stats_path
-      .as_deref()
-      .map(PlayerStats::load)
-      .unwrap_or_default();
-    let settings_path = default_settings_path();
-    let settings = settings_path
-      .as_deref()
-      .map(Settings::load)
-      .unwrap_or_default();
-    i18n::apply(settings.language);
-    match settings.theme {
-      Some(theme) => Theme::change(theme_mode(theme), None, cx),
-      None => Theme::sync_system_appearance(Some(window), cx),
-    }
-    let screen = match initial_level {
+    // Follow the OS appearance from the first frame. Without this the palette
+    // stays on the default light theme until the user picks a theme manually.
+    Theme::sync_system_appearance(Some(window), cx);
+    let start = match initial_level {
       Some(level) => playing_screen(level),
       None => Screen::Menu { selected: 0 },
     };
-    let focus_handle = cx.focus_handle();
-    window.focus(&focus_handle, cx);
+    let this = Self {
+      app: AppState::load(start),
+      focus_handle: cx.focus_handle(),
+      win_selected: 0,
+      confirm_quit: false,
+      candidate_numbers: Rc::new(RefCell::new(Vec::new())),
+      candidate_bounds: Rc::new(RefCell::new(Vec::new())),
+      chip_numbers: Rc::new(RefCell::new(Vec::new())),
+      chip_bounds: Rc::new(RefCell::new(Vec::new())),
+    };
+    if let Some(theme) = this.app.settings.theme {
+      Theme::change(theme_mode(theme), None, cx);
+    }
     cx.observe_window_appearance(window, |this, window, cx| {
-      if this.settings.theme.is_none() {
+      if this.app.settings.theme.is_none() {
         Theme::sync_system_appearance(Some(window), cx);
         cx.notify();
       }
     })
     .detach();
-
-    Self {
-      screen,
-      transition: None,
-      focus_handle,
-      tick: 0,
-      win_selected: 0,
-      confirm_quit: false,
-      stats,
-      stats_path,
-      settings,
-      settings_path,
-      settings_return: None,
-      flight: None,
-      win_started: None,
-      candidate_numbers: Rc::new(RefCell::new(Vec::new())),
-      candidate_bounds: Rc::new(RefCell::new(Vec::new())),
-      chip_numbers: Rc::new(RefCell::new(Vec::new())),
-      chip_bounds: Rc::new(RefCell::new(Vec::new())),
-    }
+    window.focus(&this.focus_handle, cx);
+    this
   }
 
   fn start_game(&mut self, level: Level, window: &mut Window, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
       return;
     }
@@ -175,8 +110,8 @@ impl GuessGameSonarApp {
     self.win_selected = 0;
     // Replaying from the win/loss modal refreshes the play screen in place;
     // only moving from the menu runs the radar morph.
-    if matches!(self.screen, Screen::Playing { .. }) {
-      self.screen = target;
+    if matches!(self.app.screen, Screen::Playing { .. }) {
+      self.app.start_game(level);
       window.focus(&self.focus_handle, cx);
       cx.notify();
     } else {
@@ -187,24 +122,22 @@ impl GuessGameSonarApp {
   // Restart the current game with the same bounds and attempt limit, keeping
   // the level key (so a custom game stays custom instead of falling back).
   fn replay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
       return;
     }
-    if let Screen::Playing { state, .. } = &mut self.screen {
-      *state = state.restart();
-      self.win_selected = 0;
-      window.focus(&self.focus_handle, cx);
-      cx.notify();
-    }
+    self.app.replay();
+    self.win_selected = 0;
+    window.focus(&self.focus_handle, cx);
+    cx.notify();
   }
 
   fn begin_transition(&mut self, target: Screen, window: &mut Window, cx: &mut Context<Self>) {
     if cx.reduce_motion() {
-      self.screen = target;
+      self.app.screen = target;
     } else {
-      self.transition = Some(Transition {
-        started: std::time::Instant::now(),
+      self.app.transition = Some(Transition {
+        started: Instant::now(),
         target,
       });
     }
@@ -213,63 +146,40 @@ impl GuessGameSonarApp {
   }
 
   fn finish_transition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if let Some(trans) = self.transition.take() {
-      self.screen = trans.target;
+    if let Some(trans) = self.app.transition.take() {
+      self.app.screen = trans.target;
       window.focus(&self.focus_handle, cx);
       cx.notify();
     }
   }
 
   fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
       return;
     }
-    match self.screen {
-      Screen::Playing { .. } => {
-        self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
-      }
-      Screen::Menu { .. } => {}
-      Screen::Stats | Screen::CustomSetup { .. } | Screen::Settings => {
-        self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
-      }
+    if !matches!(self.app.screen, Screen::Menu { .. }) {
+      self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
     }
   }
 
   fn guess(&mut self, number: u8, window: &mut Window, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
       return;
     }
-    let Screen::Playing {
-      level_key, state, ..
-    } = &mut self.screen
-    else {
-      return;
-    };
-    if state.won() || state.lost() {
+    if let Screen::Playing { state, .. } = &mut self.app.screen
+      && state.won() | state.lost()
+    {
       return;
     }
-    if state.max <= 10 && state.guesses.contains(&number) {
-      return;
-    }
-
-    let result = state.guess(number);
-    match result {
-      GuessResult::Won { attempts } => {
-        self.stats.record_win(level_key, attempts);
-        if let Some(path) = &self.stats_path {
-          self.stats.save(path);
-        }
-        self.win_started = Some(Instant::now());
-      }
-      GuessResult::Lost { .. } => {
-        self.stats.record_loss(level_key);
-        if let Some(path) = &self.stats_path {
-          self.stats.save(path);
-        }
-      }
-      _ => {}
+    if self.app.guess(number).is_none()
+      && let Screen::Playing { state, message, .. } = &mut self.app.screen
+      && !(state.won() || state.lost())
+      && number >= state.min
+      && number <= state.max
+    {
+      *message = guess_feedback(number, state);
     }
     cx.notify();
   }
@@ -282,43 +192,24 @@ impl GuessGameSonarApp {
     window: &mut Window,
     cx: &mut Context<Self>,
   ) {
-    let state = GameState::new_custom(min, max, max_attempts);
     self.win_selected = 0;
-    self.screen = Screen::Playing {
-      level: Level::Hard,
-      level_key: "Custom".to_string(),
-      state,
-    };
+    self.app.start_custom_game(min, max, max_attempts);
     window.focus(&self.focus_handle, cx);
     cx.notify();
   }
 
   fn trigger_hint(&mut self, cx: &mut Context<Self>) {
-    if let Screen::Playing { state, .. } = &mut self.screen
-      && !state.won()
-      && !state.lost()
-    {
-      state.use_hint();
-      cx.notify();
-    }
-  }
-
-  fn persist_settings(&self) {
-    if let Some(path) = &self.settings_path {
-      self.settings.save(path);
-    }
+    self.app.trigger_hint();
+    cx.notify();
   }
 
   fn set_language(&mut self, language: Option<Lang>, cx: &mut Context<Self>) {
-    self.settings.language = language;
-    self.persist_settings();
-    i18n::apply(language);
+    self.app.set_language(language);
     cx.notify();
   }
 
   fn set_theme(&mut self, theme: Option<ThemePref>, window: &mut Window, cx: &mut Context<Self>) {
-    self.settings.theme = theme;
-    self.persist_settings();
+    self.app.set_theme(theme);
     match theme {
       Some(theme) => Theme::change(theme_mode(theme), None, cx),
       None => Theme::sync_system_appearance(Some(window), cx),
@@ -327,21 +218,21 @@ impl GuessGameSonarApp {
   }
 
   fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
     }
-    if matches!(self.screen, Screen::Settings) {
+    if matches!(self.app.screen, Screen::Settings) {
       return;
     }
-    self.settings_return = Some(self.screen.clone());
+    self.app.remember_settings_return();
     self.begin_transition(Screen::Settings, window, cx);
   }
 
   fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-    let target = self
-      .settings_return
-      .take()
-      .unwrap_or(Screen::Menu { selected: 0 });
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    let target = self.app.take_settings_return(Screen::Menu { selected: 0 });
     self.begin_transition(target, window, cx);
   }
 
@@ -360,13 +251,13 @@ impl GuessGameSonarApp {
       return;
     }
 
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(window, cx);
       return;
     }
 
     if key == "escape" {
-      if matches!(self.screen, Screen::Playing { .. }) {
+      if matches!(self.app.screen, Screen::Playing { .. }) {
         self.show_menu(window, cx);
         return;
       }
@@ -375,7 +266,7 @@ impl GuessGameSonarApp {
       return;
     }
 
-    match &mut self.screen {
+    match &mut self.app.screen {
       Screen::Menu { selected } => match key {
         "1" => self.start_game(Level::Easy, window, cx),
         "2" => self.start_game(Level::Medium, window, cx),
@@ -445,24 +336,25 @@ impl Focusable for GuessGameSonarApp {
 
 impl Render for GuessGameSonarApp {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-    let radar_visible = matches!(self.screen, Screen::Menu { .. })
+    let radar_visible = matches!(self.app.screen, Screen::Menu { .. })
       || self
+        .app
         .transition
         .as_ref()
         .is_some_and(|t| matches!(t.target, Screen::Menu { .. }));
     let animate = radar_visible
-      || matches!(&self.screen, Screen::Playing { state, .. } if state.won() || state.lost());
+      || matches!(&self.app.screen, Screen::Playing { state, .. } if state.won() || state.lost());
     if animate && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
-        this.tick = this.tick.wrapping_add(1);
+        this.app.tick = this.app.tick.wrapping_add(1);
         cx.notify();
       });
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.settings.theme, dark);
+    let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
 
-    if let Some(flight) = &mut self.flight
+    if let Some(flight) = &mut self.app.flight
       && flight.to.is_none()
       && !cx.reduce_motion()
     {
@@ -476,7 +368,7 @@ impl Render for GuessGameSonarApp {
     }
 
     let viewport = window.viewport_size();
-    let body = match &self.transition {
+    let body = match &self.app.transition {
       Some(trans) => self.render_transition(
         trans,
         f32::from(viewport.width),
@@ -484,13 +376,14 @@ impl Render for GuessGameSonarApp {
         palette,
         cx,
       ),
-      None => self.render_screen(&self.screen, palette, ScreenFade::None, cx),
+      None => self.render_screen(&self.app.screen, palette, ScreenFade::None, cx),
     };
 
-    if self.transition.is_some() && !cx.reduce_motion() {
+    if self.app.transition.is_some() && !cx.reduce_motion() {
       // Watchdog only: the visuals run on GPUI's own animations.
       cx.on_next_frame(window, |this, window, cx| {
         let done = this
+          .app
           .transition
           .as_ref()
           .is_none_or(|t| t.started.elapsed() >= TRANSITION_DURATION);
@@ -501,22 +394,23 @@ impl Render for GuessGameSonarApp {
       });
     }
 
-    if self.flight.is_some() && !cx.reduce_motion() {
+    if self.app.flight.is_some() && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
+          .app
           .flight
           .as_ref()
           .is_some_and(|f| f.started.is_some_and(|s| s.elapsed() >= FLIGHT_DURATION));
         if done {
-          this.flight = None;
+          this.app.flight = None;
         }
         cx.notify();
       });
     }
 
     let win_modal = !self.confirm_quit
-      && self.transition.is_none()
-      && matches!(&self.screen, Screen::Playing { state, .. } if state.won());
+      && self.app.transition.is_none()
+      && matches!(&self.app.screen, Screen::Playing { state, .. } if state.won());
     let mut root = div()
       .relative()
       .key_context(if win_modal {
@@ -543,7 +437,12 @@ impl Render for GuessGameSonarApp {
       .child(self.render_title_bar(palette, cx))
       .child(body);
 
-    if let Some(flight) = &self.flight
+    // Full-window confetti sits above the screen content but below the modal.
+    if let Some(progress) = self.win_fanfare_progress(cx) {
+      root = root.child(fanfare_canvas(palette, progress));
+    }
+
+    if let Some(flight) = &self.app.flight
       && let Some(to) = &flight.to
     {
       root = root.child(self.render_guess_flight(palette, flight, to));
@@ -564,6 +463,7 @@ fn playing_screen(level: Level) -> Screen {
     level,
     level_key,
     state,
+    message: String::new(),
   }
 }
 
@@ -587,7 +487,6 @@ fn full_anim() -> Animation {
   Animation::new(TRANSITION_DURATION).with_easing(ease_in_out)
 }
 
-// Content leaves during the first 60% of the morph, enters during the last 40%.
 fn content_out_anim() -> Animation {
   Animation::new(TRANSITION_DURATION).with_easing(content_out_progress)
 }
@@ -608,54 +507,64 @@ fn ease_in_out(d: f32) -> f32 {
   if d < 0.5 {
     2.0 * d * d
   } else {
-    let x = -2.0 * d + 2.0;
-    1.0 - x * x * 0.5
+    1.0 - (-2.0 * d + 2.0).powi(2) / 2.0
   }
 }
 
 fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, sweep_angle: f32, color: Hsla) {
-  let mut sweep = PathBuilder::fill();
-  sweep.move_to(point(px(cx), px(cy)));
-  let steps = 18;
+  let mut path = PathBuilder::fill();
+  path.move_to(point(px(cx), px(cy)));
+  let steps = 24;
   for i in 0..=steps {
-    let a = sweep_angle + (i as f32 / steps as f32) * 0.65;
-    sweep.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+    let a = sweep_angle + (i as f32 / steps as f32) * 0.8;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
   }
-  sweep.close();
-  if let Ok(path) = sweep.build() {
+  path.close();
+  if let Ok(path) = path.build() {
     window.paint_path(path, color);
   }
 }
 
 fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
-  let mut builder = PathBuilder::stroke(px(width));
+  let mut path = PathBuilder::stroke(px(width));
+  path.move_to(point(px(cx + r), px(cy)));
   let steps = 48;
-  for i in 0..=steps {
-    let a = (i as f32 / steps as f32) * std::f32::consts::TAU;
-    let p = point(px(cx + r * a.cos()), px(cy + r * a.sin()));
-    if i == 0 {
-      builder.move_to(p);
-    } else {
-      builder.line_to(p);
-    }
+  for i in 1..=steps {
+    let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
   }
-  if let Ok(path) = builder.build() {
+  if let Ok(path) = path.build() {
     window.paint_path(path, color);
   }
 }
 
+// Victory confetti: rings and particles burst from the window centre and
+// fall towards the bottom edge, under everything else in the root.
 fn fanfare_canvas(palette: GuiPalette, progress: f32) -> impl IntoElement {
   canvas(
-    |_, _, _| {},
-    move |bounds, _, window, _| {
+    move |bounds, _, _| (bounds.size, progress),
+    move |_, (canvas_size, progress), window, _| {
       if progress >= 1.0 {
         return;
       }
-      let w = f32::from(bounds.size.width);
-      let h = f32::from(bounds.size.height);
-      let cx = f32::from(bounds.origin.x) + w * 0.5;
-      let cy = f32::from(bounds.origin.y) + h * 0.5;
-      let reach = w.min(h) * 0.7;
+      let (w, h) = (f32::from(canvas_size.width), f32::from(canvas_size.height));
+      let (cx, cy) = (w / 2.0, h * 0.42);
+
+      // Expanding rings.
+      for (i, delay) in [0.0_f32, 0.18, 0.36].into_iter().enumerate() {
+        let t = ((progress - delay) / (1.0 - delay)).clamp(0.0, 1.0);
+        if t > 0.0 && t < 1.0 {
+          let r = 20.0 + t * w.min(h) * 0.45;
+          let alpha = (1.0 - t) * 0.5;
+          let color: Hsla = if i % 2 == 0 {
+            rgba(with_alpha(palette.win, (alpha * 255.0) as u8)).into()
+          } else {
+            rgba(with_alpha(palette.accent, (alpha * 255.0) as u8)).into()
+          };
+          paint_circle_stroke(window, cx, cy, r, 2.0, color);
+        }
+      }
+
       let colors = [
         palette.win,
         palette.accent,
@@ -663,38 +572,23 @@ fn fanfare_canvas(palette: GuiPalette, progress: f32) -> impl IntoElement {
         palette.warm,
         palette.hot,
       ];
-      for ring in 0..2 {
-        let start = ring as f32 * 0.12;
-        let local = ((progress - start).max(0.0) / (1.0 - start)).min(1.0);
-        if local <= 0.0 || local >= 1.0 {
-          continue;
-        }
-        let alpha = ((1.0 - local) * 140.0) as u8;
-        paint_circle_stroke(
-          window,
-          cx,
-          cy,
-          reach * (0.15 + local * 0.85),
-          2.0,
-          rgba(with_alpha(palette.win, alpha)).into(),
-        );
-      }
-      for i in 0..28 {
+      let reach = w.min(h) * 0.7;
+      let ease = 1.0 - (1.0 - progress).powi(2);
+      for i in 0..36 {
         let angle = i as f32 * 2.399963;
         let speed = 0.55 + (i % 5) as f32 * 0.08;
-        let x = cx + angle.cos() * speed * reach * progress;
+        let x = cx + angle.cos() * speed * reach * ease;
         let y =
-          cy + (angle.sin() * speed - 0.45) * reach * progress + reach * progress * progress * 0.9;
-        let dot = (i % 3) as f32 * 2.0 + 3.0;
+          cy + (angle.sin() * speed - 0.35) * reach * ease + reach * progress * progress * 1.1;
+        let dot = 8.0 + (i % 4) as f32 * 2.5;
         let alpha = ((1.0 - progress) * 255.0) as u8;
         let color = colors[i % colors.len()];
         let dot_bounds = Bounds {
-          origin: point(px(x), px(y)),
+          origin: point(px(x - dot * 0.5), px(y - dot * 0.5)),
           size: size(px(dot), px(dot)),
         };
-        window.paint_quad(
-          fill(dot_bounds, rgba(with_alpha(color, alpha))).corner_radii(px(dot * 0.25)),
-        );
+        window
+          .paint_quad(fill(dot_bounds, rgba(with_alpha(color, alpha))).corner_radii(px(dot * 0.5)));
       }
     },
   )
