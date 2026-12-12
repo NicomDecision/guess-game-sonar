@@ -23,7 +23,7 @@ Two independent crates, not a Cargo workspace:
 
 Run Cargo commands in each directory or use `--manifest-path`.
 
-`mobile-rust/src/game.rs`, `mobile-rust/src/gui_theme.rs`, `mobile-rust/src/i18n.rs`, and `mobile-rust/src/settings.rs` are symlinks into root `src/`; `mobile-rust/locales` symlinks to root `locales/`. Edit the root files; do not replace the symlinks with copies.
+`mobile-rust/src/game.rs`, `mobile-rust/src/app.rs`, `mobile-rust/src/gui_theme.rs`, `mobile-rust/src/i18n.rs`, and `mobile-rust/src/settings.rs` are symlinks into root `src/`; `mobile-rust/locales` symlinks to root `locales/`. Edit the root files; do not replace the symlinks with copies.
 
 ## Commands
 
@@ -67,6 +67,7 @@ src/
   main.rs            # entry point, clap args, GUI default / --cli dispatch
   lib.rs             # inits i18n; exports cli, game, gui, i18n, settings
   game.rs            # game logic (GameState, modes, buttons) + unit tests
+  app.rs             # shared frontend state: screens, transitions, stats writes
   gui.rs             # GPUI Kit desktop frontend root
   gui/               # menu, playing, stats, settings, modals, shell renderers
   gui_theme.rs       # color palette
@@ -83,6 +84,7 @@ mobile-rust/
   src/lib.rs         # Android/iOS entry points, bundled fonts, iOS panic guard
   src/mobile_gui.rs  # touch-first mobile frontend root, settings screen
   src/mobile_gui/    # menu, playing, stats, settings, modals, shell renderers
+  src/app.rs         # symlink -> ../../src/app.rs
   src/game.rs        # symlink -> ../../src/game.rs
   src/gui_theme.rs   # symlink -> ../../src/gui_theme.rs
   src/i18n.rs        # symlink -> ../../src/i18n.rs
@@ -108,7 +110,7 @@ ios/                 # XcodeGen + UIKit host
 
 - Game logic lives in `src/game.rs`; all frontends consume it. Do not reimplement rules in a UI.
 - `mobile-rust/src/lib.rs` allows dead code on non-mobile host builds so mobile UI modules compile on Linux. Do not remove that attribute.
-- Desktop GUI uses `gpui-kit` 0.12.0. `mobile-rust` pins `gpui-pre` 0.3.10 and `gpui-kit`/`gpui-mobile` git revisions for the experimental mobile backend. Do not bump mobile deps casually.
+- Desktop GUI uses `gpui-kit` git `ae6a3fdf…` (0.8.x on `gpui-pre` 0.3.10), pinned to the mobile backend so both crates share `src/app.rs`. Moving either pin means moving both; desktop `src/gui/` renders against the shared state.
 - Android requires JDK 17, minSdk 26, compile/target SDK 35, and NDK 27.2.12479018. Build only `arm64-v8a`; x86_64 emulators are unsupported. `RUST_FONTCONFIG_DLOPEN=on` is required for the native build.
 - Android uses AGP 8.9.2 with the Gradle 9.6.0 wrapper; the committed Gradle daemon criteria request JDK 25, while CI installs JDK 17. Release APKs are debug-signed. They are not update-compatible across CI runs; configure a private key before distribution. Set `APP_VERSION` to override the Gradle `versionName`.
 - No persistent release keystore is configured in the repository or CI. Do not claim update-safe releases until signing is implemented.

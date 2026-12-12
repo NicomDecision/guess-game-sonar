@@ -2,7 +2,10 @@ use super::*;
 
 impl GuessGameSonarApp {
   pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> TitleBar {
-    let diff_fade = match (&self.screen, self.transition.as_ref().map(|t| &t.target)) {
+    let diff_fade = match (
+      &self.app.screen,
+      self.app.transition.as_ref().map(|t| &t.target),
+    ) {
       (Screen::Menu { .. }, Some(Screen::Playing { .. })) => Some(ScreenFade::In),
       (Screen::Playing { .. }, Some(Screen::Menu { .. })) => Some(ScreenFade::Out),
       (Screen::Playing { .. }, _) => Some(ScreenFade::None),
@@ -98,6 +101,7 @@ impl GuessGameSonarApp {
         level,
         level_key,
         state,
+        ..
       } => self.render_playing(palette, *level, level_key, state, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
       Screen::CustomSetup {
@@ -118,7 +122,7 @@ impl GuessGameSonarApp {
     cx: &mut Context<Self>,
   ) -> AnyElement {
     let morph = matches!(
-      (&self.screen, &trans.target),
+      (&self.app.screen, &trans.target),
       (Screen::Menu { .. }, Screen::Playing { .. }) | (Screen::Playing { .. }, Screen::Menu { .. })
     );
     if !morph {
@@ -126,7 +130,7 @@ impl GuessGameSonarApp {
         .size_full()
         .flex()
         .flex_col()
-        .child(self.render_screen(&self.screen, palette, ScreenFade::None, cx))
+        .child(self.render_screen(&self.app.screen, palette, ScreenFade::None, cx))
         .with_animation("trans-fade-out", content_out_anim(), |el, d| {
           el.opacity(1.0 - d)
         });
@@ -175,7 +179,7 @@ impl GuessGameSonarApp {
     const RADAR_ALPHA: u8 = 0x38;
     const RING_ALPHA: u8 = 0xE6;
 
-    let sweep_angle = (self.tick as f32 * 0.025) % std::f32::consts::TAU;
+    let sweep_angle = (self.app.tick as f32 * 0.025) % std::f32::consts::TAU;
     let sweep_color: Hsla = rgba(with_alpha(palette.accent, 0x24)).into();
 
     let mut radar_layer = div().absolute().top_0().left_0().w_full().h_full();
@@ -305,7 +309,7 @@ impl GuessGameSonarApp {
 
     radar_layer = radar_layer.child(h_line).child(v_line).child(sweep);
 
-    let source = self.render_screen(&self.screen, palette, ScreenFade::Out, cx);
+    let source = self.render_screen(&self.app.screen, palette, ScreenFade::Out, cx);
     let destination = self.render_screen(&trans.target, palette, ScreenFade::In, cx);
 
     div()

@@ -7,7 +7,7 @@ impl MobileGuessGameSonar {
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> gpui::AnyElement {
-    let sweep_angle = (self.tick as f32 * 0.025) % std::f32::consts::TAU;
+    let sweep_angle = (self.app.tick as f32 * 0.025) % std::f32::consts::TAU;
     let stroke_color: Hsla = rgba(with_alpha(palette.accent, 0x38)).into();
     let sweep_color: Hsla = rgba(with_alpha(palette.accent, 0x24)).into();
 
@@ -194,7 +194,7 @@ impl MobileGuessGameSonar {
               .text_color(rgb(palette.accent))
               .child(t!("menu.custom_short").to_string())
               .on_click(cx.listener(|this, _, _, cx| {
-                this.screen = Screen::CustomSetup {
+                this.app.screen = Screen::CustomSetup {
                   min: 1,
                   max: 100,
                   max_attempts: Some(10),
@@ -215,7 +215,7 @@ impl MobileGuessGameSonar {
               .text_xs()
               .font_weight(FontWeight::BOLD)
               .text_color(rgb(palette.foreground))
-              .child(t!("menu.stats_compact", count = self.stats.current_streak).to_string())
+              .child(t!("menu.stats_compact", count = self.app.stats.current_streak).to_string())
               .on_click(cx.listener(|this, _, _, cx| {
                 this.begin_transition(Screen::Stats, cx);
               })),

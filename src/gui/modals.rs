@@ -1,23 +1,26 @@
 use super::*;
 
 impl GuessGameSonarApp {
+  // Full-screen confetti behind the victory card. Painted by the root so it
+  // covers the whole window, not only the modal's padded inner box.
+  pub(super) fn win_fanfare_progress(&self, cx: &Context<Self>) -> Option<f32> {
+    if cx.reduce_motion() {
+      return None;
+    }
+    let start = self.app.win_started?;
+    let elapsed = start.elapsed().as_secs_f32();
+    if elapsed >= FANFARE_DURATION.as_secs_f32() {
+      return None;
+    }
+    Some(elapsed / FANFARE_DURATION.as_secs_f32())
+  }
+
   pub(super) fn render_win_modal(
     &self,
     palette: GuiPalette,
     state: &GameState,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    let fanfare = if cx.reduce_motion() {
-      1.0
-    } else {
-      self
-        .win_started
-        .map(|start| {
-          (start.elapsed().as_secs_f32() % FANFARE_DURATION.as_secs_f32())
-            / FANFARE_DURATION.as_secs_f32()
-        })
-        .unwrap_or(0.0)
-    };
     let win_hex = palette.win;
 
     let lock_reticle = canvas(
@@ -77,7 +80,6 @@ impl GuessGameSonarApp {
       .items_center()
       .justify_center()
       .px(px(20.0))
-      .child(fanfare_canvas(palette, fanfare))
       .child(
         div()
           .relative()

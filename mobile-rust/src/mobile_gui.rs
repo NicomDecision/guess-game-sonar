@@ -1,12 +1,11 @@
-use crate::game::{
-  GameState, GuessDirection, GuessResult, Level, PlayerStats, Proximity, default_stats_path,
-};
+use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition};
+use crate::game::{GameState, GuessDirection, Level};
 use crate::gui_theme::{
   GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
   with_alpha,
 };
-use crate::i18n::{self, Lang};
-use crate::settings::{Settings, ThemePref, default_settings_path};
+use crate::i18n::Lang;
+use crate::settings::ThemePref;
 use gpui::{
   AnimationExt, BorderStyle, Bounds, Context, Edges, FontWeight, Hsla, PathBuilder, Pixels, Render,
   Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
@@ -27,7 +26,9 @@ mod stats;
 const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
+#[cfg(target_os = "android")]
 const ANDROID_STATUS_BAR_FALLBACK: f32 = 24.0;
+#[cfg(target_os = "android")]
 const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 // Keep the guess history row (track dots + chips) to one row so the page
 // height stays put while playing.
@@ -43,58 +44,12 @@ const PILL_HEIGHT: f32 = 28.0;
 const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 12.0;
 
-#[derive(Clone)]
-enum Screen {
-  Difficulty,
-  Playing {
-    level: Level,
-    level_key: String,
-    state: GameState,
-    message: String,
-  },
-  Stats,
-  CustomSetup {
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
-  },
-  Settings,
-}
-
-#[derive(Clone, Copy)]
-enum ScreenFade {
-  None,
-  Out,
-  In,
-}
-
-struct Transition {
-  started: std::time::Instant,
-  target: Screen,
-}
-
-struct GuessFlight {
-  number: u8,
-  from: Bounds<Pixels>,
-  to: Option<Bounds<Pixels>>,
-  started: Option<Instant>,
-}
-
 pub struct MobileGuessGameSonar {
-  screen: Screen,
-  transition: Option<Transition>,
-  tick: u64,
-  settings: Settings,
-  settings_path: Option<std::path::PathBuf>,
-  settings_return: Option<Screen>,
-  flight: Option<GuessFlight>,
-  win_started: Option<Instant>,
+  app: AppState,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
-  stats: PlayerStats,
-  stats_path: Option<std::path::PathBuf>,
   #[cfg(target_os = "android")]
   created_at: std::time::Instant,
 }
@@ -115,40 +70,17 @@ impl MobileGuessGameSonar {
       }
     }
 
-    let stats_path = default_stats_path();
-    let stats = stats_path
-      .as_deref()
-      .map(PlayerStats::load)
-      .unwrap_or_default();
-    let settings_path = default_settings_path();
-    // Ignore real settings.json in tests.
-    #[cfg(test)]
-    let settings = Settings::default();
-    #[cfg(not(test))]
-    let settings = settings_path
-      .as_deref()
-      .map(Settings::load)
-      .unwrap_or_default();
-    i18n::apply(settings.language);
-    if let Some(theme) = settings.theme {
+    let app = AppState::load(Screen::Menu { selected: 0 });
+    if let Some(theme) = app.settings.theme {
       Theme::change(theme_mode(theme), None, cx);
     }
 
     let this = Self {
-      screen: Screen::Difficulty,
-      transition: None,
-      tick: 0,
-      settings,
-      settings_path,
-      settings_return: None,
-      flight: None,
-      win_started: None,
+      app,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
-      stats,
-      stats_path,
       #[cfg(target_os = "android")]
       created_at: std::time::Instant::now(),
     };
@@ -168,7 +100,7 @@ impl MobileGuessGameSonar {
     .detach();
     #[cfg(not(target_os = "ios"))]
     cx.observe_window_appearance(window, |this, window, cx| {
-      if this.settings.theme.is_none() {
+      if this.app.settings.theme.is_none() {
         Theme::sync_system_appearance(Some(window), cx);
         cx.notify();
       }
@@ -179,7 +111,7 @@ impl MobileGuessGameSonar {
 
   #[cfg(any(target_os = "ios", feature = "test-support"))]
   fn sync_ios_appearance(&self, dark: bool, cx: &mut Context<Self>) {
-    if self.settings.theme.is_none() {
+    if self.app.settings.theme.is_none() {
       Theme::change(
         if dark {
           ThemeMode::Dark
@@ -194,72 +126,38 @@ impl MobileGuessGameSonar {
   }
 
   fn start_game(&mut self, level: Level, cx: &mut Context<Self>) {
-    let state = GameState::new(level);
-    let message = match level {
-      Level::Easy => t!("play.start_easy").to_string(),
-      Level::Medium => t!("play.start_medium").to_string(),
-      Level::Hard => t!("play.start_hard").to_string(),
-      Level::Extreme => t!("play.start_extreme").to_string(),
-    };
-    let level_key = level.stat_key().to_string();
-    let target = Screen::Playing {
-      level,
-      level_key,
-      state,
-      message,
-    };
+    let target = playing_screen(level);
     // Replaying from the win modal refreshes the play screen in place; only a
     // move from the difficulty menu needs the radar morph.
-    if matches!(self.screen, Screen::Playing { .. }) {
-      self.transition = None;
-      self.screen = target;
+    if matches!(self.app.screen, Screen::Playing { .. }) {
+      self.app.transition = None;
+      self.app.start_game(level);
       cx.notify();
     } else {
       self.begin_transition(target, cx);
     }
   }
 
-  // Restart the current game with the same bounds and attempt limit, keeping
-  // the level key (so a custom game stays custom instead of falling back).
+  // Restart the current game with the same bounds and attempt limit.
   fn replay(&mut self, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(cx);
       return;
     }
-    if let Screen::Playing {
-      level,
-      level_key,
-      state,
-      message,
-    } = &mut self.screen
-    {
-      let custom = level_key == "Custom";
-      let fresh = state.restart();
-      *message = if custom {
-        t!("play.start_custom", min = fresh.min, max = fresh.max).to_string()
-      } else {
-        match *level {
-          Level::Easy => t!("play.start_easy").to_string(),
-          Level::Medium => t!("play.start_medium").to_string(),
-          Level::Hard => t!("play.start_hard").to_string(),
-          Level::Extreme => t!("play.start_extreme").to_string(),
-        }
-      };
-      *state = fresh;
-      cx.notify();
-    }
+    self.app.replay();
+    cx.notify();
   }
 
   // Swap screens, morphing the sonar ring between them. A tap that arrives
   // mid-morph just completes it and is swallowed.
   fn begin_transition(&mut self, target: Screen, cx: &mut Context<Self>) {
     if cx.reduce_motion() {
-      self.screen = target;
-    } else if self.transition.is_some() {
+      self.app.screen = target;
+    } else if self.app.transition.is_some() {
       self.finish_transition(cx);
     } else {
-      self.transition = Some(Transition {
-        started: std::time::Instant::now(),
+      self.app.transition = Some(Transition {
+        started: Instant::now(),
         target,
       });
     }
@@ -267,72 +165,22 @@ impl MobileGuessGameSonar {
   }
 
   fn finish_transition(&mut self, cx: &mut Context<Self>) {
-    if let Some(trans) = self.transition.take() {
-      self.screen = trans.target;
+    if let Some(trans) = self.app.transition.take() {
+      self.app.screen = trans.target;
       cx.notify();
     }
   }
 
   fn show_menu(&mut self, cx: &mut Context<Self>) {
-    self.begin_transition(Screen::Difficulty, cx);
+    self.begin_transition(Screen::Menu { selected: 0 }, cx);
   }
 
   fn guess(&mut self, number: u8, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(cx);
       return;
     }
-    if let Screen::Playing {
-      level_key,
-      state,
-      message,
-      ..
-    } = &mut self.screen
-    {
-      if state.won() || state.lost() {
-        return;
-      }
-      if state.max <= 10 && state.guesses.contains(&number) {
-        return;
-      }
-      match state.guess(number) {
-        GuessResult::OutOfRange => *message = t!("play.out_of_range").to_string(),
-        GuessResult::Won { attempts } => {
-          *message = t!("play.won_msg", number = number).to_string();
-          self.stats.record_win(level_key, attempts);
-          if let Some(path) = &self.stats_path {
-            self.stats.save(path);
-          }
-          self.win_started = Some(Instant::now());
-        }
-        GuessResult::Lost { .. } => {
-          *message = t!("loss.detail", secret = state.secret).to_string();
-          self.stats.record_loss(level_key);
-          if let Some(path) = &self.stats_path {
-            self.stats.save(path);
-          }
-        }
-        GuessResult::TooLow | GuessResult::TooHigh => {
-          let dir = if number < state.secret {
-            t!("play.dir_low").to_string()
-          } else {
-            t!("play.dir_high").to_string()
-          };
-          let suffix = match state.proximity() {
-            Proximity::Hot => t!("play.hot_suffix").to_string(),
-            Proximity::Warm => t!("play.warm_suffix").to_string(),
-            _ => t!("play.cold_suffix").to_string(),
-          };
-          *message = t!(
-            "play.feedback",
-            number = number,
-            dir = dir.as_str(),
-            suffix = suffix.as_str()
-          )
-          .to_string();
-        }
-      }
-    }
+    self.app.guess(number);
     cx.notify();
   }
 
@@ -350,43 +198,35 @@ impl MobileGuessGameSonar {
       .text_color(rgb(palette.foreground))
       .cursor_pointer()
       .active(|s| s.text_color(rgb(palette.accent)))
-      .child("⚙")
+      .child("\u{2699}")
       .on_click(cx.listener(|this, _, _, cx| {
         this.open_settings(cx);
       }))
   }
 
   fn open_settings(&mut self, cx: &mut Context<Self>) {
-    if self.transition.is_some() {
+    if self.app.transition.is_some() {
       self.finish_transition(cx);
     }
-    if !matches!(self.screen, Screen::Settings) {
-      self.settings_return = Some(self.screen.clone());
-    }
+    self.app.remember_settings_return();
     self.begin_transition(Screen::Settings, cx);
   }
 
   fn close_settings(&mut self, cx: &mut Context<Self>) {
-    let target = self.settings_return.take().unwrap_or(Screen::Difficulty);
+    if self.app.transition.is_some() {
+      self.finish_transition(cx);
+    }
+    let target = self.app.take_settings_return(Screen::Menu { selected: 0 });
     self.begin_transition(target, cx);
   }
 
-  fn persist_settings(&self) {
-    if let Some(path) = &self.settings_path {
-      self.settings.save(path);
-    }
-  }
-
   fn set_language(&mut self, language: Option<Lang>, cx: &mut Context<Self>) {
-    self.settings.language = language;
-    self.persist_settings();
-    i18n::apply(language);
+    self.app.set_language(language);
     cx.notify();
   }
 
   fn set_theme(&mut self, theme: Option<ThemePref>, window: &mut Window, cx: &mut Context<Self>) {
-    self.settings.theme = theme;
-    self.persist_settings();
+    self.app.set_theme(theme);
     match theme {
       Some(theme) => Theme::change(theme_mode(theme), None, cx),
       None => Theme::sync_system_appearance(Some(window), cx),
@@ -395,13 +235,8 @@ impl MobileGuessGameSonar {
   }
 
   fn trigger_hint(&mut self, cx: &mut Context<Self>) {
-    if let Screen::Playing { state, .. } = &mut self.screen
-      && !state.won()
-      && !state.lost()
-    {
-      state.use_hint();
-      cx.notify();
-    }
+    self.app.trigger_hint();
+    cx.notify();
   }
 
   fn start_custom_game(
@@ -411,19 +246,24 @@ impl MobileGuessGameSonar {
     max_attempts: Option<usize>,
     cx: &mut Context<Self>,
   ) {
-    let state = GameState::new_custom(min, max, max_attempts);
-    self.transition = None;
-    self.screen = Screen::Playing {
-      level: Level::Hard,
-      level_key: "Custom".to_string(),
-      state,
-      message: t!("play.start_custom", min = min, max = max).to_string(),
-    };
+    self.app.transition = None;
+    self.app.start_custom_game(min, max, max_attempts);
     cx.notify();
   }
 }
 
 // Top safe-area inset (status bar / notch) in logical pixels.
+fn playing_screen(level: Level) -> Screen {
+  let state = GameState::new(level);
+  let level_key = level.stat_key().to_string();
+  Screen::Playing {
+    level,
+    level_key,
+    state,
+    message: String::new(),
+  }
+}
+
 fn status_bar_inset() -> f32 {
   #[cfg(target_os = "android")]
   {
@@ -488,27 +328,28 @@ impl MobileGuessGameSonar {
 
 impl Render for MobileGuessGameSonar {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-    let radar_visible = matches!(self.screen, Screen::Difficulty)
+    let radar_visible = matches!(self.app.screen, Screen::Menu { selected: 0 })
       || self
+        .app
         .transition
         .as_ref()
-        .is_some_and(|t| matches!(t.target, Screen::Difficulty));
+        .is_some_and(|t| matches!(t.target, Screen::Menu { selected: 0 }));
     let animate = radar_visible
-      || matches!(&self.screen, Screen::Playing { state, .. } if state.won() || state.lost());
+      || matches!(&self.app.screen, Screen::Playing { state, .. } if state.won() || state.lost());
     let waiting_for_insets = self.waiting_for_insets();
     if (animate || waiting_for_insets) && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         if !this.waiting_for_insets() {
-          this.tick = this.tick.wrapping_add(1);
+          this.app.tick = this.app.tick.wrapping_add(1);
         }
         cx.notify();
       });
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.settings.theme, dark);
+    let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
 
-    if let Some(flight) = &mut self.flight
+    if let Some(flight) = &mut self.app.flight
       && flight.to.is_none()
       && !cx.reduce_motion()
     {
@@ -533,7 +374,7 @@ impl Render for MobileGuessGameSonar {
 
     let top_pad = status_bar_inset() + 8.0;
     let viewport = window.viewport_size();
-    let body = match &self.transition {
+    let body = match &self.app.transition {
       Some(trans) => self.render_transition(
         trans,
         f32::from(viewport.width),
@@ -541,13 +382,14 @@ impl Render for MobileGuessGameSonar {
         palette,
         cx,
       ),
-      None => self.render_screen(&self.screen, palette, cx, ScreenFade::None),
+      None => self.render_screen(&self.app.screen, palette, cx, ScreenFade::None),
     };
 
-    if self.transition.is_some() && !cx.reduce_motion() {
+    if self.app.transition.is_some() && !cx.reduce_motion() {
       // Watchdog only: the visuals run on GPUI's own animations.
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
+          .app
           .transition
           .as_ref()
           .is_none_or(|t| t.started.elapsed() >= TRANSITION_DURATION);
@@ -558,14 +400,15 @@ impl Render for MobileGuessGameSonar {
       });
     }
 
-    if self.flight.is_some() && !cx.reduce_motion() {
+    if self.app.flight.is_some() && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
+          .app
           .flight
           .as_ref()
           .is_some_and(|f| f.started.is_some_and(|s| s.elapsed() >= FLIGHT_DURATION));
         if done {
-          this.flight = None;
+          this.app.flight = None;
         }
         cx.notify();
       });
@@ -588,7 +431,7 @@ impl Render for MobileGuessGameSonar {
           .child(body),
       );
 
-    if let Some(flight) = &self.flight
+    if let Some(flight) = &self.app.flight
       && let Some(to) = &flight.to
     {
       app = app.child(self.render_guess_flight(palette, flight, to));
@@ -774,7 +617,7 @@ mod tests {
     });
     cx.update(|_, cx| {
       game.update(cx, |game, _| {
-        game.settings.theme = Some(super::ThemePref::Abyss)
+        game.app.settings.theme = Some(super::ThemePref::Abyss)
       });
     });
     cx.update(|_, cx| {
