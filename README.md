@@ -189,14 +189,16 @@ src/
   main.rs            # args; GUI default / --cli dispatch
   lib.rs             # exports cli, game, gui
   game.rs            # game logic + unit tests
-  gui.rs             # GPUI Kit desktop frontend
+  gui.rs             # GPUI Kit desktop frontend root
+  gui/               # per-screen renderers and widgets
   gui_theme.rs       # palette
   cli.rs             # Ratatui frontend
   splash_title.txt   # title art
 
 mobile-rust/
   src/lib.rs         # Android/iOS entry points, fonts, iOS panic guard
-  src/mobile_gui.rs  # touch-first mobile frontend
+  src/mobile_gui.rs  # touch-first mobile frontend root
+  src/mobile_gui/    # per-screen renderers and widgets
   src/game.rs        # symlink to ../../src/game.rs
   src/gui_theme.rs   # symlink to ../../src/gui_theme.rs
   assets/fonts/      # bundled DejaVu Sans Mono

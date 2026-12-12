@@ -67,7 +67,8 @@ src/
   main.rs            # entry point, clap args, GUI default / --cli dispatch
   lib.rs             # inits i18n; exports cli, game, gui, i18n, settings
   game.rs            # game logic (GameState, modes, buttons) + unit tests
-  gui.rs             # GPUI Kit desktop frontend
+  gui.rs             # GPUI Kit desktop frontend root
+  gui/               # menu, playing, stats, settings, modals, shell renderers
   gui_theme.rs       # color palette
   cli.rs             # Ratatui terminal frontend
   i18n.rs            # Lang, system-locale detection, fallback, key-parity test
@@ -80,7 +81,8 @@ locales/
   es.yml             # Spanish strings
 mobile-rust/
   src/lib.rs         # Android/iOS entry points, bundled fonts, iOS panic guard
-  src/mobile_gui.rs  # touch-first mobile frontend, settings screen
+  src/mobile_gui.rs  # touch-first mobile frontend root, settings screen
+  src/mobile_gui/    # menu, playing, stats, settings, modals, shell renderers
   src/game.rs        # symlink -> ../../src/game.rs
   src/gui_theme.rs   # symlink -> ../../src/gui_theme.rs
   src/i18n.rs        # symlink -> ../../src/i18n.rs
