@@ -1,6 +1,4 @@
-use crate::game::{
-  GameState, GuessDirection, GuessResult, Level, MODES, PlayerStats, default_stats_path,
-};
+use crate::game::{GameState, GuessDirection, GuessResult, Level, PlayerStats, default_stats_path};
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, ThemePref, default_settings_path};
 use rust_i18n::t;
@@ -10,14 +8,12 @@ use std::time::Instant;
 #[path = "gui_theme.rs"]
 mod gui_theme;
 use gpui_kit::{
-  component::{
-    TitleBar,
-    theme::{Theme, ThemeMode},
-  },
+  component::{TitleBar, theme::Theme},
   *,
 };
 use gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, with_alpha,
+  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
+  with_alpha,
 };
 
 const MONO_FONT: &str = if cfg!(target_os = "macos") {
@@ -383,11 +379,11 @@ impl GuessGameSonarApp {
           cx.notify();
         }
         "down" | "j" => {
-          *selected = (*selected + 1).min(MODES.len() - 1);
+          *selected = (*selected + 1).min(Level::ALL.len() - 1);
           cx.notify();
         }
         "enter" => {
-          let level = MODES[*selected].level;
+          let level = Level::ALL[*selected];
           self.start_game(level, window, cx);
         }
         _ => {}
@@ -810,10 +806,9 @@ impl GuessGameSonarApp {
     let radar = matches!(fade, ScreenFade::None).then(|| radar_bg.into_any_element());
 
     let mut cards = div().w_full().flex().flex_col().gap(px(11.0));
-    for (index, mode) in MODES.iter().enumerate() {
-      let badge = mode.level.difficulty_meta();
+    for (index, &level) in Level::ALL.iter().enumerate() {
+      let badge = level.difficulty_meta();
       let is_selected = index == selected;
-      let level = mode.level;
       let extreme = matches!(level, Level::Extreme);
 
       cards = cards.child(
@@ -862,7 +857,7 @@ impl GuessGameSonarApp {
                   .text_base()
                   .font_weight(FontWeight::BOLD)
                   .text_color(rgb(palette.foreground))
-                  .child(mode.level.label()),
+                  .child(level.label()),
               )
               .child(
                 div()
@@ -2796,22 +2791,9 @@ impl Render for GuessGameSonarApp {
   }
 }
 
-fn theme_mode(theme: ThemePref) -> ThemeMode {
-  if theme.is_dark() {
-    ThemeMode::Dark
-  } else {
-    ThemeMode::Light
-  }
-}
-
 fn playing_screen(level: Level) -> Screen {
   let state = GameState::new(level);
-  let level_key = MODES
-    .iter()
-    .find(|m| std::mem::discriminant(&m.level) == std::mem::discriminant(&level))
-    .map(|m| m.name)
-    .unwrap_or("Custom")
-    .to_string();
+  let level_key = level.stat_key().to_string();
   Screen::Playing {
     level,
     level_key,
