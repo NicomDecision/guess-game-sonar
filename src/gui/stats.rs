@@ -10,7 +10,13 @@ impl GuessGameSonarApp {
 
     let mut rows = Vec::new();
     for (name, label) in &entries {
-      let s = self.stats.by_level.get(name).cloned().unwrap_or_default();
+      let s = self
+        .app
+        .stats
+        .by_level
+        .get(name)
+        .cloned()
+        .unwrap_or_default();
       let untouched = s.games_played == 0;
       let label_color = if untouched {
         palette.muted
@@ -109,9 +115,15 @@ impl GuessGameSonarApp {
               .font_family(MONO_FONT)
               .text_xs()
               .text_color(rgb(palette.foreground))
-              .child(t!("stats.current_streak", count = self.stats.current_streak).to_string())
+              .child(
+                t!(
+                  "stats.current_streak",
+                  count = self.app.stats.current_streak
+                )
+                .to_string(),
+              )
               .child("·")
-              .child(t!("stats.best_streak", count = self.stats.best_streak).to_string()),
+              .child(t!("stats.best_streak", count = self.app.stats.best_streak).to_string()),
           )
           .children(rows)
           .child(
@@ -151,9 +163,9 @@ impl GuessGameSonarApp {
                   .text_color(rgb(palette.muted))
                   .child(t!("stats.reset").to_string())
                   .on_click(cx.listener(|this, _, _, cx| {
-                    this.stats = PlayerStats::default();
-                    if let Some(path) = &this.stats_path {
-                      this.stats.save(path);
+                    this.app.stats = PlayerStats::default();
+                    if let Some(path) = &this.app.stats_path {
+                      this.app.stats.save(path);
                     }
                     cx.notify();
                   })),

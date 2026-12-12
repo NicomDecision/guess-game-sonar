@@ -11,6 +11,7 @@ impl MobileGuessGameSonar {
       1.0
     } else {
       self
+        .app
         .win_started
         .map(|start| {
           (start.elapsed().as_secs_f32() % FANFARE_DURATION.as_secs_f32())
