@@ -4,7 +4,7 @@ Guidance for AI coding agents working in this repository.
 
 ## Project
 
-Number-guessing game (`guess-game`) with three frontends over one game core:
+Number-guessing game (`guess-game-sonar`) with three frontends over one game core:
 
 - **Desktop GUI** — GPUI Kit, default.
 - **Terminal CLI** — Ratatui + crossterm, selected with `--cli`.
@@ -18,8 +18,8 @@ Rust 2024 edition; use current stable Rust. The minimum supported Rust version i
 
 Two independent crates, not a Cargo workspace:
 
-- `Cargo.toml` (root) — package `guess-game`, desktop + CLI binary.
-- `mobile-rust/Cargo.toml` — package `guess-game-android`, a `cdylib`/`staticlib` for Android and iOS.
+- `Cargo.toml` (root) — package `guess-game-sonar`, desktop + CLI binary.
+- `mobile-rust/Cargo.toml` — package `guess-game-sonar-android`, a `cdylib`/`staticlib` for Android and iOS.
 
 Run Cargo commands in each directory or use `--manifest-path`.
 
@@ -51,7 +51,7 @@ cargo fmt --all
 
 # iOS project (macOS)
 (cd ios && xcodegen generate --spec project.yml)
-xcodebuild -project ios/GuessGame.xcodeproj -scheme GuessGame -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
 ## Code style
@@ -95,7 +95,7 @@ ios/                 # XcodeGen + UIKit host
 
 - Supported languages are English (`en`) and Ukrainian (`uk`). `src/i18n.rs` detects the OS locale with `sys-locale` (desktop, Android, and iOS), maps `uk*` to Ukrainian, and falls back to English for everything else. Missing keys fall back through `rust-i18n`'s `fallback = "en"`.
 - `rust_i18n::i18n!("locales", fallback = "en")` is invoked once in each crate root (`src/lib.rs`, `mobile-rust/src/lib.rs`). Strings live in `locales/en.yml` / `locales/uk.yml` as flat dotted keys; keep the two files' key sets identical (enforced by a test in `src/i18n.rs`).
-- User overrides are stored in `~/.guess-game/settings.json` via `src/settings.rs`: `language` and `theme`, each `null` meaning "follow system". The file sits beside `stats.json`.
+- User overrides are stored in `~/.guess-game-sonar/settings.json` via `src/settings.rs`: `language` and `theme`, each `null` meaning "follow system". The file sits beside `stats.json`.
 - All three frontends have a Settings screen (desktop: title-bar gear + menu entry; mobile: settings pill; CLI: menu entry exposing language only — the terminal has no theme). Selecting a language or theme applies immediately and is persisted.
 - Keep `PlayerStats.by_level` keys and `level_key` as canonical English (`Level::stat_key()`, `Mode.name`). Localize only for display (`Level::label()`, `Level::difficulty_meta()`, `Level::pill_label()`, `Proximity::label()`); translating persisted keys would orphan saved stats.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.

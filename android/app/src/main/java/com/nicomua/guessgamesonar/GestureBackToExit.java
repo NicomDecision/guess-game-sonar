@@ -1,4 +1,4 @@
-package com.nicomua.guessgame;
+package com.nicomua.guessgamesonar;
 
 final class GestureBackToExit {
     private static final long CONFIRM_INTERVAL_MS = 2_000;

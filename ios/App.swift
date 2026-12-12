@@ -1,7 +1,7 @@
 import UIKit
 import os
 
-private let startupLogger = Logger(subsystem: "com.nicomua.guessgame", category: "startup")
+private let startupLogger = Logger(subsystem: "com.nicomua.guessgamesonar", category: "startup")
 
 /// Launch failure whose message is shown on the error screen.
 private struct StartupFailure: Error {
@@ -63,16 +63,16 @@ private final class GPUIEmbeddedView: UIView {
     /// Starts GPUI and builds the embedded view.
     ///
     /// The Rust side catches launch failures and exposes them via
-    /// `guess_game_ios_startup_error` instead of aborting, so we can log the
+    /// `guess_game_sonar_ios_startup_error` instead of aborting, so we can log the
     /// message and show an error screen instead of crashing.
     static func start(frame: CGRect) -> Result<GPUIEmbeddedView, StartupFailure> {
         gpui_ios_set_embedded()
-        guess_game_ios_register_app()
+        guess_game_sonar_ios_register_app()
         gpui_ios_run_demo()
 
-        if let ptr = guess_game_ios_startup_error() {
+        if let ptr = guess_game_sonar_ios_startup_error() {
             let message = String(cString: ptr)
-            guess_game_ios_free_string(ptr)
+            guess_game_sonar_ios_free_string(ptr)
             startupLogger.error("\(message, privacy: .public)")
             return .failure(StartupFailure(message: message))
         }
@@ -195,7 +195,7 @@ private final class GameViewController: UIViewController {
     }
 
     private func syncSystemPreferences() {
-        guess_game_ios_set_preferences(
+        guess_game_sonar_ios_set_preferences(
             traitCollection.userInterfaceStyle == .dark,
             UIAccessibility.isReduceMotionEnabled
         )

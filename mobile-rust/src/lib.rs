@@ -24,7 +24,7 @@ fn android_main(app: android_activity::AndroidApp) {
   android_logger::init_once(
     android_logger::Config::default()
       .with_max_level(log::LevelFilter::Info)
-      .with_tag("guess-game"),
+      .with_tag("guess-game-sonar"),
   );
   gpui_mobile::android::jni::install_panic_hook();
   let _platform = gpui_mobile::android::jni::init_platform(&app);
@@ -55,7 +55,7 @@ fn android_main(app: android_activity::AndroidApp) {
         ..Default::default()
       },
       |window, cx| {
-        let content = cx.new(|cx| mobile_gui::MobileGuessGame::new(window, cx));
+        let content = cx.new(|cx| mobile_gui::MobileGuessGameSonar::new(window, cx));
         cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))
       },
     );
@@ -156,7 +156,7 @@ thread_local! {
 // UIKit calls this on the main thread, outside GPUI updates, including before launch.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub extern "C" fn guess_game_ios_set_preferences(dark: bool, reduce_motion: bool) {
+pub extern "C" fn guess_game_sonar_ios_set_preferences(dark: bool, reduce_motion: bool) {
   let preferences = IosPreferences {
     dark,
     reduce_motion,
@@ -183,7 +183,7 @@ fn launch_ios_app(cx: &mut App) {
   gpui_kit::component::Theme::change(mode, None, cx);
   register_bundled_fonts(cx);
   if let Err(error) = cx.open_window(WindowOptions::default(), |window, cx| {
-    let content = cx.new(|cx| mobile_gui::MobileGuessGame::new(window, cx));
+    let content = cx.new(|cx| mobile_gui::MobileGuessGameSonar::new(window, cx));
     cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))
   }) {
     let message = format!("failed to open iOS game window: {error:#}");
@@ -204,12 +204,12 @@ fn launch_ios_app(cx: &mut App) {
 /// aborting across the extern "C" boundary.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub extern "C" fn guess_game_ios_register_app() {
+pub extern "C" fn guess_game_sonar_ios_register_app() {
   // Give `log` an os_log sink so the wgpu/Metal errors gpui-mobile prints
   // actually show up. Only compiled for real Apple builds (`os-logging` feature).
   #[cfg(feature = "os-logging")]
   {
-    let _ = oslog::OsLogger::new("com.nicomua.guessgame")
+    let _ = oslog::OsLogger::new("com.nicomua.guessgamesonar")
       .level_filter(log::LevelFilter::Debug)
       .category_level_filter("startup", log::LevelFilter::Trace)
       .init();
@@ -227,10 +227,10 @@ pub extern "C" fn guess_game_ios_register_app() {
 }
 
 /// Return the recorded startup error as a C string (and clear it), or null if
-/// launch succeeded. Caller frees it with `guess_game_ios_free_string`.
+/// launch succeeded. Caller frees it with `guess_game_sonar_ios_free_string`.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub extern "C" fn guess_game_ios_startup_error() -> *mut std::os::raw::c_char {
+pub extern "C" fn guess_game_sonar_ios_startup_error() -> *mut std::os::raw::c_char {
   match ios_startup_error_slot().lock().unwrap().take() {
     Some(message) => match std::ffi::CString::new(message) {
       Ok(cstring) => cstring.into_raw(),
@@ -240,14 +240,14 @@ pub extern "C" fn guess_game_ios_startup_error() -> *mut std::os::raw::c_char {
   }
 }
 
-/// Free a string returned by `guess_game_ios_startup_error`.
+/// Free a string returned by `guess_game_sonar_ios_startup_error`.
 ///
 /// # Safety
 /// `ptr` must be null or a pointer previously returned by
-/// `guess_game_ios_startup_error` and not yet freed.
+/// `guess_game_sonar_ios_startup_error` and not yet freed.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn guess_game_ios_free_string(ptr: *mut std::os::raw::c_char) {
+pub unsafe extern "C" fn guess_game_sonar_ios_free_string(ptr: *mut std::os::raw::c_char) {
   if !ptr.is_null() {
     drop(unsafe { std::ffi::CString::from_raw(ptr) });
   }

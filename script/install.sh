@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Install guess-game from the latest GitHub release.
+# Install guess-game-sonar from the latest GitHub release.
 #
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/rust-learn/HEAD/script/install.sh)"
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 #
 # Options:
 #   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
@@ -9,8 +9,8 @@
 #   -h, --help     show this help
 set -euo pipefail
 
-repo="NicomDecision/rust-learn"
-bin="guess-game"
+repo="NicomDecision/guess-game-sonar"
+bin="guess-game-sonar"
 prefix="${PREFIX:-$HOME/.local}"
 prefix_explicit=0
 [ -n "${PREFIX:-}" ] && prefix_explicit=1
@@ -74,7 +74,7 @@ progress_render() {
 
 usage() {
   cat <<'EOF'
-Install guess-game from the latest GitHub release.
+Install guess-game-sonar from the latest GitHub release.
 
   install.sh [--prefix DIR] [--uninstall]
 
@@ -131,11 +131,11 @@ case "$platform:$arch" in
 esac
 
 url="https://github.com/$repo/releases/latest/download/$asset"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/guess-game.XXXXXX")"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/guess-game-sonar.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 say ""
-say "🚀 ${c_bold}guess-game${c_reset} installer"
+say "🚀 ${c_bold}guess-game-sonar${c_reset} installer"
 say "   🖥️  ${platform} ${arch}"
 say "   📦 ${c_dim}$url${c_reset}"
 say ""
@@ -253,7 +253,7 @@ ensure_path() {
   fi
 
   if {
-    printf '\n# Added by the guess-game installer\n'
+    printf '\n# Added by the guess-game-sonar installer\n'
     printf 'export PATH="%s:$PATH"\n' "$bin_dir"
   } >>"$rc_file" 2>/dev/null; then
     path_status="added"
@@ -273,7 +273,7 @@ else
 fi
 
 say ""
-ok "${c_bold}guess-game is installed! 🎉${c_reset}"
+ok "${c_bold}guess-game-sonar is installed! 🎉${c_reset}"
 say "   📦 ${c_dim}$dest${c_reset}"
 
 say ""
@@ -296,9 +296,9 @@ esac
 
 say ""
 say "🎮 ${c_bold}Play now:${c_reset}"
-say "   ${c_cyan}guess-game${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
-say "   ${c_cyan}guess-game --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
-say "   ${c_cyan}guess-game --level hard${c_reset} ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
+say "   ${c_cyan}guess-game-sonar${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
+say "   ${c_cyan}guess-game-sonar --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
+say "   ${c_cyan}guess-game-sonar --level hard${c_reset}  ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
 say ""
 say "🗑️  Uninstall any time: ${c_dim}install.sh --uninstall${c_reset}"
 say "💡 Docs: https://github.com/$repo"

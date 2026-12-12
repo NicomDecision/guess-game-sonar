@@ -1,11 +1,11 @@
-name: GuessGame
+name: GuessGameSonar
 options:
   bundleIdPrefix: com.nicomua
   deploymentTarget:
     iOS: "16.0"
 
 targets:
-  GuessGame:
+  GuessGameSonar:
     type: application
     platform: iOS
     sources:
@@ -20,8 +20,8 @@ targets:
           - UIInterfaceOrientationPortrait
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nicomua.guessgame
-        PRODUCT_NAME: GuessGame
+        PRODUCT_BUNDLE_IDENTIFIER: com.nicomua.guessgamesonar
+        PRODUCT_NAME: GuessGameSonar
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -38,7 +38,7 @@ targets:
         ONLY_ACTIVE_ARCH: YES
         OTHER_LDFLAGS:
           - "-force_load"
-          - "$(GUESS_GAME_STATIC_LIB)"
+          - "$(GUESS_GAME_SONAR_STATIC_LIB)"
           - "-lc++"
           - "-framework"
           - "UIKit"
@@ -79,12 +79,12 @@ targets:
           - "-framework"
           - "CoreMotion"
           - "-ObjC"
-        "GUESS_GAME_STATIC_LIB[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios-sim/debug/libguess_game.a"
-        "GUESS_GAME_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios/debug/libguess_game.a"
+        "GUESS_GAME_SONAR_STATIC_LIB[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios-sim/debug/libguess_game_sonar.a"
+        "GUESS_GAME_SONAR_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios/debug/libguess_game_sonar.a"
       configs:
         Release:
-          "GUESS_GAME_STATIC_LIB[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios-sim/release/libguess_game.a"
-          "GUESS_GAME_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios/release/libguess_game.a"
+          "GUESS_GAME_SONAR_STATIC_LIB[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios-sim/release/libguess_game_sonar.a"
+          "GUESS_GAME_SONAR_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../mobile-rust/target/aarch64-apple-ios/release/libguess_game_sonar.a"
     preBuildScripts:
       - name: Build Rust static library
         script: |
@@ -111,12 +111,12 @@ targets:
           # wgpu errors gpui-mobile prints actually land somewhere. Real Apple
           # build only — its C shim needs <os/log.h>.
           cargo build --lib --target "${RUST_TARGET}" ${CARGO_PROFILE} --features os-logging
-          STATIC_LIB="${CARGO_TARGET_DIR}/${RUST_TARGET}/${PROFILE_DIR}/libguess_game.a"
+          STATIC_LIB="${CARGO_TARGET_DIR}/${RUST_TARGET}/${PROFILE_DIR}/libguess_game_sonar.a"
           if [ ! -f "${STATIC_LIB}" ]; then
             echo "Rust build did not produce expected static library: ${STATIC_LIB}" >&2
             exit 1
           fi
         outputFiles:
-          - "$(GUESS_GAME_STATIC_LIB)"
+          - "$(GUESS_GAME_SONAR_STATIC_LIB)"
         shell: /bin/bash
         basedOnDependencyAnalysis: false

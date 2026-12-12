@@ -1,7 +1,7 @@
 use clap::Parser;
 use gpui_kit::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
-use guess_game::game::Level;
-use guess_game::{cli, gui};
+use guess_game_sonar::game::Level;
+use guess_game_sonar::{cli, gui};
 
 #[derive(Parser)]
 #[command(about = "A number-guessing game")]
@@ -59,7 +59,7 @@ fn main() {
         ..gpui_kit::component::TitleBar::window_options()
       };
       gpui_kit::open_window(window_options, cx, |window, cx| {
-        cx.new(|cx| gui::GuessGameApp::new(level, window, cx))
+        cx.new(|cx| gui::GuessGameSonarApp::new(level, window, cx))
       })
       .expect("failed to open game window");
     });

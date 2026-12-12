@@ -72,7 +72,7 @@ struct GuessFlight {
   started: Option<Instant>,
 }
 
-pub struct MobileGuessGame {
+pub struct MobileGuessGameSonar {
   screen: Screen,
   transition: Option<Transition>,
   tick: u64,
@@ -91,7 +91,7 @@ pub struct MobileGuessGame {
   created_at: std::time::Instant,
 }
 
-impl MobileGuessGame {
+impl MobileGuessGameSonar {
   pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
     #[cfg(target_os = "android")]
     {
@@ -2445,7 +2445,7 @@ fn bottom_inset() -> f32 {
   }
 }
 
-impl MobileGuessGame {
+impl MobileGuessGameSonar {
   // Whether Android hasn't reported its status bar inset yet.
   fn waiting_for_insets(&self) -> bool {
     #[cfg(target_os = "android")]
@@ -2518,7 +2518,7 @@ impl MobileGuessGame {
   }
 }
 
-impl Render for MobileGuessGame {
+impl Render for MobileGuessGameSonar {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let radar_visible = matches!(self.screen, Screen::Difficulty)
       || self
@@ -2761,7 +2761,7 @@ mod tests {
     });
 
     let (_root, cx) = cx.add_window_view(|window, cx| {
-      let content = cx.new(|cx| super::MobileGuessGame::new(window, cx));
+      let content = cx.new(|cx| super::MobileGuessGameSonar::new(window, cx));
       gpui_kit::component::Root::new(content, window, cx)
     });
 
@@ -2792,7 +2792,7 @@ mod tests {
       gpui_kit::init(cx);
       Theme::change(ThemeMode::Light, None, cx);
     });
-    let (game, cx) = cx.add_window_view(super::MobileGuessGame::new);
+    let (game, cx) = cx.add_window_view(super::MobileGuessGameSonar::new);
     cx.update(|_, cx| {
       crate::IosPreferences {
         dark: true,
