@@ -1454,6 +1454,22 @@ impl MobileGuessGameSonar {
             )
             .id("m-lang-uk")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Uk), cx))),
+          )
+          .child(
+            option_style(
+              t!("settings.french").to_string(),
+              self.settings.language == Some(Lang::Fr),
+            )
+            .id("m-lang-fr")
+            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Fr), cx))),
+          )
+          .child(
+            option_style(
+              t!("settings.spanish").to_string(),
+              self.settings.language == Some(Lang::Es),
+            )
+            .id("m-lang-es")
+            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Es), cx))),
           ),
       );
 

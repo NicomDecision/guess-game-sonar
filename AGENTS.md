@@ -76,6 +76,8 @@ src/
 locales/
   en.yml             # English strings (flat dotted keys)
   uk.yml             # Ukrainian strings
+  fr.yml             # French strings
+  es.yml             # Spanish strings
 mobile-rust/
   src/lib.rs         # Android/iOS entry points, bundled fonts, iOS panic guard
   src/mobile_gui.rs  # touch-first mobile frontend, settings screen
@@ -93,8 +95,8 @@ ios/                 # XcodeGen + UIKit host
 
 ## Localization and settings
 
-- Supported languages are English (`en`) and Ukrainian (`uk`). `src/i18n.rs` detects the OS locale with `sys-locale` (desktop, Android, and iOS), maps `uk*` to Ukrainian, and falls back to English for everything else. Missing keys fall back through `rust-i18n`'s `fallback = "en"`.
-- `rust_i18n::i18n!("locales", fallback = "en")` is invoked once in each crate root (`src/lib.rs`, `mobile-rust/src/lib.rs`). Strings live in `locales/en.yml` / `locales/uk.yml` as flat dotted keys; keep the two files' key sets identical (enforced by a test in `src/i18n.rs`).
+- Supported languages are English (`en`), Ukrainian (`uk`), French (`fr`), and Spanish (`es`). `src/i18n.rs` detects the OS locale with `sys-locale` (desktop, Android, and iOS), maps `uk*`/`fr*`/`es*` to the matching language, and falls back to English for everything else. Missing keys fall back through `rust-i18n`'s `fallback = "en"`.
+- `rust_i18n::i18n!("locales", fallback = "en")` is invoked once in each crate root (`src/lib.rs`, `mobile-rust/src/lib.rs`). Strings live in `locales/en.yml`, `uk.yml`, `fr.yml`, and `es.yml` as flat dotted keys; keep all four files' key sets identical (enforced by a test in `src/i18n.rs`).
 - User overrides are stored in `~/.guess-game-sonar/settings.json` via `src/settings.rs`: `language` and `theme`, each `null` meaning "follow system". The file sits beside `stats.json`.
 - All three frontends have a Settings screen (desktop: title-bar gear + menu entry; mobile: settings pill; CLI: menu entry exposing language only — the terminal has no theme). Selecting a language or theme applies immediately and is persisted.
 - Keep `PlayerStats.by_level` keys and `level_key` as canonical English (`Level::stat_key()`, `Mode.name`). Localize only for display (`Level::label()`, `Level::difficulty_meta()`, `Level::pill_label()`, `Proximity::label()`); translating persisted keys would orphan saved stats.

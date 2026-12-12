@@ -360,16 +360,14 @@ fn draw(
       );
     }
     Screen::Settings { selected } => {
-      let options = [
-        t!("cli.language_follow").to_string(),
-        t!("cli.language_en").to_string(),
-        t!("cli.language_uk").to_string(),
-      ];
-      let current = match settings.language {
-        None => 0,
-        Some(Lang::En) => 1,
-        Some(Lang::Uk) => 2,
-      };
+      let options: Vec<String> = std::iter::once(t!("cli.language_follow").to_string())
+        .chain(Lang::ALL.iter().map(|lang| cli_language_label(*lang)))
+        .collect();
+      let current = settings
+        .language
+        .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
+        .map(|index| index + 1)
+        .unwrap_or(0);
       let mut lines = vec![
         Line::from(t!("cli.settings_current", language = language_label(settings)).to_string()),
         Line::from(""),
@@ -475,11 +473,11 @@ fn handle_key(
         } else if *selected == MODES.len() + 2 {
           next_screen = Some(Screen::Stats);
         } else if *selected == MODES.len() + 3 {
-          let selected = match settings.language {
-            None => 0,
-            Some(Lang::En) => 1,
-            Some(Lang::Uk) => 2,
-          };
+          let selected = settings
+            .language
+            .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
+            .map(|index| index + 1)
+            .unwrap_or(0);
           next_screen = Some(Screen::Settings { selected });
         }
       }
@@ -624,12 +622,12 @@ fn handle_key(
     },
     Screen::Settings { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
-      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(2),
+      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(Lang::ALL.len()),
       KeyCode::Enter => {
-        let choice = match *selected {
-          0 => None,
-          1 => Some(Lang::En),
-          _ => Some(Lang::Uk),
+        let choice = if *selected == 0 {
+          None
+        } else {
+          Lang::ALL.get(*selected - 1).copied()
         };
         settings.language = choice;
         if let Some(path) = settings_path {
@@ -650,8 +648,16 @@ fn handle_key(
 fn language_label(settings: &Settings) -> String {
   match settings.language {
     None => t!("cli.language_follow").to_string(),
-    Some(Lang::En) => t!("cli.language_en").to_string(),
-    Some(Lang::Uk) => t!("cli.language_uk").to_string(),
+    Some(lang) => cli_language_label(lang),
+  }
+}
+
+fn cli_language_label(lang: Lang) -> String {
+  match lang {
+    Lang::En => t!("cli.language_en").to_string(),
+    Lang::Uk => t!("cli.language_uk").to_string(),
+    Lang::Fr => t!("cli.language_fr").to_string(),
+    Lang::Es => t!("cli.language_es").to_string(),
   }
 }
 

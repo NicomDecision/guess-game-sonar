@@ -6,17 +6,23 @@ pub enum Lang {
   #[default]
   En,
   Uk,
+  Fr,
+  Es,
 }
 
 impl Lang {
+  pub const ALL: [Lang; 4] = [Lang::En, Lang::Uk, Lang::Fr, Lang::Es];
+
   pub fn code(self) -> &'static str {
     match self {
       Lang::En => "en",
       Lang::Uk => "uk",
+      Lang::Fr => "fr",
+      Lang::Es => "es",
     }
   }
 
-  // "uk*" -> Ukrainian, everything else English.
+  // Match the primary subtag; everything unknown falls back to English.
   pub fn from_code(code: &str) -> Self {
     let primary = code
       .split(['-', '_'])
@@ -25,6 +31,8 @@ impl Lang {
       .to_ascii_lowercase();
     match primary.as_str() {
       "uk" => Lang::Uk,
+      "fr" => Lang::Fr,
+      "es" => Lang::Es,
       _ => Lang::En,
     }
   }
@@ -68,6 +76,10 @@ mod tests {
     assert_eq!(Lang::from_code("uk"), Lang::Uk);
     assert_eq!(Lang::from_code("uk-UA"), Lang::Uk);
     assert_eq!(Lang::from_code("uk_UA"), Lang::Uk);
+    assert_eq!(Lang::from_code("fr"), Lang::Fr);
+    assert_eq!(Lang::from_code("fr-CA"), Lang::Fr);
+    assert_eq!(Lang::from_code("es"), Lang::Es);
+    assert_eq!(Lang::from_code("es-419"), Lang::Es);
     assert_eq!(Lang::from_code("en-US"), Lang::En);
     assert_eq!(Lang::from_code("de"), Lang::En);
     assert_eq!(Lang::from_code(""), Lang::En);
@@ -77,15 +89,36 @@ mod tests {
   fn explicit_override_wins() {
     assert_eq!(resolve(Some(Lang::En)), Lang::En);
     assert_eq!(resolve(Some(Lang::Uk)), Lang::Uk);
+    assert_eq!(resolve(Some(Lang::Fr)), Lang::Fr);
+    assert_eq!(resolve(Some(Lang::Es)), Lang::Es);
   }
 
   #[test]
   fn every_locale_has_the_same_keys() {
-    let en = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/en.yml"));
-    let uk = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/uk.yml"));
-    let en_keys = keys_from(en);
-    let uk_keys = keys_from(uk);
+    let en_keys = keys_from(include_str!(concat!(
+      env!("CARGO_MANIFEST_DIR"),
+      "/locales/en.yml"
+    )));
     assert!(!en_keys.is_empty(), "en.yml has no keys");
-    assert_eq!(en_keys, uk_keys, "en.yml and uk.yml have diverged");
+    for (name, source) in [
+      (
+        "uk",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/uk.yml")),
+      ),
+      (
+        "fr",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/fr.yml")),
+      ),
+      (
+        "es",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/es.yml")),
+      ),
+    ] {
+      assert_eq!(
+        en_keys,
+        keys_from(source),
+        "en.yml and {name}.yml have diverged"
+      );
+    }
   }
 }
