@@ -1,4 +1,5 @@
 use crate::game::Proximity;
+use crate::settings::ThemePref;
 use gpui_kit::{
   Image, ImageFormat, ImageSource, Img, ObjectFit, RenderImage, Styled, StyledImage, SvgRenderer,
   img, px,
@@ -69,6 +70,80 @@ pub struct GuiPalette {
 }
 
 impl GuiPalette {
+  /// Palette for a settings theme; `None` follows the system light/dark.
+  pub fn for_theme(theme: Option<ThemePref>, system_dark: bool) -> Self {
+    match theme {
+      None => Self::new(system_dark),
+      Some(ThemePref::Abyss) => Self::new(true),
+      Some(ThemePref::Arctic) => Self::new(false),
+      Some(ThemePref::Magma) => Self {
+        // Magma: charred brown-black, orange accent.
+        background: 0x150E0A,
+        surface: 0x211512,
+        surface_elevated: 0x2F1D18,
+        foreground: 0xFFF1E8,
+        muted: 0xB59A8C,
+        accent: 0xFF7A33,
+        cold: 0x58A6FF,
+        warm: 0xFFC53D,
+        hot: 0xFF4D6A,
+        win: 0x3DDC84,
+      },
+      Some(ThemePref::Solstice) => Self {
+        // Solstice: warm paper, terracotta accent.
+        background: 0xF7F1E7,
+        surface: 0xFFFCF6,
+        surface_elevated: 0xF1E7D6,
+        foreground: 0x241C13,
+        muted: 0x6B5E4B,
+        accent: 0xA0481F,
+        cold: 0x16648F,
+        warm: 0x845600,
+        hot: 0xB32221,
+        win: 0x1A6B43,
+      },
+      Some(ThemePref::Voltaic) => Self {
+        // Voltaic: plum-black, violet accent.
+        background: 0x100A1A,
+        surface: 0x1A1027,
+        surface_elevated: 0x261737,
+        foreground: 0xF2E9FF,
+        muted: 0x9A87B8,
+        accent: 0xC77DFF,
+        cold: 0x7DD3FC,
+        warm: 0xFFA94D,
+        hot: 0xFF3D8B,
+        win: 0x7BF1A8,
+      },
+      Some(ThemePref::Cypress) => Self {
+        // Cypress: deep forest green, emerald accent.
+        background: 0x06120C,
+        surface: 0x0D1E15,
+        surface_elevated: 0x142A1E,
+        foreground: 0xE8F7EE,
+        muted: 0x86A894,
+        accent: 0x34D399,
+        cold: 0x60A5FA,
+        warm: 0xFBBF24,
+        hot: 0xFB7185,
+        win: 0xC7F464,
+      },
+      Some(ThemePref::Blossom) => Self {
+        // Blossom: rose-tinted paper, deep teal accent.
+        background: 0xFBEEF2,
+        surface: 0xFFF9FB,
+        surface_elevated: 0xF6E1E9,
+        foreground: 0x2A1620,
+        muted: 0x75525F,
+        accent: 0x0B5F59,
+        cold: 0x14619F,
+        warm: 0x8A5A00,
+        hot: 0xBE123C,
+        win: 0x0F6B46,
+      },
+    }
+  }
+
   pub fn new(dark: bool) -> Self {
     if dark {
       // Deep Abyss
@@ -93,10 +168,10 @@ impl GuiPalette {
         foreground: 0x0D1F33,
         muted: 0x526D8A,
         accent: 0x0066CC,
-        cold: 0x0284C7,
-        warm: 0xD97706,
-        hot: 0xDC2626,
-        win: 0x059669,
+        cold: 0x0369A1,
+        warm: 0x9A5A00,
+        hot: 0xC11F1F,
+        win: 0x067A55,
       }
     }
   }
@@ -131,6 +206,61 @@ pub const fn accent_soft(accent: u32) -> u32 {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  const THEMES: [ThemePref; 7] = [
+    ThemePref::Abyss,
+    ThemePref::Arctic,
+    ThemePref::Magma,
+    ThemePref::Solstice,
+    ThemePref::Voltaic,
+    ThemePref::Cypress,
+    ThemePref::Blossom,
+  ];
+
+  fn channel_luminance(channel: u32) -> f32 {
+    let c = channel as f32 / 255.0;
+    if c <= 0.039_28 {
+      c / 12.92
+    } else {
+      ((c + 0.055) / 1.055).powf(2.4)
+    }
+  }
+
+  fn luminance(hex: u32) -> f32 {
+    0.2126 * channel_luminance((hex >> 16) & 0xFF)
+      + 0.7152 * channel_luminance((hex >> 8) & 0xFF)
+      + 0.0722 * channel_luminance(hex & 0xFF)
+  }
+
+  fn contrast(a: u32, b: u32) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+  }
+
+  #[test]
+  fn every_theme_is_readable() {
+    for theme in THEMES {
+      let p = GuiPalette::for_theme(Some(theme), false);
+      for surface in [p.background, p.surface, p.surface_elevated] {
+        for text in [
+          p.foreground,
+          p.muted,
+          p.accent,
+          p.cold,
+          p.warm,
+          p.hot,
+          p.win,
+        ] {
+          let ratio = contrast(text, surface);
+          assert!(
+            ratio >= 4.5,
+            "{theme:?}: {text:#08X} on {surface:#08X} is {ratio:.2}:1"
+          );
+        }
+      }
+    }
+  }
 
   #[test]
   fn stat_emoji_assets_are_svg() {
