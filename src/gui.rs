@@ -2367,7 +2367,7 @@ impl GuessGameSonarApp {
           )
           .child(
             option_style(
-              Lang::En.label().to_string(),
+              t!("settings.english").to_string(),
               self.settings.language == Some(Lang::En),
             )
             .id("lang-en")
@@ -2375,7 +2375,7 @@ impl GuessGameSonarApp {
           )
           .child(
             option_style(
-              Lang::Uk.label().to_string(),
+              t!("settings.ukrainian").to_string(),
               self.settings.language == Some(Lang::Uk),
             )
             .id("lang-uk")
