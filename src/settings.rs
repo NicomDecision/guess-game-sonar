@@ -60,7 +60,7 @@ impl Settings {
   }
 }
 
-fn data_dir(name: &str) -> Option<PathBuf> {
+pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
   if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
     return Some(PathBuf::from(xdg).join(name));
   }
@@ -71,7 +71,7 @@ fn data_dir(name: &str) -> Option<PathBuf> {
 
 // Move stats/settings from the pre-rename directory once, so existing
 // players keep them after upgrading.
-fn migrate_legacy_file(file: &str) {
+pub(crate) fn migrate_legacy_file(file: &str) {
   let (Some(new_dir), Some(old_dir)) = (data_dir("guess-game-sonar"), data_dir("guess-game"))
   else {
     return;

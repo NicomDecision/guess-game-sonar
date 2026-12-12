@@ -1,4 +1,4 @@
-use crate::game::{GameState, GuessResult, Level, MODES, PlayerStats, default_stats_path};
+use crate::game::{GameState, GuessResult, Level, PlayerStats, default_stats_path};
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, default_settings_path};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -60,12 +60,7 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
   i18n::apply(settings.language);
   let mut screen = match initial_level {
     Some(level) => {
-      let level_key = MODES
-        .iter()
-        .find(|m| std::mem::discriminant(&m.level) == std::mem::discriminant(&level))
-        .map(|m| m.name)
-        .unwrap_or("Custom")
-        .to_string();
+      let level_key = level.stat_key().to_string();
       Screen::Playing {
         level,
         level_key,
@@ -158,7 +153,7 @@ fn draw(
         Constraint::Length(2),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length((MODES.len() + 4) as u16),
+        Constraint::Length((Level::ALL.len() + 4) as u16),
         Constraint::Fill(1),
       ])
       .split(area);
@@ -183,15 +178,15 @@ fn draw(
         Constraint::Fill(1),
       ])
       .split(chunks[5]);
-      let mut items = MODES
+      let mut items = Level::ALL
         .iter()
-        .map(|mode| {
-          let style = if matches!(mode.level, Level::Extreme) {
+        .map(|level| {
+          let style = if matches!(level, Level::Extreme) {
             Style::default().fg(Color::Red)
           } else {
             Style::default()
           };
-          ListItem::new(mode.level.label()).style(style)
+          ListItem::new(level.label()).style(style)
         })
         .collect::<Vec<_>>();
       items.push(
@@ -441,38 +436,38 @@ fn handle_key(
     Screen::Splash { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => {
         let mut next = selected.saturating_sub(1);
-        if next == MODES.len() + 1 {
+        if next == Level::ALL.len() + 1 {
           next = next.saturating_sub(1);
         }
         *selected = next;
       }
       KeyCode::Down | KeyCode::Char('j') => {
         let mut next = *selected + 1;
-        if next == MODES.len() + 1 {
+        if next == Level::ALL.len() + 1 {
           next += 1;
         }
-        *selected = next.min(MODES.len() + 3);
+        *selected = next.min(Level::ALL.len() + 3);
       }
       KeyCode::Enter => {
-        if *selected < MODES.len() {
-          let level = MODES[*selected].level;
+        if *selected < Level::ALL.len() {
+          let level = Level::ALL[*selected];
           next_screen = Some(Screen::Playing {
             level,
-            level_key: MODES[*selected].name.to_string(),
+            level_key: level.stat_key().to_string(),
             state: GameState::new(level),
             input: String::new(),
             message: t!("cli.prompt").to_string(),
           });
-        } else if *selected == MODES.len() {
+        } else if *selected == Level::ALL.len() {
           next_screen = Some(Screen::CustomSetup {
             min: 1,
             max: 100,
             max_attempts: Some(10),
             field: 0,
           });
-        } else if *selected == MODES.len() + 2 {
+        } else if *selected == Level::ALL.len() + 2 {
           next_screen = Some(Screen::Stats);
-        } else if *selected == MODES.len() + 3 {
+        } else if *selected == Level::ALL.len() + 3 {
           let selected = settings
             .language
             .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
@@ -603,12 +598,7 @@ fn handle_key(
     Screen::Lost { level, .. } => match code {
       KeyCode::Char('y') | KeyCode::Enter => {
         let level = *level;
-        let level_key = MODES
-          .iter()
-          .find(|m| std::mem::discriminant(&m.level) == std::mem::discriminant(&level))
-          .map(|m| m.name)
-          .unwrap_or("Custom")
-          .to_string();
+        let level_key = level.stat_key().to_string();
         next_screen = Some(Screen::Playing {
           level,
           level_key,

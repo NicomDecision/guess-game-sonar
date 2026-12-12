@@ -1,8 +1,9 @@
 use crate::game::{
-  GameState, GuessDirection, GuessResult, Level, MODES, PlayerStats, Proximity, default_stats_path,
+  GameState, GuessDirection, GuessResult, Level, PlayerStats, Proximity, default_stats_path,
 };
 use crate::gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, with_alpha,
+  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
+  with_alpha,
 };
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, ThemePref, default_settings_path};
@@ -193,12 +194,7 @@ impl MobileGuessGameSonar {
       Level::Hard => t!("play.start_hard").to_string(),
       Level::Extreme => t!("play.start_extreme").to_string(),
     };
-    let level_key = MODES
-      .iter()
-      .find(|m| std::mem::discriminant(&m.level) == std::mem::discriminant(&level))
-      .map(|m| m.name)
-      .unwrap_or("Custom")
-      .to_string();
+    let level_key = level.stat_key().to_string();
     let target = Screen::Playing {
       level,
       level_key,
@@ -725,9 +721,8 @@ impl MobileGuessGameSonar {
     let radar = matches!(fade, ScreenFade::None).then(|| radar_bg.into_any_element());
 
     let mut cards = div().w_full().flex().flex_col().gap(px(11.0));
-    for (index, mode) in MODES.iter().enumerate() {
-      let badge = mode.level.difficulty_meta();
-      let level = mode.level;
+    for (index, &level) in Level::ALL.iter().enumerate() {
+      let badge = level.difficulty_meta();
       let extreme = matches!(level, Level::Extreme);
 
       cards = cards.child(
@@ -763,7 +758,7 @@ impl MobileGuessGameSonar {
                   .text_base()
                   .font_weight(FontWeight::BOLD)
                   .text_color(rgb(palette.foreground))
-                  .child(mode.level.label()),
+                  .child(level.label()),
               )
               .child(
                 div()
@@ -2695,14 +2690,6 @@ impl Render for MobileGuessGameSonar {
     }
 
     app
-  }
-}
-
-fn theme_mode(theme: ThemePref) -> ThemeMode {
-  if theme.is_dark() {
-    ThemeMode::Dark
-  } else {
-    ThemeMode::Light
   }
 }
 

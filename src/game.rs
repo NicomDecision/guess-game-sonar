@@ -77,30 +77,6 @@ impl Level {
   }
 }
 
-pub struct Mode {
-  pub name: &'static str,
-  pub level: Level,
-}
-
-pub const MODES: [Mode; 4] = [
-  Mode {
-    name: "Easy",
-    level: Level::Easy,
-  },
-  Mode {
-    name: "Medium",
-    level: Level::Medium,
-  },
-  Mode {
-    name: "Hard",
-    level: Level::Hard,
-  },
-  Mode {
-    name: "Extreme",
-    level: Level::Extreme,
-  },
-];
-
 #[derive(Debug, PartialEq)]
 pub enum GuessResult {
   OutOfRange,
@@ -323,7 +299,7 @@ impl GameState {
     if self.won() {
       return 100;
     }
-    let total = f32::from(self.max.max(1));
+    let total = f32::from(self.max.saturating_sub(self.min).saturating_add(1)).max(1.0);
     let remaining = f32::from(
       self
         .max_bound
@@ -395,33 +371,9 @@ impl PlayerStats {
   }
 }
 
-fn data_dir(name: &str) -> Option<PathBuf> {
-  if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-    return Some(PathBuf::from(xdg).join(name));
-  }
-  std::env::var("HOME")
-    .ok()
-    .map(|h| PathBuf::from(h).join(format!(".{name}")))
-}
-
-// Move stats/settings from the pre-rename directory once, so existing
-// players keep them after upgrading.
-fn migrate_legacy_file(file: &str) {
-  let (Some(new_dir), Some(old_dir)) = (data_dir("guess-game-sonar"), data_dir("guess-game"))
-  else {
-    return;
-  };
-  let new_path = new_dir.join(file);
-  let old_path = old_dir.join(file);
-  if !new_path.exists() && old_path.exists() {
-    let _ = std::fs::create_dir_all(&new_dir);
-    let _ = std::fs::rename(&old_path, &new_path);
-  }
-}
-
 pub fn default_stats_path() -> Option<PathBuf> {
-  let dir = data_dir("guess-game-sonar")?;
-  migrate_legacy_file("stats.json");
+  let dir = crate::settings::data_dir("guess-game-sonar")?;
+  crate::settings::migrate_legacy_file("stats.json");
   Some(dir.join("stats.json"))
 }
 
@@ -701,6 +653,14 @@ mod tests {
     assert_eq!(state.max, 51);
     assert_eq!(state.max_attempts, Some(1));
     assert!(state.secret >= 50 && state.secret <= 51);
+  }
+
+  #[test]
+  fn custom_range_narrowing_uses_range_size() {
+    let mut state = state_with(58, 50, 59);
+    assert_eq!(state.narrowed_pct(), 0);
+    state.guess(54);
+    assert_eq!(state.narrowed_pct(), 50);
   }
 
   #[test]

@@ -1,5 +1,6 @@
 use crate::game::Proximity;
 use crate::settings::ThemePref;
+use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
   Image, ImageFormat, ImageSource, Img, ObjectFit, RenderImage, Styled, StyledImage, SvgRenderer,
   img, px,
@@ -201,6 +202,14 @@ pub const fn border_strong(accent: u32) -> u32 {
 
 pub const fn accent_soft(accent: u32) -> u32 {
   with_alpha(accent, 0x22) // ~0.13
+}
+
+pub fn theme_mode(theme: ThemePref) -> ThemeMode {
+  if theme.is_dark() {
+    ThemeMode::Dark
+  } else {
+    ThemeMode::Light
+  }
 }
 
 #[cfg(test)]
