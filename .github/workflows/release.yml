@@ -42,7 +42,7 @@ jobs:
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
           NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
           sed -i "0,/^version = \"$CURRENT\"/s//version = \"$NEW_VERSION\"/" Cargo.toml
-          cargo update -p guess-game --precise "$NEW_VERSION"
+          cargo update -p guess-game-sonar --precise "$NEW_VERSION"
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
           echo "version-code=$((NMJ * 1000000 + NMN * 1000 + NMP))" >> "$GITHUB_OUTPUT"
@@ -77,11 +77,11 @@ jobs:
       - name: Build release binary
         run: cargo build --release --verbose
       - name: Prepare Linux release asset
-        run: cp target/release/guess-game guess-game-linux
+        run: cp target/release/guess-game-sonar guess-game-sonar-linux
       - uses: actions/upload-artifact@v7
         with:
           name: linux-binary
-          path: guess-game-linux
+          path: guess-game-sonar-linux
 
   build-macos:
     needs: prepare-release
@@ -103,11 +103,11 @@ jobs:
       - name: Build release binary
         run: cargo build --release --verbose --target ${{ matrix.target }}
       - name: Prepare macOS slice
-        run: cp target/${{ matrix.target }}/release/guess-game guess-game-macos-${{ matrix.target }}
+        run: cp target/${{ matrix.target }}/release/guess-game-sonar guess-game-sonar-macos-${{ matrix.target }}
       - uses: actions/upload-artifact@v7
         with:
           name: macos-slice-${{ matrix.target }}
-          path: guess-game-macos-${{ matrix.target }}
+          path: guess-game-sonar-macos-${{ matrix.target }}
 
   universal-macos:
     needs: build-macos
@@ -121,14 +121,14 @@ jobs:
       - name: Create universal binary
         run: |
           lipo -create \
-            slices/guess-game-macos-aarch64-apple-darwin \
-            slices/guess-game-macos-x86_64-apple-darwin \
-            -output guess-game-macos
-          lipo -info guess-game-macos
+            slices/guess-game-sonar-macos-aarch64-apple-darwin \
+            slices/guess-game-sonar-macos-x86_64-apple-darwin \
+            -output guess-game-sonar-macos
+          lipo -info guess-game-sonar-macos
       - uses: actions/upload-artifact@v7
         with:
           name: macos-binary
-          path: guess-game-macos
+          path: guess-game-sonar-macos
 
   build-ios:
     needs: prepare-release
@@ -171,11 +171,11 @@ jobs:
           version: ${{ needs.prepare-release.outputs.version }}
           version-code: ${{ needs.prepare-release.outputs.version-code }}
       - name: Prepare Android release asset
-        run: cp ${{ steps.android-build.outputs.apk-path }} guess-game-android-arm64.apk
+        run: cp ${{ steps.android-build.outputs.apk-path }} guess-game-sonar-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk
-          path: guess-game-android-arm64.apk
+          path: guess-game-sonar-android-arm64.apk
 
   publish-release:
     needs: [prepare-release, build-linux, universal-macos, build-ios, build-ios-simulator, build-android]
@@ -194,11 +194,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v${{ needs.prepare-release.outputs.version }}" \
-            dist/linux-binary/guess-game-linux \
-            dist/macos-binary/guess-game-macos \
-            dist/android-apk/guess-game-android-arm64.apk \
-            dist/ios-device-ipa/guess-game-ios-unsigned.ipa \
-            dist/ios-simulator-app/guess-game-ios-simulator.zip \
+            dist/linux-binary/guess-game-sonar-linux \
+            dist/macos-binary/guess-game-sonar-macos \
+            dist/android-apk/guess-game-sonar-android-arm64.apk \
+            dist/ios-device-ipa/guess-game-sonar-ios-unsigned.ipa \
+            dist/ios-simulator-app/guess-game-sonar-ios-simulator.zip \
             --target "${{ needs.prepare-release.outputs.sha }}" \
             --title "v${{ needs.prepare-release.outputs.version }}" \
             --generate-notes

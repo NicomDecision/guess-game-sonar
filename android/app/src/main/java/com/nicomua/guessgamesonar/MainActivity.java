@@ -1,4 +1,4 @@
-package com.nicomua.guessgame;
+package com.nicomua.guessgamesonar;
 
 import android.app.NativeActivity;
 import android.graphics.Color;

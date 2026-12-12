@@ -395,13 +395,34 @@ impl PlayerStats {
   }
 }
 
-pub fn default_stats_path() -> Option<PathBuf> {
+fn data_dir(name: &str) -> Option<PathBuf> {
   if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
-    return Some(PathBuf::from(xdg).join("guess-game").join("stats.json"));
+    return Some(PathBuf::from(xdg).join(name));
   }
   std::env::var("HOME")
     .ok()
-    .map(|h| PathBuf::from(h).join(".guess-game").join("stats.json"))
+    .map(|h| PathBuf::from(h).join(format!(".{name}")))
+}
+
+// Move stats/settings from the pre-rename directory once, so existing
+// players keep them after upgrading.
+fn migrate_legacy_file(file: &str) {
+  let (Some(new_dir), Some(old_dir)) = (data_dir("guess-game-sonar"), data_dir("guess-game"))
+  else {
+    return;
+  };
+  let new_path = new_dir.join(file);
+  let old_path = old_dir.join(file);
+  if !new_path.exists() && old_path.exists() {
+    let _ = std::fs::create_dir_all(&new_dir);
+    let _ = std::fs::rename(&old_path, &new_path);
+  }
+}
+
+pub fn default_stats_path() -> Option<PathBuf> {
+  let dir = data_dir("guess-game-sonar")?;
+  migrate_legacy_file("stats.json");
+  Some(dir.join("stats.json"))
 }
 
 #[cfg(test)]
@@ -707,7 +728,7 @@ mod tests {
     assert_eq!(stats.best_streak, 2);
     assert_eq!(stats.by_level["Easy"].win_rate_pct(), 66);
 
-    let tmp = std::env::temp_dir().join("guess_game_test_stats.json");
+    let tmp = std::env::temp_dir().join("guess_game_sonar_test_stats.json");
     stats.save(&tmp);
     let loaded = PlayerStats::load(&tmp);
     assert_eq!(stats, loaded);

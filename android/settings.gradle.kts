@@ -14,5 +14,5 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "GuessGameAndroid"
+rootProject.name = "GuessGameSonarAndroid"
 include(":app")

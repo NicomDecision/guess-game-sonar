@@ -36,7 +36,7 @@ const PLAY_TOP_PAD: f32 = 16.0;
 const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 14.0;
 
-actions!(guess_game, [SwitchWinButton, QuitGame]);
+actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
 
 fn key_bindings() -> [KeyBinding; 4] {
   let quit_key: &'static str = if cfg!(target_os = "macos") {
@@ -45,10 +45,10 @@ fn key_bindings() -> [KeyBinding; 4] {
     "ctrl-q"
   };
   [
-    KeyBinding::new("tab", SwitchWinButton, Some("GuessGameWin")),
-    KeyBinding::new("shift-tab", SwitchWinButton, Some("GuessGameWin")),
-    KeyBinding::new(quit_key, QuitGame, Some("GuessGame")),
-    KeyBinding::new(quit_key, QuitGame, Some("GuessGameWin")),
+    KeyBinding::new("tab", SwitchWinButton, Some("GuessGameSonarWin")),
+    KeyBinding::new("shift-tab", SwitchWinButton, Some("GuessGameSonarWin")),
+    KeyBinding::new(quit_key, QuitGame, Some("GuessGameSonar")),
+    KeyBinding::new(quit_key, QuitGame, Some("GuessGameSonarWin")),
   ]
 }
 
@@ -90,7 +90,7 @@ struct GuessFlight {
   started: Option<Instant>,
 }
 
-pub struct GuessGameApp {
+pub struct GuessGameSonarApp {
   screen: Screen,
   transition: Option<Transition>,
   focus_handle: FocusHandle,
@@ -110,7 +110,7 @@ pub struct GuessGameApp {
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
-impl GuessGameApp {
+impl GuessGameSonarApp {
   pub fn new(initial_level: Option<Level>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     cx.bind_keys(key_bindings());
     let stats_path = default_stats_path();
@@ -1454,7 +1454,7 @@ impl GuessGameApp {
     max_attempts: Option<usize>,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    type StepperAction = Box<dyn Fn(&mut GuessGameApp, &mut Context<GuessGameApp>)>;
+    type StepperAction = Box<dyn Fn(&mut GuessGameSonarApp, &mut Context<GuessGameSonarApp>)>;
     let stepper = |id_dec: &'static str,
                    id_inc: &'static str,
                    label: String,
@@ -2619,13 +2619,13 @@ impl GuessGameApp {
   }
 }
 
-impl Focusable for GuessGameApp {
+impl Focusable for GuessGameSonarApp {
   fn focus_handle(&self, _: &App) -> FocusHandle {
     self.focus_handle.clone()
   }
 }
 
-impl Render for GuessGameApp {
+impl Render for GuessGameSonarApp {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let radar_visible = matches!(self.screen, Screen::Menu { .. })
       || self
@@ -2702,9 +2702,9 @@ impl Render for GuessGameApp {
     let mut root = div()
       .relative()
       .key_context(if win_modal {
-        "GuessGameWin"
+        "GuessGameSonarWin"
       } else {
-        "GuessGame"
+        "GuessGameSonar"
       })
       .track_focus(&self.focus_handle)
       .on_action(cx.listener(|this, _: &SwitchWinButton, _, cx| {
@@ -2926,8 +2926,8 @@ mod tests {
     for key in ["tab", "shift-tab"] {
       let input = [Keystroke::parse(key).unwrap()];
       for (context, expected) in [
-        ("GuessGameWin", &SwitchWinButton as &dyn Action),
-        ("GuessGame", &DefaultTab as &dyn Action),
+        ("GuessGameSonarWin", &SwitchWinButton as &dyn Action),
+        ("GuessGameSonar", &DefaultTab as &dyn Action),
       ] {
         let contexts = [
           KeyContext::parse("Root").unwrap(),
