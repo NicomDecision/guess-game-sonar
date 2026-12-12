@@ -28,13 +28,6 @@ impl Lang {
       _ => Lang::En,
     }
   }
-
-  pub fn label(self) -> &'static str {
-    match self {
-      Lang::En => "English",
-      Lang::Uk => "Українська",
-    }
-  }
 }
 
 pub fn system_lang() -> Lang {
