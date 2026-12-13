@@ -20,11 +20,11 @@ jobs:
           - name: Desktop unit tests
             directory: .
             workspaces: ". -> target"
-            command: cargo test --verbose
+            command: cargo test
           - name: Android Rust unit tests
             directory: mobile-rust
             workspaces: "mobile-rust -> target"
-            command: cargo test --verbose --features test-support
+            command: cargo test --features test-support
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
@@ -37,7 +37,7 @@ jobs:
 
   check-ios-linux:
     name: iOS Rust cross-check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
