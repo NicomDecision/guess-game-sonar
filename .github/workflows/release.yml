@@ -211,11 +211,24 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+      - name: Write SHA256SUMS
+        run: |
+          # The installer verifies assets against this list; names must be unique.
+          duplicates=$(find dist -type f -exec basename {} \; | sort | uniq -d)
+          if [ -n "$duplicates" ]; then
+            echo "duplicate release asset names: $duplicates" >&2
+            exit 1
+          fi
+          find dist -type f | sort | while IFS= read -r asset; do
+            printf '%s  %s\n' "$(sha256sum "$asset" | cut -d' ' -f1)" "$(basename "$asset")"
+          done > SHA256SUMS
+          cat SHA256SUMS
       - name: Create GitHub Release and tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v${{ needs.prepare-release.outputs.version }}" \
+            SHA256SUMS \
             dist/linux-binary/guess-game-sonar-linux \
             dist/linux-arm64-binary/guess-game-sonar-linux-arm64 \
             dist/linux-desktop/com.nicomua.guessgamesonar.desktop \

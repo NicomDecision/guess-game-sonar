@@ -5,6 +5,45 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+// Custom-range setup: every frontend steps through these so they cannot drift.
+pub const CUSTOM_DEFAULT_MIN: u8 = 1;
+pub const CUSTOM_DEFAULT_MAX: u8 = 100;
+pub const CUSTOM_DEFAULT_ATTEMPTS: Option<usize> = Some(10);
+
+#[derive(Clone, Copy)]
+pub enum Step {
+  Down,
+  Up,
+}
+
+pub fn step_min(min: u8, max: u8, step: Step) -> u8 {
+  match step {
+    Step::Down => min.saturating_sub(5).max(1),
+    Step::Up => min.saturating_add(5).min(max.saturating_sub(1)),
+  }
+}
+
+pub fn step_max(min: u8, max: u8, step: Step) -> u8 {
+  match step {
+    Step::Down => max.saturating_sub(10).max(min.saturating_add(1)),
+    Step::Up => max.saturating_add(10),
+  }
+}
+
+pub fn step_attempts(attempts: Option<usize>, step: Step) -> Option<usize> {
+  match step {
+    Step::Down => match attempts {
+      Some(n) if n > 1 => Some(n - 1),
+      Some(_) => None,
+      None => Some(20),
+    },
+    Step::Up => match attempts {
+      Some(n) => Some((n + 1).min(50)),
+      None => Some(1),
+    },
+  }
+}
+
 #[derive(Clone, Copy)]
 pub enum Level {
   Easy,
@@ -136,7 +175,7 @@ impl GameState {
 
   pub fn new_custom(min: u8, max: u8, max_attempts: Option<usize>) -> Self {
     let min = min.max(1);
-    let max = max.max(min.saturating_add(1)).min(250);
+    let max = max.max(min.saturating_add(1));
     let max_attempts = max_attempts.map(|a| a.max(1));
     let secret = rand::rng().random_range(min..=max);
     let mut state = Self {
@@ -355,19 +394,11 @@ impl PlayerStats {
   }
 
   pub fn load(path: &Path) -> Self {
-    std::fs::read_to_string(path)
-      .ok()
-      .and_then(|s| serde_json::from_str(&s).ok())
-      .unwrap_or_default()
+    crate::settings::read_json(path)
   }
 
   pub fn save(&self, path: &Path) {
-    if let Some(parent) = path.parent() {
-      let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(self) {
-      let _ = std::fs::write(path, json);
-    }
+    crate::settings::write_json(path, self);
   }
 }
 
@@ -653,6 +684,39 @@ mod tests {
     assert_eq!(state.max, 51);
     assert_eq!(state.max_attempts, Some(1));
     assert!(state.secret >= 50 && state.secret <= 51);
+  }
+
+  #[test]
+  fn custom_mode_uses_the_whole_u8_range() {
+    let state = GameState::new_custom(200, u8::MAX, Some(3));
+    assert_eq!((state.min, state.max), (200, u8::MAX));
+    assert!(state.secret >= 200);
+  }
+
+  #[test]
+  fn custom_mode_handles_a_single_value_range_at_the_top() {
+    let mut state = GameState::new_custom(u8::MAX, u8::MAX, None);
+    assert_eq!((state.min, state.max), (u8::MAX, u8::MAX));
+    assert_eq!(state.current_buttons(), vec![u8::MAX]);
+    assert_eq!(state.guess(u8::MAX), GuessResult::Won { attempts: 1 });
+    assert!(state.won());
+  }
+
+  #[test]
+  fn custom_setup_steps_stay_within_bounds() {
+    assert_eq!(step_min(1, 100, Step::Down), 1);
+    assert_eq!(step_min(4, 100, Step::Up), 9);
+    assert_eq!(step_min(99, 100, Step::Up), 99);
+    assert_eq!(step_min(250, u8::MAX, Step::Up), 254);
+    assert_eq!(step_max(1, 100, Step::Down), 90);
+    assert_eq!(step_max(95, 100, Step::Down), 96);
+    assert_eq!(step_max(1, 250, Step::Up), u8::MAX);
+    assert_eq!(step_max(1, u8::MAX, Step::Up), u8::MAX);
+    assert_eq!(step_attempts(None, Step::Down), Some(20));
+    assert_eq!(step_attempts(Some(1), Step::Down), None);
+    assert_eq!(step_attempts(Some(3), Step::Down), Some(2));
+    assert_eq!(step_attempts(None, Step::Up), Some(1));
+    assert_eq!(step_attempts(Some(50), Step::Up), Some(50));
   }
 
   #[test]
