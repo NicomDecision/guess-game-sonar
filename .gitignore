@@ -8,6 +8,7 @@ android/.gradle/
 /ios/GuessGameSonar.xcodeproj/
 /ios/Info.plist
 /ios/build/
+/ios/build-sim/
 .DS_Store
 design-ref/thermal-sonar/
 android/local.properties
