@@ -240,7 +240,7 @@ jobs:
             --generate-notes
 
   publish:
-    needs: publish-release
+    needs: [prepare-release, publish-release]
     uses: ./.github/workflows/publish.yml
     with:
       tag: v${{ needs.prepare-release.outputs.version }}
