@@ -121,10 +121,8 @@ arch="$(uname -m)"
 
 case "$platform:$arch" in
   Linux:x86_64 | Linux:amd64) asset="$bin-linux" ;;
+  Linux:aarch64 | Linux:arm64) asset="$bin-linux-arm64" ;;
   Darwin:arm64 | Darwin:x86_64) asset="$bin-macos" ;;
-  Linux:aarch64 | Linux:arm64)
-    fail "no Linux ARM build yet; build from source: https://github.com/$repo#build-and-run"
-    ;;
   *)
     fail "unsupported platform: $platform $arch"
     ;;

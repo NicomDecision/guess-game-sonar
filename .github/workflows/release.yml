@@ -66,7 +66,20 @@ jobs:
 
   build-linux:
     needs: prepare-release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    name: Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: blacksmith-2vcpu-ubuntu-2404
+            arch: x86_64
+            asset: guess-game-sonar-linux
+            artifact: linux-binary
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            asset: guess-game-sonar-linux-arm64
+            artifact: linux-arm64-binary
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -75,25 +88,11 @@ jobs:
       - name: Build release binary
         run: cargo build --release --verbose
       - name: Prepare Linux release asset
-        run: cp target/release/guess-game-sonar guess-game-sonar-linux
-      - name: Install packaging tools
-        run: cargo install cargo-deb cargo-generate-rpm
-      - name: Build deb and rpm
-        run: |
-          cargo deb --no-build --no-strip
-          cargo generate-rpm
+        run: cp target/release/guess-game-sonar ${{ matrix.asset }}
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-binary
-          path: guess-game-sonar-linux
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux-deb
-          path: target/debian/*.deb
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux-rpm
-          path: target/generate-rpm/*.rpm
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.asset }}
 
   build-macos:
     needs: prepare-release
@@ -212,8 +211,7 @@ jobs:
         run: |
           gh release create "v${{ needs.prepare-release.outputs.version }}" \
             dist/linux-binary/guess-game-sonar-linux \
-            dist/linux-deb/*.deb \
-            dist/linux-rpm/*.rpm \
+            dist/linux-arm64-binary/guess-game-sonar-linux-arm64 \
             dist/macos-binary/guess-game-sonar-macos \
             dist/android-apk/guess-game-sonar-android-arm64.apk \
             dist/ios-device-ipa/guess-game-sonar-ios-unsigned.ipa \
