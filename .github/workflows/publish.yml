@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   detect:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.d.outputs.tag }}
       aur: ${{ steps.d.outputs.aur }}
@@ -44,7 +44,7 @@ jobs:
   aur:
     needs: detect
     if: needs.detect.outputs.aur == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
@@ -99,7 +99,7 @@ jobs:
   homebrew:
     needs: detect
     if: needs.detect.outputs.homebrew == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
