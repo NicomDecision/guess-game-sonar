@@ -84,6 +84,8 @@ Options:
   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
   --uninstall    remove the installed binary/app and desktop files
   -h, --help     show this help
+
+Docs: https://github.com/NicomDecision/guess-game-sonar/blob/main/docs/README.md
 EOF
 }
 
@@ -145,6 +147,12 @@ else
   icon_file="$icon_dir/$app_id.png"
 fi
 
+if [ -n "${XDG_DATA_HOME:-}" ]; then
+  data_dir="$XDG_DATA_HOME/guess-game-sonar"
+else
+  data_dir="$HOME/.guess-game-sonar"
+fi
+
 refresh_desktop_caches() {
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$desktop_dir" >/dev/null 2>&1 || true
@@ -176,17 +184,40 @@ if [ "$uninstall" = 1 ]; then
       removed=1
     fi
   fi
-  [ "$removed" = 1 ] || say "ℹ️  Not installed: $dest"
+  if [ "$removed" = 1 ]; then
+    say ""
+    say "ℹ️  Kept: ${c_dim}$data_dir${c_reset} (settings and stats)"
+    say "   and the ${c_dim}# Added by the guess-game-sonar installer${c_reset} block in your shell profile."
+    say "   Delete either one by hand if you want them gone."
+  else
+    say "ℹ️  Nothing to remove: ${c_dim}$dest${c_reset} is not installed."
+  fi
   exit 0
 fi
+
+# Tag that `/releases/latest/download` will serve. Best effort: no curl or a
+# blocked lookup just hides the line.
+latest_version() {
+  local tag=""
+  if command -v curl >/dev/null 2>&1; then
+    tag=$(curl -fsSI --proto '=https' --tlsv1.2 "https://github.com/$repo/releases/latest" 2>/dev/null |
+      tr -d '\r' | sed -n 's|^[Ll]ocation: .*/releases/tag/||p' | tail -n 1) || tag=""
+  fi
+  printf '%s' "$tag"
+}
 
 url="https://github.com/$repo/releases/latest/download/$asset"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/guess-game-sonar.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
+version="$(latest_version)"
+
 say ""
 say "🚀 ${c_bold}guess-game-sonar${c_reset} installer"
 say "   🖥️  ${platform} ${arch}"
+if [ -n "$version" ]; then
+  say "   🔖 Installing ${c_bold}$version${c_reset}"
+fi
 say "   📦 ${c_dim}$url${c_reset}"
 say ""
 
@@ -449,6 +480,8 @@ fi
 say "   ${c_cyan}guess-game-sonar --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
 say "   ${c_cyan}guess-game-sonar --level hard${c_reset}  ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
 say ""
-say "🗑️  Uninstall any time: ${c_dim}install.sh --uninstall${c_reset}"
-say "💡 Docs: https://github.com/$repo"
+say "🗑️  ${c_bold}Uninstall${c_reset}"
+say "   ${c_dim}/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/HEAD/script/install.sh)\" -- --uninstall${c_reset}"
+say ""
+say "💡 Docs: https://github.com/$repo/blob/main/docs/README.md"
 say ""

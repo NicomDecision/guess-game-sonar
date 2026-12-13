@@ -4,7 +4,7 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 ```
 
-Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary, app, and desktop files. Every download is checked against the release's `SHA256SUMS` before it runs or is installed.
+Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location. Every download is checked against the release's `SHA256SUMS` before it runs or is installed.
 
 ### Homebrew (macOS)
 
@@ -21,6 +21,18 @@ xattr -dr com.apple.quarantine "/Applications/Sonar - Guess the Number.app"
 ```
 
 Update with `brew upgrade --cask guess-game-sonar` and remove with `brew uninstall --cask guess-game-sonar`.
+
+### Uninstall
+
+Run the installer again with `--uninstall`. It removes the binary, the macOS app, the desktop entry and the icon:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)" -- --uninstall
+```
+
+The `PATH` line it added to your shell profile stays behind; delete the `# Added by the guess-game-sonar installer` block if you added it only for this app. Settings and stats in `~/.guess-game-sonar/` (or `$XDG_DATA_HOME/guess-game-sonar`) are kept; delete that folder to remove them too.
+
+Other ways in: Android goes with `adb uninstall com.nicomua.guessgamesonar`, iOS by deleting the app.
 
 ![Desktop GUI and terminal CLI](assets/game.png)
 
@@ -225,8 +237,13 @@ packaging/           # AUR/Homebrew templates, Linux .desktop entry, app icons
 script/              # installer and local run/package helpers
 .github/
   actions/           # setup, build-android, build-ios
-  workflows/         # test.yml, release.yml
+  workflows/         # test.yml, release.yml, publish.yml
+docs/                # architecture, rules, frontends, platforms, development
 ```
+
+## Documentation
+
+Deeper notes live in [`docs/`](docs/README.md): [architecture](docs/architecture.md), [game rules](docs/game-rules.md), [frontends](docs/frontends.md), and [platforms, CI and releases](docs/platforms.md).
 
 ## Dependencies
 
