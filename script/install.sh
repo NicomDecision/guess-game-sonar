@@ -5,12 +5,14 @@
 #
 # Options:
 #   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
-#   --uninstall    remove the installed binary
+#   --uninstall    remove the installed binary/app and desktop files
 #   -h, --help     show this help
 set -euo pipefail
 
 repo="NicomDecision/guess-game-sonar"
 bin="guess-game-sonar"
+app_name="Sonar - Guess the Number"
+app_id="com.nicomua.guessgamesonar"
 prefix="${PREFIX:-$HOME/.local}"
 prefix_explicit=0
 [ -n "${PREFIX:-}" ] && prefix_explicit=1
@@ -80,7 +82,7 @@ Install guess-game-sonar from the latest GitHub release.
 
 Options:
   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
-  --uninstall    remove the installed binary
+  --uninstall    remove the installed binary/app and desktop files
   -h, --help     show this help
 EOF
 }
@@ -106,27 +108,74 @@ prefix="${prefix%/}"
 bin_dir="$prefix/bin"
 dest="$bin_dir/$bin"
 
-if [ "$uninstall" = 1 ]; then
-  if [ -e "$dest" ]; then
-    rm -f "$dest" || fail "cannot remove $dest; rerun with sudo"
-    ok "Removed $dest 👋"
-  else
-    say "ℹ️  Not installed: $dest"
-  fi
-  exit 0
-fi
-
 platform="$(uname -s)"
 arch="$(uname -m)"
 
 case "$platform:$arch" in
-  Linux:x86_64 | Linux:amd64) asset="$bin-linux" ;;
-  Linux:aarch64 | Linux:arm64) asset="$bin-linux-arm64" ;;
-  Darwin:arm64 | Darwin:x86_64) asset="$bin-macos" ;;
+  Linux:x86_64 | Linux:amd64)
+    asset="$bin-linux"
+    desktop_asset="$app_id.desktop"
+    icon_asset="$app_id.png"
+    ;;
+  Linux:aarch64 | Linux:arm64)
+    asset="$bin-linux-arm64"
+    desktop_asset="$app_id.desktop"
+    icon_asset="$app_id.png"
+    ;;
+  Darwin:arm64 | Darwin:x86_64)
+    asset="$bin-macos.zip"
+    ;;
   *)
     fail "unsupported platform: $platform $arch"
     ;;
 esac
+
+if [ "$platform" = Darwin ]; then
+  app_dir="$HOME/Applications"
+  app_bundle="$app_dir/$app_name.app"
+  app_exe="$app_bundle/Contents/MacOS/$bin"
+else
+  share_dir="$prefix/share"
+  desktop_dir="$share_dir/applications"
+  desktop_file="$desktop_dir/$app_id.desktop"
+  icon_dir="$share_dir/icons/hicolor/512x512/apps"
+  icon_file="$icon_dir/$app_id.png"
+fi
+
+refresh_desktop_caches() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$desktop_dir" >/dev/null 2>&1 || true
+  fi
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "$share_dir/icons/hicolor" >/dev/null 2>&1 || true
+  fi
+}
+
+if [ "$uninstall" = 1 ]; then
+  removed=0
+  if [ "$platform" = Darwin ]; then
+    if [ -d "$app_bundle" ]; then
+      rm -rf "$app_bundle" || fail "cannot remove $app_bundle"
+      ok "Removed $app_bundle 👋"
+      removed=1
+    fi
+  fi
+  if [ -L "$dest" ] || [ -e "$dest" ]; then
+    rm -f "$dest" || fail "cannot remove $dest; rerun with sudo"
+    ok "Removed $dest 👋"
+    removed=1
+  fi
+  if [ "$platform" = Linux ]; then
+    if [ -e "$desktop_file" ] || [ -e "$icon_file" ]; then
+      rm -f "$desktop_file" "$icon_file" || fail "cannot remove desktop files"
+      refresh_desktop_caches
+      ok "Removed desktop entry and icon 👋"
+      removed=1
+    fi
+  fi
+  [ "$removed" = 1 ] || say "ℹ️  Not installed: $dest"
+  exit 0
+fi
 
 url="https://github.com/$repo/releases/latest/download/$asset"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/guess-game-sonar.XXXXXX")"
@@ -179,25 +228,73 @@ download() {
   downloaded_size=$cur
 }
 
+download_quiet() {
+  local url=$1 out=$2
+  if command -v curl >/dev/null; then
+    curl -fsSL --proto '=https' --tlsv1.2 -o "$out" "$url" 2>/dev/null || return 1
+  elif command -v wget >/dev/null; then
+    wget -qO "$out" "$url" 2>/dev/null || return 1
+  else
+    fail "curl or wget is required to download"
+  fi
+}
+
 downloaded_size=0
-download "$url" "$tmp/$bin"
-chmod +x "$tmp/$bin"
+download "$url" "$tmp/$asset"
 ok "Downloaded $(human_size "$downloaded_size")"
 
-say "🔍 Verifying the binary runs…"
-if ! "$tmp/$bin" --help >/dev/null 2>&1; then
-  fail "downloaded binary failed to run; see https://github.com/$repo#requirements"
+if [ "$platform" = Darwin ]; then
+  say "🔍 Verifying the app…"
+  mkdir -p "$tmp/extract"
+  ditto -x -k "$tmp/$asset" "$tmp/extract" || fail "cannot extract $asset"
+  app_src="$tmp/extract/$app_name.app"
+  [ -d "$app_src" ] || fail "downloaded archive does not contain $app_name.app"
+  chmod +x "$app_src/Contents/MacOS/$bin"
+  if ! "$app_src/Contents/MacOS/$bin" --help >/dev/null 2>&1; then
+    fail "downloaded app failed to run; see https://github.com/$repo#requirements"
+  fi
+  ok "App verified"
+
+  mkdir -p "$app_dir" || fail "cannot create $app_dir"
+  rm -rf "$app_bundle"
+  mv "$app_src" "$app_bundle" || fail "cannot install $app_bundle"
+  mkdir -p "$bin_dir" 2>/dev/null ||
+    fail "cannot create $bin_dir; rerun with sudo or pass --prefix DIR"
+  rm -f "$dest"
+  ln -s "$app_exe" "$dest" || fail "cannot link $dest"
+else
+  say "🔍 Verifying the binary runs…"
+  chmod +x "$tmp/$asset"
+  if ! "$tmp/$asset" --help >/dev/null 2>&1; then
+    fail "downloaded binary failed to run; see https://github.com/$repo#requirements"
+  fi
+  ok "Binary verified"
+
+  mkdir -p "$bin_dir" 2>/dev/null ||
+    fail "cannot create $bin_dir; rerun with sudo or pass --prefix DIR"
+  [ -w "$bin_dir" ] ||
+    fail "$bin_dir is not writable; rerun with sudo or pass --prefix DIR"
+
+  # Remove first: overwriting a running binary fails with ETXTBSY on Linux.
+  rm -f "$dest"
+  install -m 755 "$tmp/$asset" "$dest"
+
+  say "🔍 Installing the desktop entry and icon…"
+  if download_quiet "https://github.com/$repo/releases/latest/download/$desktop_asset" "$tmp/$desktop_asset" &&
+    download_quiet "https://github.com/$repo/releases/latest/download/$icon_asset" "$tmp/$icon_asset"; then
+    mkdir -p "$desktop_dir" "$icon_dir"
+    awk -v exec="$dest" '
+      /^Exec=/ { print "Exec=\"" exec "\""; next }
+      /^TryExec=/ { print "TryExec=" exec; next }
+      { print }
+    ' "$tmp/$desktop_asset" >"$desktop_file"
+    install -m 644 "$tmp/$icon_asset" "$icon_file"
+    refresh_desktop_caches
+    ok "Desktop entry installed"
+  else
+    say "⚠️  Desktop entry/icon unavailable for this release; the app still runs."
+  fi
 fi
-ok "Binary verified"
-
-mkdir -p "$bin_dir" 2>/dev/null ||
-  fail "cannot create $bin_dir; rerun with sudo or pass --prefix DIR"
-[ -w "$bin_dir" ] ||
-  fail "$bin_dir is not writable; rerun with sudo or pass --prefix DIR"
-
-# Remove first: overwriting a running binary fails with ETXTBSY on Linux.
-rm -f "$dest"
-install -m 755 "$tmp/$bin" "$dest"
 
 path_status="none"
 rc_file=""
@@ -272,7 +369,13 @@ fi
 
 say ""
 ok "${c_bold}guess-game-sonar is installed! 🎉${c_reset}"
-say "   📦 ${c_dim}$dest${c_reset}"
+if [ "$platform" = Darwin ]; then
+  say "   🖥️  ${c_dim}$app_bundle${c_reset}"
+  say "   📦 ${c_dim}$dest${c_reset}"
+else
+  say "   📦 ${c_dim}$dest${c_reset}"
+  say "   🖥️  ${c_dim}$desktop_file${c_reset}"
+fi
 
 say ""
 case "$path_status" in
@@ -294,7 +397,11 @@ esac
 
 say ""
 say "🎮 ${c_bold}Play now:${c_reset}"
-say "   ${c_cyan}guess-game-sonar${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
+if [ "$platform" = Darwin ]; then
+  say "   ${c_cyan}open \"$app_bundle\"${c_reset}     ${c_dim}# 🖥️  desktop GUI${c_reset}"
+else
+  say "   ${c_cyan}guess-game-sonar${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
+fi
 say "   ${c_cyan}guess-game-sonar --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
 say "   ${c_cyan}guess-game-sonar --level hard${c_reset}  ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
 say ""
