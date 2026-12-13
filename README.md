@@ -4,7 +4,25 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 ```
 
+On macOS either use the command above or install the Homebrew cask (see below).
+
 Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary, app, and desktop files.
+
+### Homebrew (macOS)
+
+The cask is published from the project's tap and installs the universal app into `/Applications`, linking `guess-game-sonar` onto your `PATH`:
+
+```bash
+brew install --cask NicomDecision/sonar-tap/guess-game-sonar
+```
+
+The fully-qualified name taps `NicomDecision/homebrew-sonar-tap` automatically, so no separate `brew tap` is needed. The build is not signed or notarized; if Gatekeeper blocks the first launch, clear the quarantine flag and retry:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Sonar - Guess the Number.app"
+```
+
+Update with `brew upgrade --cask guess-game-sonar` and remove with `brew uninstall --cask guess-game-sonar`.
 
 ![Desktop GUI and terminal CLI](assets/game.png)
 
