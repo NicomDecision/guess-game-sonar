@@ -22,6 +22,4 @@ runs:
     - name: Install system dependencies
       if: runner.os == 'Linux'
       shell: bash
-      # The image ships current apt lists, so skip `apt-get update`: it costs more than
-      # installing these four packages.
-      run: sudo apt-get install --yes libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      run: sudo apt-get update && sudo apt-get install --yes libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
