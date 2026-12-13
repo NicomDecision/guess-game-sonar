@@ -1,4 +1,7 @@
-use crate::game::{GameState, GuessResult, Level, PlayerStats, default_stats_path};
+use crate::game::{
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessResult, Level,
+  PlayerStats, Step, default_stats_path, step_attempts, step_max, step_min,
+};
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, default_settings_path};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
@@ -460,9 +463,9 @@ fn handle_key(
           });
         } else if *selected == Level::ALL.len() {
           next_screen = Some(Screen::CustomSetup {
-            min: 1,
-            max: 100,
-            max_attempts: Some(10),
+            min: CUSTOM_DEFAULT_MIN,
+            max: CUSTOM_DEFAULT_MAX,
+            max_attempts: CUSTOM_DEFAULT_ATTEMPTS,
             field: 0,
           });
         } else if *selected == Level::ALL.len() + 2 {
@@ -495,25 +498,14 @@ fn handle_key(
       KeyCode::Up | KeyCode::Char('k') => *field = field.saturating_sub(1),
       KeyCode::Down | KeyCode::Char('j') => *field = (*field + 1).min(2),
       KeyCode::Left | KeyCode::Char('h') => match *field {
-        0 => *min = min.saturating_sub(5).max(1),
-        1 => *max = max.saturating_sub(10).max(min.saturating_add(1)),
-        _ => {
-          *max_attempts = match *max_attempts {
-            Some(n) if n > 1 => Some(n - 1),
-            Some(_) => None,
-            None => Some(20),
-          };
-        }
+        0 => *min = step_min(*min, *max, Step::Down),
+        1 => *max = step_max(*min, *max, Step::Down),
+        _ => *max_attempts = step_attempts(*max_attempts, Step::Down),
       },
       KeyCode::Right | KeyCode::Char('l') => match *field {
-        0 => *min = (*min + 5).min(max.saturating_sub(1)),
-        1 => *max = (*max + 10).min(250),
-        _ => {
-          *max_attempts = match *max_attempts {
-            Some(n) => Some((n + 1).min(50)),
-            None => Some(1),
-          };
-        }
+        0 => *min = step_min(*min, *max, Step::Up),
+        1 => *max = step_max(*min, *max, Step::Up),
+        _ => *max_attempts = step_attempts(*max_attempts, Step::Up),
       },
       KeyCode::Enter => {
         let state = GameState::new_custom(*min, *max, *max_attempts);
@@ -539,9 +531,7 @@ fn handle_key(
       message,
     } => {
       let level = *level;
-      let finished = state.won() || state.lost();
       match code {
-        _ if finished => {}
         KeyCode::Char('h') | KeyCode::Char('H') => {
           if let Some(hint) = state.use_hint() {
             *message = hint.to_string();
@@ -760,7 +750,7 @@ mod tests {
     test_key(screen, KeyCode::Enter);
   }
 
-  // Guess distinct wrong numbers until the Medium limit of 7 is reached.
+  // Guess distinct wrong numbers until the Medium limit of 10 is reached.
   fn exhaust_medium() -> Screen {
     let mut screen = playing(Level::Medium);
     let secret = match &screen {
@@ -787,7 +777,7 @@ mod tests {
         assert_eq!(attempts, 10);
         assert!((1..=50).contains(&secret));
       }
-      _ => panic!("game should be lost after 7 wrong guesses"),
+      _ => panic!("game should be lost after 10 wrong guesses"),
     }
   }
 

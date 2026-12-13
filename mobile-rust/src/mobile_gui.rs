@@ -1,5 +1,8 @@
 use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition};
-use crate::game::{GameState, GuessDirection, Level};
+use crate::game::{
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessDirection, Level,
+  Step, step_attempts, step_max, step_min,
+};
 use crate::gui_theme::{
   GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
   with_alpha,
@@ -10,7 +13,9 @@ use gpui::{
   AnimationExt, BorderStyle, Bounds, Context, Edges, FontWeight, Hsla, PathBuilder, Pixels, Render,
   Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
 };
-use gpui_kit::component::theme::{Theme, ThemeMode};
+use gpui_kit::component::theme::Theme;
+#[cfg(any(target_os = "ios", feature = "test-support"))]
+use gpui_kit::component::theme::ThemeMode;
 use rust_i18n::t;
 use std::cell::RefCell;
 use std::rc::Rc;

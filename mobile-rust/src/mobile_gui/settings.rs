@@ -291,8 +291,8 @@ impl MobileGuessGameSonar {
                       .rounded(px(6.0))
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, .. } = &mut this.app.screen {
-                          *min = min.saturating_sub(5).max(1);
+                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                          *min = step_min(*min, *max, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -307,7 +307,7 @@ impl MobileGuessGameSonar {
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = (*min + 5).min(max.saturating_sub(1));
+                          *min = step_min(*min, *max, Step::Up);
                           cx.notify();
                         }
                       })),
@@ -340,7 +340,7 @@ impl MobileGuessGameSonar {
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = max.saturating_sub(10).max(min.saturating_add(1));
+                          *max = step_max(*min, *max, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -354,8 +354,8 @@ impl MobileGuessGameSonar {
                       .rounded(px(6.0))
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max, .. } = &mut this.app.screen {
-                          *max = (*max + 10).min(250);
+                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                          *max = step_max(*min, *max, Step::Up);
                           cx.notify();
                         }
                       })),
@@ -388,11 +388,7 @@ impl MobileGuessGameSonar {
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = match *max_attempts {
-                            Some(n) if n > 1 => Some(n - 1),
-                            Some(_) => None,
-                            None => Some(20),
-                          };
+                          *max_attempts = step_attempts(*max_attempts, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -407,10 +403,7 @@ impl MobileGuessGameSonar {
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = match *max_attempts {
-                            Some(n) => Some((n + 1).min(50)),
-                            None => Some(1),
-                          };
+                          *max_attempts = step_attempts(*max_attempts, Step::Up);
                           cx.notify();
                         }
                       })),
