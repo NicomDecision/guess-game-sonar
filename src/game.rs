@@ -44,6 +44,9 @@ pub fn step_attempts(attempts: Option<usize>, step: Step) -> Option<usize> {
   }
 }
 
+// Stats key for custom rounds; persisted like `Level::stat_key`, never localized.
+pub const CUSTOM_KEY: &str = "Custom";
+
 #[derive(Clone, Copy)]
 pub enum Level {
   Easy,
@@ -310,7 +313,7 @@ impl GameState {
     if diff == 0 {
       return Proximity::Win;
     }
-    let ratio = f32::from(diff) / f32::from(self.max.max(1));
+    let ratio = f32::from(diff) / f32::from(self.max.saturating_sub(self.min).max(1));
     if diff <= 2 || ratio <= 0.05 {
       Proximity::Hot
     } else if ratio <= 0.18 {
@@ -350,6 +353,12 @@ impl GameState {
       .round()
       .clamp(0.0, 100.0) as u8
   }
+
+  // Position on the numberline: 0.0 at `min`, 1.0 at `max`.
+  pub fn track_pos(&self, value: u8) -> f32 {
+    let span = f32::from(self.max.saturating_sub(self.min).max(1));
+    f32::from(value.saturating_sub(self.min)) / span
+  }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -361,9 +370,10 @@ pub struct LevelStats {
 
 impl LevelStats {
   pub fn win_rate_pct(&self) -> u32 {
-    (self.games_won * 100)
-      .checked_div(self.games_played)
-      .unwrap_or(0)
+    if self.games_played == 0 {
+      return 0;
+    }
+    (u64::from(self.games_won) * 100 / u64::from(self.games_played)) as u32
   }
 }
 
@@ -700,6 +710,22 @@ mod tests {
     assert_eq!(state.current_buttons(), vec![u8::MAX]);
     assert_eq!(state.guess(u8::MAX), GuessResult::Won { attempts: 1 });
     assert!(state.won());
+  }
+
+  #[test]
+  fn track_pos_is_relative_to_min() {
+    let state = state_with(150, 100, 200);
+    assert_eq!(state.track_pos(100), 0.0);
+    assert_eq!(state.track_pos(200), 1.0);
+    assert_eq!(state.track_pos(150), 0.5);
+  }
+
+  #[test]
+  fn proximity_measures_against_range_width_not_max() {
+    // 240..250: a guess 5 away is half the range, not hot.
+    let mut state = state_with(245, 240, 250);
+    assert_eq!(state.guess(250), GuessResult::TooHigh);
+    assert_eq!(state.proximity(), Proximity::Cold);
   }
 
   #[test]
