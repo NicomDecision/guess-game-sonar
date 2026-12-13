@@ -97,19 +97,19 @@ jobs:
           curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos" -o /tmp/bin
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Bump formula
+      - name: Bump cask
         env:
           TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.meta.outputs.version }}
           SHA256: ${{ steps.meta.outputs.sha256 }}
         run: |
-          git clone "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-tap.git" tap
-          mkdir -p tap/Formula
-          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/guess-game-sonar.rb > tap/Formula/guess-game-sonar.rb
+          git clone "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-sonar-tap.git" tap
+          mkdir -p tap/Casks
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/guess-game-sonar.cask.rb > tap/Casks/guess-game-sonar.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/guess-game-sonar.rb
+          git add Casks/guess-game-sonar.rb
           if git diff --cached --quiet; then echo "Homebrew already at ${VERSION}"; exit 0; fi
           git commit -m "guess-game-sonar ${VERSION}"
           git push
