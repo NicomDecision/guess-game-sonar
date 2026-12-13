@@ -3,6 +3,9 @@ use gpui_kit::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
 use guess_game_sonar::game::Level;
 use guess_game_sonar::{cli, gui};
 
+const APP_ID: &str = "com.nicomua.guessgamesonar";
+const APP_NAME: &str = "Sonar: Guess the Number";
+
 #[derive(Parser)]
 #[command(version, about = "A number-guessing game")]
 struct Args {
@@ -46,23 +49,78 @@ fn main() {
     return;
   }
 
+  #[cfg(target_os = "macos")]
+  set_process_name();
+
   application()
     .with_assets(gpui_kit::assets::Assets)
     .run(move |cx: &mut App| {
       gpui_kit::init(cx);
+      #[cfg(target_os = "macos")]
+      set_macos_app_icon();
+      cx.set_app_identity(APP_ID, APP_NAME);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
       let bounds = Bounds::centered(None, size(px(480.0), px(750.0)), cx);
-      let window_options = WindowOptions {
+      #[cfg(target_os = "linux")]
+      let window_icon = window_icon();
+      #[cfg(not(target_os = "linux"))]
+      let window_icon = None;
+      let mut window_options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         show: true,
+        app_id: Some(APP_ID.to_string()),
+        icon: window_icon,
         ..gpui_kit::component::TitleBar::window_options()
       };
-      gpui_kit::open_window(window_options, cx, |window, cx| {
+      if let Some(titlebar) = window_options.titlebar.as_mut() {
+        titlebar.title = Some(APP_NAME.into());
+      }
+      let window = gpui_kit::open_window(window_options, cx, |window, cx| {
         cx.new(|cx| gui::GuessGameSonarApp::new(level, window, cx))
       })
       .expect("failed to open game window");
+
+      // A bare executable launched from a terminal starts behind the terminal;
+      // request foreground activation for the app and window.
+      cx.activate(true);
+      let _ = window.0.update(cx, |_, window, _| window.activate_window());
     });
+}
+
+#[cfg(target_os = "linux")]
+fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
+  // WindowOptions.icon is X11-only; Wayland uses the .desktop app_id instead.
+  let bytes = include_bytes!("../packaging/icons/icon-512.png");
+  image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+    .ok()
+    .map(|image| std::sync::Arc::new(image.to_rgba8()))
+}
+
+#[cfg(target_os = "macos")]
+fn set_process_name() {
+  use objc2_foundation::{NSProcessInfo, NSString};
+
+  NSProcessInfo::processInfo().setProcessName(&NSString::from_str("Sonar"));
+}
+
+#[cfg(target_os = "macos")]
+fn set_macos_app_icon() {
+  // A bare `cargo run` has no .app bundle, so set the Dock icon explicitly.
+  use objc2::MainThreadMarker;
+  use objc2_app_kit::{NSApplication, NSImage};
+  use objc2_foundation::NSData;
+
+  let bytes = include_bytes!("../packaging/icons/icon-macos-1024.png");
+  let Some(mtm) = MainThreadMarker::new() else {
+    return;
+  };
+  let data = NSData::with_bytes(bytes);
+  let Some(image) = NSImage::initWithData(mtm.alloc::<NSImage>(), &data) else {
+    return;
+  };
+  let app = NSApplication::sharedApplication(mtm);
+  unsafe { app.setApplicationIconImage(Some(&*image)) };
 }
 
 #[cfg(target_os = "linux")]

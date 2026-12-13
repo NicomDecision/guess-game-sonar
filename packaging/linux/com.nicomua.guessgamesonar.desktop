@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Sonar: Guess the Number
+GenericName=Number Guessing Game
+Comment=Guess the hidden number across Easy, Medium, Hard, and Extreme levels
+Exec=guess-game-sonar
+TryExec=guess-game-sonar
+Icon=com.nicomua.guessgamesonar
+Terminal=false
+Categories=Game;LogicGame;
+Keywords=guess;number;game;puzzle;sonar;
+StartupNotify=true
+StartupWMClass=com.nicomua.guessgamesonar

@@ -25,7 +25,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Guess the Number
+        INFOPLIST_KEY_CFBundleDisplayName: "Sonar: Guess the Number"
         SWIFT_OBJC_BRIDGING_HEADER: "$(PROJECT_DIR)/Embedding.h"
         HEADER_SEARCH_PATHS:
           - "$(PROJECT_DIR)"
