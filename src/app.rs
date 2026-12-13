@@ -8,6 +8,10 @@ use rust_i18n::t;
 use std::path::PathBuf;
 use std::time::Instant;
 
+/// Version badge shown by every frontend. Each crate reports its own
+/// `Cargo.toml` version, which `release.yml` bumps for both at once.
+pub const VERSION_LABEL: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+
 #[derive(Clone)]
 pub enum Screen {
   Menu {
