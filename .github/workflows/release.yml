@@ -136,10 +136,11 @@ jobs:
           ref: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/build-ios
         id: ios-build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ios-device-ipa
-          path: ${{ steps.ios-build.outputs.ipa-path }}
+      # Device IPA disabled for now; re-enable with the build-ios ipa-path output.
+      # - uses: actions/upload-artifact@v7
+      #   with:
+      #     name: ios-device-ipa
+      #     path: ${{ steps.ios-build.outputs.ipa-path }}
       - uses: actions/upload-artifact@v7
         with:
           name: ios-simulator-app
@@ -205,7 +206,6 @@ jobs:
             dist/linux-desktop/com.nicomua.guessgamesonar.png \
             dist/macos-app/guess-game-sonar-macos.zip \
             dist/android-apk/guess-game-sonar-android-arm64.apk \
-            dist/ios-device-ipa/guess-game-sonar-ios-unsigned.ipa \
             dist/ios-simulator-app/guess-game-sonar-ios-simulator.zip \
             --target "${{ needs.prepare-release.outputs.sha }}" \
             --title "v${{ needs.prepare-release.outputs.version }}" \
