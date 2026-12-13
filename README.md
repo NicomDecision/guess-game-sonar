@@ -82,7 +82,7 @@ Binary: `target/release/guess-game-sonar`. To build a macOS `.app` bundle from a
 
 Touch-first GPUI frontend in `mobile-rust`, packaged by Gradle in `android/`.
 
-Requires JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.2.12479018, and an ARM64 device or emulator.
+Requires JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.3.13750724, and an ARM64 device or emulator.
 
 Install the SDK packages and tools:
 
@@ -92,7 +92,7 @@ sdkmanager \
   "platform-tools" \
   "platforms;android-35" \
   "build-tools;35.0.0" \
-  "ndk;27.2.12479018" \
+  "ndk;27.3.13750724" \
   "emulator" \
   "system-images;android-35;google_apis;arm64-v8a"
 
@@ -197,7 +197,7 @@ xcrun simctl install booted GuessGameSonar.app
 xcrun simctl launch booted com.nicomua.guessgamesonar
 ```
 
-Releases also include an unsigned device IPA, which will not install on a simulator. It needs Apple code signing before installing on an iPhone and is not a TestFlight archive.
+Releases also include an unsigned device IPA, which will not install on a simulator. It needs Apple code signing before installing on an iPhone and is not a TestFlight archive. The device IPA build is currently disabled in CI, so releases carry only the simulator zip.
 
 ## Testing
 
