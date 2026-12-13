@@ -1,10 +1,11 @@
-name: Build iOS device IPA and simulator app
-description: Generate the Xcode project, build the Rust static library for device and simulator, and package an unsigned IPA and a simulator zip.
+name: Build iOS simulator app
+description: Generate the Xcode project, build the Rust static library, and package an arm64 iOS Simulator .app as a zip.
 
 outputs:
-  ipa-path:
-    description: Path to the built IPA
-    value: ${{ steps.device.outputs.ipa-path }}
+  # Device IPA disabled for now; re-enable together with the device build step.
+  # ipa-path:
+  #   description: Path to the built IPA
+  #   value: ${{ steps.device.outputs.ipa-path }}
   zip-path:
     description: Path to the zipped simulator app
     value: ${{ steps.simulator.outputs.zip-path }}
@@ -31,21 +32,36 @@ runs:
       shell: bash
       working-directory: ios
       run: xcodegen generate --spec project.yml
-    - name: Build unsigned iOS app
-      id: device
+    # Device IPA disabled for now; re-enable this step with the ipa-path output.
+    # - name: Build unsigned iOS app
+    #   id: device
+    #   shell: bash
+    #   run: |
+    #     xcodebuild -project ios/GuessGameSonar.xcodeproj \
+    #       -scheme GuessGameSonar \
+    #       -destination 'generic/platform=iOS' \
+    #       -configuration Release \
+    #       -derivedDataPath ios/build \
+    #       CODE_SIGNING_ALLOWED=NO build
+    #     test -d ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app
+    #     mkdir Payload
+    #     cp -R ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app Payload/
+    #     ditto -c -k --sequesterRsrc --keepParent Payload guess-game-sonar-ios-unsigned.ipa
+    #     echo "ipa-path=guess-game-sonar-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"
+    - name: Read Xcode version
+      id: xcode
       shell: bash
-      run: |
-        xcodebuild -project ios/GuessGameSonar.xcodeproj \
-          -scheme GuessGameSonar \
-          -destination 'generic/platform=iOS' \
-          -configuration Release \
-          -derivedDataPath ios/build \
-          CODE_SIGNING_ALLOWED=NO build
-        test -d ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app
-        mkdir Payload
-        cp -R ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app Payload/
-        ditto -c -k --sequesterRsrc --keepParent Payload guess-game-sonar-ios-unsigned.ipa
-        echo "ipa-path=guess-game-sonar-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"
+      run: echo "version=$(xcodebuild -version | head -1 | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+    # DerivedData keeps the compiled Swift/ObjC sources and the linked app, which is the
+    # bulk of this build; the Rust library is rebuilt by the project's pre-build script.
+    # Keyed on the Xcode version plus the iOS sources so a stale cache never outlives the
+    # toolchain or the code that produced it.
+    - uses: actions/cache@v6
+      with:
+        path: ios/build-sim
+        key: ios-sim-dd-${{ runner.os }}-xcode${{ steps.xcode.outputs.version }}-${{ hashFiles('ios/App.swift', 'ios/Embedding.h', 'ios/project.yml') }}
+        restore-keys: |
+          ios-sim-dd-${{ runner.os }}-xcode${{ steps.xcode.outputs.version }}-
     - name: Build simulator app
       id: simulator
       shell: bash
