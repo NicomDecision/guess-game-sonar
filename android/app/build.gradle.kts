@@ -27,7 +27,9 @@ android {
 
   buildTypes {
     getByName("release") {
-      signingConfig = signingConfigs.getByName("debug")
+      // Unsigned release build for now. Re-enable signing (debug for local
+      // installs, or an upload keystore for Play) when needed.
+      // signingConfig = signingConfigs.getByName("debug")
     }
   }
 
