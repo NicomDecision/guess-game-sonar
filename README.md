@@ -1,10 +1,10 @@
-# Guess the Number
+# Sonar: Guess the Number
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 ```
 
-Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release into `~/.local/bin` and adds it to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary.
+Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary, app, and desktop files.
 
 ![Desktop GUI and terminal CLI](assets/game.png)
 
@@ -45,7 +45,7 @@ cargo run                    # GUI
 cargo run -- --cli           # CLI
 ```
 
-Binary: `target/release/guess-game-sonar`.
+Binary: `target/release/guess-game-sonar`. To build a macOS `.app` bundle from an existing binary, run `script/make-macos-app.sh target/release/guess-game-sonar guess-game-sonar-macos.zip` (the release pipeline uses this for the universal build).
 
 ## Android
 
@@ -202,6 +202,8 @@ mobile-rust/
 
 android/             # Gradle APK host (minSdk 26, target 35)
 ios/                 # XcodeGen + UIKit host
+packaging/           # AUR/Homebrew templates, Linux .desktop entry, app icons
+script/              # installer and local run/package helpers
 .github/
   actions/           # setup, build-android, build-ios
   workflows/         # test.yml, release.yml

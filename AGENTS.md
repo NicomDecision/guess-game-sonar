@@ -93,6 +93,12 @@ mobile-rust/
   assets/fonts/      # DejaVu Sans Mono
 android/             # Gradle APK host (minSdk 26, target 35, arm64-v8a)
 ios/                 # XcodeGen + UIKit host
+packaging/
+  linux/             # com.nicomua.guessgamesonar.desktop
+  macos/             # Info.plist for the .app bundle
+  icons/             # desktop icons derived from the Android launcher art
+  aur/ homebrew/     # package templates (__VERSION__/__SHA256__ placeholders)
+script/              # install.sh, run helpers, make-macos-app.sh
 .github/actions/     # setup, build-android, build-ios composites
 .github/workflows/   # test.yml, release.yml
 ```
@@ -116,6 +122,7 @@ ios/                 # XcodeGen + UIKit host
 - No persistent release keystore is configured in the repository or CI. Do not claim update-safe releases until signing is implemented.
 - Waydroid deployment requires a connected ADB device (`ANDROID_SERIAL` selects it). Launch only after ADB confirms the APK update succeeded; package presence alone can match an older install.
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 34+).
+- Desktop identity: `src/main.rs` sets the window `app_id` to `com.nicomua.guessgamesonar` and the title to `Sonar: Guess the Number`. Keep that ID in sync with `packaging/linux/com.nicomua.guessgamesonar.desktop` (`StartupWMClass`/filename), `packaging/macos/Info.plist`, and the Android/iOS bundle IDs. Linux releases ship the `.desktop` file and a 512px icon; macOS releases ship `Sonar - Guess the Number.app` plus `AppIcon.icns`.
 - iOS build/package requires macOS + Xcode 15+. `ios/project.yml` runs `cargo build` as a pre-build step for device and simulator. Linux CI only cross-checks `aarch64-apple-ios` without `os-logging`.
 - Mobile UI follows the system theme until the user picks one in Settings; an explicit override stops system changes from replacing it. Language follows the system locale until overridden. Animations are skipped when `reduce_motion` is enabled.
 - CI: `.github/workflows/test.yml` runs desktop tests, mobile tests, and iOS cross-check on PRs and manual dispatch. PR runs cancel superseded runs. `release.yml` calls tests, bumps the patch version, builds Linux/macOS/APK/IPA artifacts, then creates the tag and publishes the release only after all builds succeed.
