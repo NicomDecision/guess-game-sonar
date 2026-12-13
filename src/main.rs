@@ -4,7 +4,7 @@ use guess_game_sonar::game::Level;
 use guess_game_sonar::{cli, gui};
 
 #[derive(Parser)]
-#[command(about = "A number-guessing game")]
+#[command(version, about = "A number-guessing game")]
 struct Args {
   /// Run in CLI mode
   #[arg(short, long)]

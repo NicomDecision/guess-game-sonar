@@ -76,10 +76,24 @@ jobs:
         run: cargo build --release --verbose
       - name: Prepare Linux release asset
         run: cp target/release/guess-game-sonar guess-game-sonar-linux
+      - name: Install packaging tools
+        run: cargo install cargo-deb cargo-generate-rpm
+      - name: Build deb and rpm
+        run: |
+          cargo deb --no-build --no-strip
+          cargo generate-rpm
       - uses: actions/upload-artifact@v7
         with:
           name: linux-binary
           path: guess-game-sonar-linux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-deb
+          path: target/debian/*.deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-rpm
+          path: target/generate-rpm/*.rpm
 
   build-macos:
     needs: prepare-release
@@ -174,6 +188,11 @@ jobs:
         with:
           name: android-apk
           path: guess-game-sonar-android-arm64.apk
+      # AAB (Google Play) disabled for now.
+      # - uses: actions/upload-artifact@v7
+      #   with:
+      #     name: android-aab
+      #     path: guess-game-sonar-android-arm64.aab
 
   publish-release:
     needs: [prepare-release, build-linux, universal-macos, build-ios, build-ios-simulator, build-android]
@@ -193,6 +212,8 @@ jobs:
         run: |
           gh release create "v${{ needs.prepare-release.outputs.version }}" \
             dist/linux-binary/guess-game-sonar-linux \
+            dist/linux-deb/*.deb \
+            dist/linux-rpm/*.rpm \
             dist/macos-binary/guess-game-sonar-macos \
             dist/android-apk/guess-game-sonar-android-arm64.apk \
             dist/ios-device-ipa/guess-game-sonar-ios-unsigned.ipa \
@@ -200,3 +221,10 @@ jobs:
             --target "${{ needs.prepare-release.outputs.sha }}" \
             --title "v${{ needs.prepare-release.outputs.version }}" \
             --generate-notes
+
+  publish:
+    needs: publish-release
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: v${{ needs.prepare-release.outputs.version }}
+    secrets: inherit

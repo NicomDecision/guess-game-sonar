@@ -1,0 +1,17 @@
+# Maintainer: NicomDecision <nicom@nicom.com.ua>
+pkgname=guess-game-sonar-bin
+pkgver=__VERSION__
+pkgrel=1
+pkgdesc="Number-guessing game with GPUI desktop and Ratatui terminal interfaces"
+arch=('x86_64')
+url="https://github.com/NicomDecision/guess-game-sonar"
+license=('MIT')
+depends=('fontconfig' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11')
+provides=('guess-game-sonar')
+conflicts=('guess-game-sonar')
+source=("guess-game-sonar-linux-${pkgver}::https://github.com/NicomDecision/guess-game-sonar/releases/download/v${pkgver}/guess-game-sonar-linux")
+sha256sums=('__SHA256__')
+
+package() {
+  install -Dm755 "${srcdir}/guess-game-sonar-linux-${pkgver}" "${pkgdir}/usr/bin/guess-game-sonar"
+}
