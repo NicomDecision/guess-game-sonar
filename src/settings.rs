@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::i18n::Lang;
 
@@ -44,20 +44,67 @@ pub struct Settings {
 
 impl Settings {
   pub fn load(path: &Path) -> Self {
-    std::fs::read_to_string(path)
-      .ok()
-      .and_then(|s| serde_json::from_str(&s).ok())
-      .unwrap_or_default()
+    read_json(path)
   }
 
   pub fn save(&self, path: &Path) {
-    if let Some(parent) = path.parent() {
-      let _ = std::fs::create_dir_all(parent);
+    write_json(path, self);
+  }
+}
+
+// Stats and settings are the only files whose loss matters: write through a
+// temp file and rename, and keep an unreadable file aside instead of replacing it.
+pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
+  let text = match std::fs::read_to_string(path) {
+    Ok(text) => text,
+    Err(error) => {
+      if error.kind() != std::io::ErrorKind::NotFound {
+        warn(&format!("cannot read {}: {error}", path.display()));
+      }
+      return T::default();
     }
-    if let Ok(json) = serde_json::to_string_pretty(self) {
-      let _ = std::fs::write(path, json);
+  };
+  match serde_json::from_str(&text) {
+    Ok(value) => value,
+    Err(error) => {
+      // One backup slot: a second corruption replaces the first.
+      let damaged = path.with_extension("json.corrupt");
+      let _ = std::fs::rename(path, &damaged);
+      warn(&format!(
+        "{} is not valid JSON ({error}); kept as {}",
+        path.display(),
+        damaged.display()
+      ));
+      T::default()
     }
   }
+}
+
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
+  let Ok(json) = serde_json::to_string_pretty(value) else {
+    return;
+  };
+  if let Some(parent) = path.parent() {
+    let _ = std::fs::create_dir_all(parent);
+  }
+  // Per-process temp name: the desktop app and the CLI may save at once.
+  let temp = path.with_file_name(format!(
+    "{}.{}.tmp",
+    path.file_name().unwrap_or_default().to_string_lossy(),
+    std::process::id()
+  ));
+  let stored = std::fs::write(&temp, json).and_then(|()| std::fs::rename(&temp, path));
+  if let Err(error) = stored {
+    let _ = std::fs::remove_file(&temp);
+    warn(&format!("cannot save {}: {error}", path.display()));
+  }
+}
+
+// stderr reaches the terminal and the CLI; iOS discards it, so log there too.
+fn warn(message: &str) {
+  eprintln!("guess-game-sonar: {message}");
+  #[cfg(any(target_os = "android", target_os = "ios"))]
+  log::warn!("{message}");
 }
 
 pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
@@ -109,6 +156,46 @@ mod tests {
     let follow_system = Settings::default();
     follow_system.save(&path);
     assert_eq!(Settings::load(&path), follow_system);
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn unreadable_settings_are_kept_aside() {
+    let dir = std::env::temp_dir().join(format!(
+      "guess-game-sonar-corrupt-settings-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, "{\"language\": ").unwrap();
+
+    assert_eq!(Settings::load(&path), Settings::default());
+    assert!(!path.exists());
+    assert!(dir.join("settings.json.corrupt").exists());
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn save_leaves_no_temp_file_behind() {
+    let dir =
+      std::env::temp_dir().join(format!("guess-game-sonar-save-temp-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    Settings {
+      language: Some(Lang::Fr),
+      theme: None,
+    }
+    .save(&path);
+
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+      .unwrap()
+      .filter_map(|entry| entry.ok())
+      .map(|entry| entry.file_name().to_string_lossy().into_owned())
+      .filter(|name| name != "settings.json")
+      .collect();
+    assert!(leftovers.is_empty(), "left {leftovers:?} behind");
     let _ = std::fs::remove_dir_all(dir);
   }
 }

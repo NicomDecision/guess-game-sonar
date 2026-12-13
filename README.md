@@ -4,9 +4,7 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 ```
 
-On macOS either use the command above or install the Homebrew cask (see below).
-
-Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary, app, and desktop files.
+Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release and sets up desktop integration: on Linux it installs a `Sonar: Guess the Number` application entry and icon, and on macOS it installs `Sonar - Guess the Number.app` into `~/Applications` and links the CLI into `~/.local/bin`. It adds the CLI directory to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary, app, and desktop files. Every download is checked against the release's `SHA256SUMS` before it runs or is installed.
 
 ### Homebrew (macOS)
 
@@ -28,16 +26,19 @@ Update with `brew upgrade --cask guess-game-sonar` and remove with `brew uninsta
 
 ## Game
 
-| Level  | Range |
-| ------ | ----- |
-| Easy   | 1–10  |
-| Medium | 1–50  |
-| Hard   | 1–100 |
+| Level   | Range | Tries             |
+| ------- | ----- | ----------------- |
+| Easy    | 1–10  | unlimited         |
+| Medium  | 1–50  | 10                |
+| Hard    | 1–100 | 10                |
+| Extreme | 1–250 | 5                 |
+| Custom  | 1–255 | 1–50 or unlimited |
 
-Each turn shows 10 choices (20 on Hard in the GUI and mobile; the CLI accepts any typed number):
+Each turn shows 10 choices, or 20 when the range spans at least 50 (Hard, Extreme, and wide custom ranges). The CLI accepts any typed number in range:
 
 - **Easy** always shows 1–10.
-- **Medium** shows 10 random numbers from the range; **Hard** shows 20. The secret is always included. A wrong guess removes that number and reshuffles the choices.
+- **Medium** shows 10 random numbers from the range; **Hard** and **Extreme** show 20. The secret is always included. A wrong guess removes that number and reshuffles the choices.
+- **Custom** lets you set the bounds (up to 255) and the tries (1–50, or unlimited) before the round starts.
 
 Win by picking the secret. Wrong picks report too high or too low. Fewer attempts is better.
 
