@@ -1,7 +1,7 @@
-use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition, guess_feedback};
+use crate::app::{AppState, Screen, ScreenFade, Transition, guess_feedback};
 use crate::game::{
-  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessDirection,
-  Level, PlayerStats, Step, step_attempts, step_max, step_min,
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
+  GuessDirection, Level, PlayerStats, Step, step_attempts, step_max, step_min,
 };
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
@@ -59,11 +59,20 @@ fn key_bindings() -> [KeyBinding; 4] {
   ]
 }
 
+// Guess-chip animation state: the desktop view alone tracks where a chip flew.
+struct GuessFlight {
+  number: u8,
+  from: Bounds<Pixels>,
+  to: Option<Bounds<Pixels>>,
+  started: Option<Instant>,
+}
+
 pub struct GuessGameSonarApp {
   app: AppState,
   focus_handle: FocusHandle,
   win_selected: usize,
   confirm_quit: bool,
+  flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
@@ -85,6 +94,7 @@ impl GuessGameSonarApp {
       focus_handle: cx.focus_handle(),
       win_selected: 0,
       confirm_quit: false,
+      flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -357,7 +367,7 @@ impl Render for GuessGameSonarApp {
     let dark = Theme::global(cx).is_dark();
     let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
 
-    if let Some(flight) = &mut self.app.flight
+    if let Some(flight) = &mut self.flight
       && flight.to.is_none()
       && !cx.reduce_motion()
     {
@@ -397,15 +407,14 @@ impl Render for GuessGameSonarApp {
       });
     }
 
-    if self.app.flight.is_some() && !cx.reduce_motion() {
+    if self.flight.is_some() && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
-          .app
           .flight
           .as_ref()
           .is_some_and(|f| f.started.is_some_and(|s| s.elapsed() >= FLIGHT_DURATION));
         if done {
-          this.app.flight = None;
+          this.flight = None;
         }
         cx.notify();
       });
@@ -445,7 +454,7 @@ impl Render for GuessGameSonarApp {
       root = root.child(fanfare_canvas(palette, progress));
     }
 
-    if let Some(flight) = &self.app.flight
+    if let Some(flight) = &self.flight
       && let Some(to) = &flight.to
     {
       root = root.child(self.render_guess_flight(palette, flight, to));
