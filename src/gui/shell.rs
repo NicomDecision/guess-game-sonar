@@ -1,5 +1,8 @@
 use super::*;
 
+// Brand wordmark; not a locale key, like `main::APP_NAME`.
+const WORDMARK: &str = "SONAR";
+
 impl GuessGameSonarApp {
   pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> TitleBar {
     let diff_fade = match (
@@ -82,7 +85,7 @@ impl GuessGameSonarApp {
             .font_weight(FontWeight::EXTRA_BOLD)
             .text_sm()
             .whitespace_nowrap()
-            .child("SONNAR"),
+            .child(WORDMARK),
         ),
       )
       .child(actions)
