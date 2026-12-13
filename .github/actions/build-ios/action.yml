@@ -19,7 +19,14 @@ runs:
       shell: bash
       env:
         HOMEBREW_NO_AUTO_UPDATE: 1
-      run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+      run: |
+        if command -v xcodegen >/dev/null 2>&1; then exit 0; fi
+        # Runner images ship untrusted third-party taps (aws, azure) and Homebrew warns
+        # about them on every install, which CI surfaces as an annotation. We only use
+        # homebrew-core, so trust them instead. Older Homebrew has no trust check to
+        # warn about, hence the ignored failure.
+        brew trust aws/tap azure/bicep || true
+        brew install xcodegen
     - name: Generate Xcode project
       shell: bash
       working-directory: ios
