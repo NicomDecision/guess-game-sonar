@@ -12,6 +12,10 @@ pkgbase = guess-game-sonar-bin
 	provides = guess-game-sonar
 	conflicts = guess-game-sonar
 	source = guess-game-sonar-linux-__VERSION__::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/guess-game-sonar-linux
+	source = com.nicomua.guessgamesonar.desktop::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/com.nicomua.guessgamesonar.desktop
+	source = com.nicomua.guessgamesonar.png::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/com.nicomua.guessgamesonar.png
 	sha256sums = __SHA256__
+	sha256sums = __DESKTOP_SHA256__
+	sha256sums = __ICON_SHA256__
 
 pkgname = guess-game-sonar-bin
