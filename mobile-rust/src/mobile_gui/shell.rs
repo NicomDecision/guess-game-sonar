@@ -10,12 +10,7 @@ impl MobileGuessGameSonar {
   ) -> gpui::AnyElement {
     match screen {
       Screen::Menu { .. } => self.render_menu(palette, cx, fade),
-      Screen::Playing {
-        level,
-        state,
-        message,
-        ..
-      } => self.render_playing(palette, *level, state, message, cx, fade),
+      Screen::Playing { .. } => self.render_playing(palette, screen, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
       Screen::CustomSetup {
         min,
@@ -237,22 +232,14 @@ impl MobileGuessGameSonar {
 
     let source: gpui::AnyElement = match &self.app.screen {
       Screen::Menu { .. } => self.render_menu(palette, cx, ScreenFade::Out),
-      Screen::Playing {
-        level,
-        state,
-        message,
-        ..
-      } => self.render_playing(palette, *level, state, message, cx, ScreenFade::Out),
+      Screen::Playing { .. } => {
+        self.render_playing(palette, &self.app.screen, cx, ScreenFade::Out)
+      }
       _ => div().into_any_element(),
     };
     let destination: gpui::AnyElement = match &trans.target {
       Screen::Menu { .. } => self.render_menu(palette, cx, ScreenFade::In),
-      Screen::Playing {
-        level,
-        state,
-        message,
-        ..
-      } => self.render_playing(palette, *level, state, message, cx, ScreenFade::In),
+      Screen::Playing { .. } => self.render_playing(palette, &trans.target, cx, ScreenFade::In),
       _ => div().into_any_element(),
     };
 
