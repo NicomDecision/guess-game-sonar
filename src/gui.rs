@@ -1,4 +1,4 @@
-use crate::app::{AppState, Screen, ScreenFade, Transition, guess_feedback};
+use crate::app::{AppState, Screen, ScreenFade, Transition, VERSION_LABEL, guess_feedback};
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
   GuessDirection, Level, PlayerStats, Step, step_attempts, step_max, step_min,
@@ -448,6 +448,18 @@ impl Render for GuessGameSonarApp {
       .bg(rgb(palette.background))
       .child(self.render_title_bar(palette, cx))
       .child(body);
+
+    // Version badge: small and muted, above the screens but below the modals.
+    root = root.child(
+      div()
+        .absolute()
+        .right(px(8.0))
+        .bottom(px(8.0))
+        .font_family(MONO_FONT)
+        .text_xs()
+        .text_color(rgb(palette.muted))
+        .child(VERSION_LABEL),
+    );
 
     // Full-window confetti sits above the screen content but below the modal.
     if let Some(progress) = self.win_fanfare_progress(cx) {

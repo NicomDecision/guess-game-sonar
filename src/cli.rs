@@ -1,3 +1,4 @@
+use crate::app::VERSION_LABEL;
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
   GuessResult, Level, PlayerStats, Step, default_stats_path, step_attempts, step_max, step_min,
@@ -398,6 +399,20 @@ fn draw(
   if confirm_quit {
     draw_confirm(frame, area);
   }
+  draw_version(frame, area);
+}
+
+// One row above the bottom border, so the badge does not overwrite the frame.
+fn draw_version(frame: &mut Frame, area: Rect) {
+  let width = VERSION_LABEL.len() as u16;
+  if area.width < width + 4 || area.height < 4 {
+    return;
+  }
+  let badge = Rect::new(area.right() - width - 2, area.bottom() - 2, width, 1);
+  frame.render_widget(
+    Paragraph::new(VERSION_LABEL).style(Style::default().fg(Color::DarkGray)),
+    badge,
+  );
 }
 
 fn popup_rect(area: Rect, width: u16, height: u16) -> Rect {
@@ -645,6 +660,7 @@ fn cli_language_label(lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use ratatui::{Terminal, backend::TestBackend};
 
   fn playing(level: Level) -> Screen {
     Screen::Playing {
@@ -844,5 +860,37 @@ mod tests {
     let mut screen = exhaust_medium();
     test_key(&mut screen, KeyCode::Char('n'));
     assert!(matches!(screen, Screen::Splash { selected: 0 }));
+  }
+
+  #[test]
+  fn version_badge_sits_in_the_bottom_right_corner() {
+    let screen = Screen::Splash { selected: 0 };
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("test terminal");
+    terminal
+      .draw(|frame| {
+        draw(
+          frame,
+          &screen,
+          &PlayerStats::default(),
+          &Settings::default(),
+          0,
+          false,
+        )
+      })
+      .expect("draw the splash screen");
+    let buffer = terminal.backend().buffer();
+    let rows: Vec<String> = (0..buffer.area.height)
+      .map(|y| {
+        (0..buffer.area.width)
+          .map(|x| buffer[(x, y)].symbol())
+          .collect()
+      })
+      .collect();
+    let row = rows
+      .iter()
+      .position(|row| row.contains(VERSION_LABEL))
+      .expect("version badge is missing");
+    assert_eq!(row as u16, buffer.area.height - 2);
+    assert!(rows[row].trim_end().ends_with(VERSION_LABEL));
   }
 }

@@ -41,6 +41,8 @@ jobs:
           NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
           sed -i "0,/^version = \"$CURRENT\"/s//version = \"$NEW_VERSION\"/" Cargo.toml
           cargo update -p guess-game-sonar --precise "$NEW_VERSION"
+          sed -i "0,/^version = \"$CURRENT\"/s//version = \"$NEW_VERSION\"/" mobile-rust/Cargo.toml
+          (cd mobile-rust && cargo update -p guess-game-sonar-android --precise "$NEW_VERSION")
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
           echo "version-code=$((NMJ * 1000000 + NMN * 1000 + NMP))" >> "$GITHUB_OUTPUT"
@@ -50,7 +52,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Cargo.toml Cargo.lock
+          git add Cargo.toml Cargo.lock mobile-rust/Cargo.toml mobile-rust/Cargo.lock
           git commit -m "chore: bump version to v${{ steps.bump.outputs.version }} [skip ci]"
           for attempt in 1 2 3; do
             git fetch origin main

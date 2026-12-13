@@ -1,4 +1,4 @@
-use crate::app::{AppState, Screen, ScreenFade, Transition};
+use crate::app::{AppState, Screen, ScreenFade, Transition, VERSION_LABEL};
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
@@ -449,6 +449,18 @@ impl Render for MobileGuessGameSonar {
           .child(body),
       );
 
+    // Version badge: small and muted, clear of the bottom safe area.
+    app = app.child(
+      div()
+        .absolute()
+        .right(px(8.0))
+        .bottom(px(8.0 + bottom_inset()))
+        .font_family(MONO_FONT)
+        .text_xs()
+        .text_color(rgb(palette.muted))
+        .child(VERSION_LABEL),
+    );
+
     if let Some(flight) = &self.flight
       && let Some(to) = &flight.to
     {
@@ -593,7 +605,11 @@ mod tests {
 
   #[cfg(feature = "test-support")]
   fn test_state(settings: PathBuf, stats: PathBuf) -> crate::app::AppState {
-    crate::app::AppState::with_paths(super::Screen::Menu { selected: 0 }, Some(settings), Some(stats))
+    crate::app::AppState::with_paths(
+      super::Screen::Menu { selected: 0 },
+      Some(settings),
+      Some(stats),
+    )
   }
 
   #[cfg(feature = "test-support")]
