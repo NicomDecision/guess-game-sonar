@@ -19,11 +19,6 @@ runs:
       with:
         workspaces: ${{ inputs.workspaces }}
         key: ${{ inputs.key }}
-    # Cache the downloaded .debs only, never the install itself: a hit skips the
-    # download but the step still runs `apt-get update`, because the image's lists can
-    # name versions the mirror has already dropped (a 404, not a miss).
-    # shortcut: deb versions are not part of the key, so a mirror bump quietly
-    # re-downloads; bump the suffix when the package list or image major changes.
     - uses: actions/cache@v6
       if: runner.os == 'Linux'
       with:
