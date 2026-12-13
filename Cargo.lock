@@ -2852,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "guess-game-sonar"
-version = "0.2.10"
+version = "0.2.11"
 dependencies = [
  "clap",
  "crossterm",
