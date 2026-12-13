@@ -1,6 +1,9 @@
 ---
 name: guess-game-conventions
-description: Code and UI conventions for the guess-game-sonar Rust repo. Use when writing, reviewing, refactoring, or localizing code here: naming, comments, error handling, UI modules, tests.
+description: >
+  Code and UI conventions for the guess-game-sonar Rust repo. Use when writing,
+  reviewing, refactoring, or localizing code here: naming, comments, error
+  handling, UI modules, tests.
 ---
 
 # guess-game-sonar conventions

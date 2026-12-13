@@ -16,7 +16,7 @@ impl GuessGameSonarApp {
     let is_low_active = last_dir == Some(GuessDirection::Low);
     let is_high_active = last_dir == Some(GuessDirection::High);
 
-    let mode_label = if level_key == "Custom" {
+    let mode_label = if level_key == CUSTOM_KEY {
       t!("play.custom_pill", min = state.min, max = state.max).to_string()
     } else {
       level.pill_label()
@@ -268,17 +268,15 @@ impl GuessGameSonarApp {
   pub(super) fn render_numberline(&self, palette: GuiPalette, state: &GameState) -> AnyElement {
     let min_b = state.min_bound;
     let max_b = state.max_bound;
-    let max_val = state.max;
-    let denom = f32::from(max_val.saturating_sub(1).max(1));
-    let left_frac = f32::from(min_b.saturating_sub(1)) / denom;
-    let right_frac = f32::from(max_b.saturating_sub(1)) / denom;
+    let left_frac = state.track_pos(min_b);
+    let right_frac = state.track_pos(max_b);
 
     let dots: Vec<(f32, u32, bool)> = state
       .guesses
       .iter()
       .rev()
       .map(|&g| {
-        let pos = f32::from(g.saturating_sub(1)) / denom;
+        let pos = state.track_pos(g);
         let dir = state.direction_of(g);
         let color = match dir {
           GuessDirection::Low => palette.cold,
@@ -363,7 +361,7 @@ impl GuessGameSonarApp {
     } else {
       for &g in state.guesses.iter().rev() {
         chip_numbers.push(Some(g));
-        let hidden = self.app.flight.as_ref().is_some_and(|f| f.number == g);
+        let hidden = self.flight.as_ref().is_some_and(|f| f.number == g);
         let dir = state.direction_of(g);
         let (arrow, color, is_win) = match dir {
           GuessDirection::Low => ("▲", palette.cold, false),
@@ -455,9 +453,14 @@ impl GuessGameSonarApp {
               .font_family(MONO_FONT)
               .text_size(px(11.0))
               .text_color(rgb(palette.muted))
-              .child("1")
-              .child(max_val.div_ceil(2).to_string())
-              .child(max_val.to_string()),
+              .child(state.min.to_string())
+              .child(
+                state
+                  .min
+                  .saturating_add(state.max.saturating_sub(state.min) / 2)
+                  .to_string(),
+              )
+              .child(state.max.to_string()),
           ),
       )
       .child(chips)
@@ -552,7 +555,7 @@ impl GuessGameSonarApp {
               && !was_transitioning
               && !cx.reduce_motion()
             {
-              this.app.flight = Some(GuessFlight {
+              this.flight = Some(GuessFlight {
                 number,
                 from,
                 to: None,

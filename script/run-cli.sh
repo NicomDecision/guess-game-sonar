@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build and run the terminal CLI frontend.
 #
-#   script/run-cli.sh [--release] [--level easy|medium|hard]
+#   script/run-cli.sh [--release] [--level easy|medium|hard|extreme]
 #
 # --release (or RELEASE=1) builds and runs the optimized binary.
 set -euo pipefail

@@ -60,38 +60,12 @@ impl MobileGuessGameSonar {
             .id("m-lang-follow")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(None, cx))),
           )
-          .child(
-            option_style(
-              t!("settings.english").to_string(),
-              self.app.settings.language == Some(Lang::En),
-            )
-            .id("m-lang-en")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::En), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.ukrainian").to_string(),
-              self.app.settings.language == Some(Lang::Uk),
-            )
-            .id("m-lang-uk")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Uk), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.french").to_string(),
-              self.app.settings.language == Some(Lang::Fr),
-            )
-            .id("m-lang-fr")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Fr), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.spanish").to_string(),
-              self.app.settings.language == Some(Lang::Es),
-            )
-            .id("m-lang-es")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Es), cx))),
-          ),
+          .children(Lang::ALL.into_iter().map(|lang| {
+            let (label, id) = language_option(lang);
+            option_style(label, self.app.settings.language == Some(lang))
+              .id(id)
+              .on_click(cx.listener(move |this, _, _, cx| this.set_language(Some(lang), cx)))
+          })),
       );
 
     let theme_row =
@@ -291,8 +265,8 @@ impl MobileGuessGameSonar {
                       .rounded(px(6.0))
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, .. } = &mut this.app.screen {
-                          *min = min.saturating_sub(5).max(1);
+                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                          *min = step_min(*min, *max, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -307,7 +281,7 @@ impl MobileGuessGameSonar {
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = (*min + 5).min(max.saturating_sub(1));
+                          *min = step_min(*min, *max, Step::Up);
                           cx.notify();
                         }
                       })),
@@ -340,7 +314,7 @@ impl MobileGuessGameSonar {
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = max.saturating_sub(10).max(min.saturating_add(1));
+                          *max = step_max(*min, *max, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -354,8 +328,8 @@ impl MobileGuessGameSonar {
                       .rounded(px(6.0))
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max, .. } = &mut this.app.screen {
-                          *max = (*max + 10).min(250);
+                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                          *max = step_max(*min, *max, Step::Up);
                           cx.notify();
                         }
                       })),
@@ -388,11 +362,7 @@ impl MobileGuessGameSonar {
                       .child("-")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = match *max_attempts {
-                            Some(n) if n > 1 => Some(n - 1),
-                            Some(_) => None,
-                            None => Some(20),
-                          };
+                          *max_attempts = step_attempts(*max_attempts, Step::Down);
                           cx.notify();
                         }
                       })),
@@ -407,10 +377,7 @@ impl MobileGuessGameSonar {
                       .child("+")
                       .on_click(cx.listener(|this, _, _, cx| {
                         if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = match *max_attempts {
-                            Some(n) => Some((n + 1).min(50)),
-                            None => Some(1),
-                          };
+                          *max_attempts = step_attempts(*max_attempts, Step::Up);
                           cx.notify();
                         }
                       })),
@@ -459,5 +426,15 @@ impl MobileGuessGameSonar {
           ),
       )
       .into_any_element()
+  }
+}
+
+// Label and stable element id for one language, listed by `Lang::ALL`.
+fn language_option(lang: Lang) -> (String, &'static str) {
+  match lang {
+    Lang::En => (t!("settings.english").to_string(), "m-lang-en"),
+    Lang::Uk => (t!("settings.ukrainian").to_string(), "m-lang-uk"),
+    Lang::Fr => (t!("settings.french").to_string(), "m-lang-fr"),
+    Lang::Es => (t!("settings.spanish").to_string(), "m-lang-es"),
   }
 }
