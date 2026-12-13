@@ -68,7 +68,7 @@ runs:
         ANDROID_VERSION_CODE: ${{ inputs.version-code }}
       run: |
         gradle --no-daemon --build-cache -p android :app:assembleRelease
-        echo "apk-path=android/app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
+        echo "apk-path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
         # AAB (Google Play) disabled for now:
         # gradle --no-daemon --build-cache -p android :app:bundleRelease
         # echo "aab-path=android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
