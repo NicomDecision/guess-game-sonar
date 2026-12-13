@@ -110,50 +110,18 @@ jobs:
 
   build-macos:
     needs: prepare-release
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
     runs-on: blacksmith-6vcpu-macos-26
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/setup
-        with:
-          key: ${{ matrix.target }}
       - name: Add macOS target
-        run: rustup target add ${{ matrix.target }}
+        run: rustup target add aarch64-apple-darwin
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }}
-      - name: Prepare macOS slice
-        run: cp target/${{ matrix.target }}/release/guess-game-sonar guess-game-sonar-macos-${{ matrix.target }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos-slice-${{ matrix.target }}
-          path: guess-game-sonar-macos-${{ matrix.target }}
-
-  universal-macos:
-    needs: [prepare-release, build-macos]
-    runs-on: blacksmith-6vcpu-macos-26
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: macos-slice-*
-          path: slices
-          merge-multiple: true
-      - name: Create universal binary
-        run: |
-          lipo -create \
-            slices/guess-game-sonar-macos-aarch64-apple-darwin \
-            slices/guess-game-sonar-macos-x86_64-apple-darwin \
-            -output guess-game-sonar-macos
-          lipo -info guess-game-sonar-macos
+        run: cargo build --release --target aarch64-apple-darwin
       - name: Create app bundle
-        run: ./script/make-macos-app.sh guess-game-sonar-macos guess-game-sonar-macos.zip "${{ needs.prepare-release.outputs.version }}"
+        run: ./script/make-macos-app.sh target/aarch64-apple-darwin/release/guess-game-sonar guess-game-sonar-macos.zip "${{ needs.prepare-release.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
           name: macos-app
@@ -202,7 +170,7 @@ jobs:
       #     path: guess-game-sonar-android-arm64.aab
 
   publish-release:
-    needs: [prepare-release, build-linux, universal-macos, build-ios, build-android]
+    needs: [prepare-release, build-linux, build-macos, build-ios, build-android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

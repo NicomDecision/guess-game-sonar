@@ -2,6 +2,9 @@ cask "guess-game-sonar" do
   version "__VERSION__"
   sha256 "__SHA256__"
 
+  # The release ships an Apple Silicon binary only.
+  depends_on arch: :arm64
+
   url "https://github.com/NicomDecision/guess-game-sonar/releases/download/v#{version}/guess-game-sonar-macos.zip"
   name "Sonar: Guess the Number"
   desc "Number-guessing game with GPUI desktop and Ratatui terminal interfaces"
