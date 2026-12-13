@@ -1,5 +1,8 @@
 use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition, guess_feedback};
-use crate::game::{GameState, GuessDirection, Level, PlayerStats};
+use crate::game::{
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessDirection,
+  Level, PlayerStats, Step, step_attempts, step_max, step_min,
+};
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
 use rust_i18n::t;
