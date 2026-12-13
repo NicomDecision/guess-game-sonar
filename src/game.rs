@@ -5,6 +5,48 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+// Custom-range setup: every frontend steps through these so they cannot drift.
+pub const CUSTOM_DEFAULT_MIN: u8 = 1;
+pub const CUSTOM_DEFAULT_MAX: u8 = 100;
+pub const CUSTOM_DEFAULT_ATTEMPTS: Option<usize> = Some(10);
+
+#[derive(Clone, Copy)]
+pub enum Step {
+  Down,
+  Up,
+}
+
+pub fn step_min(min: u8, max: u8, step: Step) -> u8 {
+  match step {
+    Step::Down => min.saturating_sub(5).max(1),
+    Step::Up => min.saturating_add(5).min(max.saturating_sub(1)),
+  }
+}
+
+pub fn step_max(min: u8, max: u8, step: Step) -> u8 {
+  match step {
+    Step::Down => max.saturating_sub(10).max(min.saturating_add(1)),
+    Step::Up => max.saturating_add(10),
+  }
+}
+
+pub fn step_attempts(attempts: Option<usize>, step: Step) -> Option<usize> {
+  match step {
+    Step::Down => match attempts {
+      Some(n) if n > 1 => Some(n - 1),
+      Some(_) => None,
+      None => Some(20),
+    },
+    Step::Up => match attempts {
+      Some(n) => Some((n + 1).min(50)),
+      None => Some(1),
+    },
+  }
+}
+
+// Stats key for custom rounds; persisted like `Level::stat_key`, never localized.
+pub const CUSTOM_KEY: &str = "Custom";
+
 #[derive(Clone, Copy)]
 pub enum Level {
   Easy,
@@ -136,7 +178,7 @@ impl GameState {
 
   pub fn new_custom(min: u8, max: u8, max_attempts: Option<usize>) -> Self {
     let min = min.max(1);
-    let max = max.max(min.saturating_add(1)).min(250);
+    let max = max.max(min.saturating_add(1));
     let max_attempts = max_attempts.map(|a| a.max(1));
     let secret = rand::rng().random_range(min..=max);
     let mut state = Self {
@@ -271,7 +313,7 @@ impl GameState {
     if diff == 0 {
       return Proximity::Win;
     }
-    let ratio = f32::from(diff) / f32::from(self.max.max(1));
+    let ratio = f32::from(diff) / f32::from(self.max.saturating_sub(self.min).max(1));
     if diff <= 2 || ratio <= 0.05 {
       Proximity::Hot
     } else if ratio <= 0.18 {
@@ -311,6 +353,12 @@ impl GameState {
       .round()
       .clamp(0.0, 100.0) as u8
   }
+
+  // Position on the numberline: 0.0 at `min`, 1.0 at `max`.
+  pub fn track_pos(&self, value: u8) -> f32 {
+    let span = f32::from(self.max.saturating_sub(self.min).max(1));
+    f32::from(value.saturating_sub(self.min)) / span
+  }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -322,9 +370,10 @@ pub struct LevelStats {
 
 impl LevelStats {
   pub fn win_rate_pct(&self) -> u32 {
-    (self.games_won * 100)
-      .checked_div(self.games_played)
-      .unwrap_or(0)
+    if self.games_played == 0 {
+      return 0;
+    }
+    (u64::from(self.games_won) * 100 / u64::from(self.games_played)) as u32
   }
 }
 
@@ -355,19 +404,11 @@ impl PlayerStats {
   }
 
   pub fn load(path: &Path) -> Self {
-    std::fs::read_to_string(path)
-      .ok()
-      .and_then(|s| serde_json::from_str(&s).ok())
-      .unwrap_or_default()
+    crate::settings::read_json(path)
   }
 
   pub fn save(&self, path: &Path) {
-    if let Some(parent) = path.parent() {
-      let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(json) = serde_json::to_string_pretty(self) {
-      let _ = std::fs::write(path, json);
-    }
+    crate::settings::write_json(path, self);
   }
 }
 
@@ -653,6 +694,55 @@ mod tests {
     assert_eq!(state.max, 51);
     assert_eq!(state.max_attempts, Some(1));
     assert!(state.secret >= 50 && state.secret <= 51);
+  }
+
+  #[test]
+  fn custom_mode_uses_the_whole_u8_range() {
+    let state = GameState::new_custom(200, u8::MAX, Some(3));
+    assert_eq!((state.min, state.max), (200, u8::MAX));
+    assert!(state.secret >= 200);
+  }
+
+  #[test]
+  fn custom_mode_handles_a_single_value_range_at_the_top() {
+    let mut state = GameState::new_custom(u8::MAX, u8::MAX, None);
+    assert_eq!((state.min, state.max), (u8::MAX, u8::MAX));
+    assert_eq!(state.current_buttons(), vec![u8::MAX]);
+    assert_eq!(state.guess(u8::MAX), GuessResult::Won { attempts: 1 });
+    assert!(state.won());
+  }
+
+  #[test]
+  fn track_pos_is_relative_to_min() {
+    let state = state_with(150, 100, 200);
+    assert_eq!(state.track_pos(100), 0.0);
+    assert_eq!(state.track_pos(200), 1.0);
+    assert_eq!(state.track_pos(150), 0.5);
+  }
+
+  #[test]
+  fn proximity_measures_against_range_width_not_max() {
+    // 240..250: a guess 5 away is half the range, not hot.
+    let mut state = state_with(245, 240, 250);
+    assert_eq!(state.guess(250), GuessResult::TooHigh);
+    assert_eq!(state.proximity(), Proximity::Cold);
+  }
+
+  #[test]
+  fn custom_setup_steps_stay_within_bounds() {
+    assert_eq!(step_min(1, 100, Step::Down), 1);
+    assert_eq!(step_min(4, 100, Step::Up), 9);
+    assert_eq!(step_min(99, 100, Step::Up), 99);
+    assert_eq!(step_min(250, u8::MAX, Step::Up), 254);
+    assert_eq!(step_max(1, 100, Step::Down), 90);
+    assert_eq!(step_max(95, 100, Step::Down), 96);
+    assert_eq!(step_max(1, 250, Step::Up), u8::MAX);
+    assert_eq!(step_max(1, u8::MAX, Step::Up), u8::MAX);
+    assert_eq!(step_attempts(None, Step::Down), Some(20));
+    assert_eq!(step_attempts(Some(1), Step::Down), None);
+    assert_eq!(step_attempts(Some(3), Step::Down), Some(2));
+    assert_eq!(step_attempts(None, Step::Up), Some(1));
+    assert_eq!(step_attempts(Some(50), Step::Up), Some(50));
   }
 
   #[test]

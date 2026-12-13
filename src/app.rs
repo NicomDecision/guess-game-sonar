@@ -1,11 +1,11 @@
 // Shared state and transitions for the desktop and mobile GPUI frontends.
 // Both crates compile this same file, so it must stay platform-agnostic.
 
-use crate::game::{GameState, GuessResult, Level, PlayerStats, default_stats_path};
+use crate::game::{CUSTOM_KEY, GameState, GuessResult, Level, PlayerStats, default_stats_path};
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, ThemePref, default_settings_path};
-use gpui_kit::{Bounds, Pixels};
 use rust_i18n::t;
+use std::path::PathBuf;
 use std::time::Instant;
 
 #[derive(Clone)]
@@ -40,13 +40,6 @@ pub struct Transition {
   pub target: Screen,
 }
 
-pub struct GuessFlight {
-  pub number: u8,
-  pub from: Bounds<Pixels>,
-  pub to: Option<Bounds<Pixels>>,
-  pub started: Option<Instant>,
-}
-
 pub struct AppState {
   pub screen: Screen,
   pub transition: Option<Transition>,
@@ -54,7 +47,6 @@ pub struct AppState {
   pub settings: Settings,
   pub settings_path: Option<std::path::PathBuf>,
   pub settings_return: Option<Screen>,
-  pub flight: Option<GuessFlight>,
   pub win_started: Option<Instant>,
   pub stats: PlayerStats,
   pub stats_path: Option<std::path::PathBuf>,
@@ -72,14 +64,22 @@ fn level_start_message(level: Level) -> String {
 impl AppState {
   /// Loads persisted settings/stats and applies the saved language.
   pub fn load(start_screen: Screen) -> Self {
-    let settings_path = default_settings_path();
+    Self::with_paths(start_screen, default_settings_path(), default_stats_path())
+  }
+
+  /// Runs against explicit files. Tests pass their own so they never touch the
+  /// player's real data; `None` means "do not persist".
+  pub fn with_paths(
+    start_screen: Screen,
+    settings_path: Option<PathBuf>,
+    stats_path: Option<PathBuf>,
+  ) -> Self {
     let settings = settings_path
       .as_deref()
       .map(Settings::load)
       .unwrap_or_default();
     i18n::apply(settings.language);
 
-    let stats_path = default_stats_path();
     let stats = stats_path
       .as_deref()
       .map(PlayerStats::load)
@@ -92,7 +92,6 @@ impl AppState {
       settings,
       settings_path,
       settings_return: None,
-      flight: None,
       win_started: None,
       stats,
       stats_path,
@@ -119,7 +118,7 @@ impl AppState {
     {
       let fresh = state.restart();
       *state = fresh;
-      *message = if level_key == "Custom" {
+      *message = if level_key == CUSTOM_KEY {
         t!("play.start_custom", min = state.min, max = state.max).to_string()
       } else {
         level_start_message(*level)
@@ -132,7 +131,7 @@ impl AppState {
     let state = GameState::new_custom(min, max, max_attempts);
     self.screen = Screen::Playing {
       level: Level::Medium,
-      level_key: "Custom".to_string(),
+      level_key: CUSTOM_KEY.to_string(),
       state,
       message: t!("play.start_custom", min = min, max = max).to_string(),
     };
@@ -256,8 +255,34 @@ pub fn guess_feedback(number: u8, state: &GameState) -> String {
 mod tests {
   use super::*;
 
+  // Tests write to their own files; never the player's real stats.
   fn app() -> AppState {
-    AppState::load(Screen::Menu { selected: 0 })
+    AppState::with_paths(
+      Screen::Menu { selected: 0 },
+      temp_path("settings.json"),
+      temp_path("stats.json"),
+    )
+  }
+
+  fn temp_path(name: &str) -> Option<PathBuf> {
+    let test = std::thread::current().name().unwrap_or("test").to_string();
+    let dir = std::env::temp_dir().join(format!("guess-game-sonar-tests-{}", std::process::id()));
+    Some(dir.join(format!("{test}-{name}")))
+  }
+
+  #[test]
+  fn saves_go_to_the_injected_paths() {
+    crate::i18n::apply(Some(crate::i18n::Lang::En));
+    let mut app = app();
+    app.start_game(Level::Easy);
+    let secret = match &app.screen {
+      Screen::Playing { state, .. } => state.secret,
+      _ => unreachable!(),
+    };
+    app.guess(secret);
+    let stats_path = app.stats_path.clone().expect("test paths are injected");
+    assert!(stats_path.exists());
+    assert_eq!(PlayerStats::load(&stats_path).by_level["Easy"].games_won, 1);
   }
 
   #[test]
@@ -296,7 +321,7 @@ mod tests {
     else {
       unreachable!()
     };
-    assert_eq!(level_key, "Custom");
+    assert_eq!(level_key, CUSTOM_KEY);
     assert_eq!((state.min, state.max), (10, 20));
   }
 

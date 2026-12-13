@@ -11,7 +11,7 @@ impl MobileGuessGameSonar {
       .iter()
       .map(|level| (level.stat_key().to_string(), level.label()))
       .collect();
-    entries.push(("Custom".to_string(), t!("level.custom").to_string()));
+    entries.push((CUSTOM_KEY.to_string(), t!("level.custom").to_string()));
 
     let mut rows = Vec::new();
     for (name, label) in &entries {

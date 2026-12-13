@@ -195,9 +195,9 @@ impl MobileGuessGameSonar {
               .child(t!("menu.custom_short").to_string())
               .on_click(cx.listener(|this, _, _, cx| {
                 this.app.screen = Screen::CustomSetup {
-                  min: 1,
-                  max: 100,
-                  max_attempts: Some(10),
+                  min: CUSTOM_DEFAULT_MIN,
+                  max: CUSTOM_DEFAULT_MAX,
+                  max_attempts: CUSTOM_DEFAULT_ATTEMPTS,
                 };
                 cx.notify();
               })),

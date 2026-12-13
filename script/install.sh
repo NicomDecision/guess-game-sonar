@@ -240,8 +240,47 @@ download_quiet() {
 }
 
 downloaded_size=0
+
+# Assets are listed in SHA256SUMS so a tampered download is rejected before it
+# runs; a release older than the list installs unverified and says so.
+checksums="$tmp/SHA256SUMS"
+checksums_loaded=""
+load_checksums() {
+  if [ -z "$checksums_loaded" ]; then
+    if download_quiet "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$checksums"; then
+      checksums_loaded=yes
+    else
+      checksums_loaded=no
+    fi
+  fi
+  [ "$checksums_loaded" = yes ]
+}
+
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    return 1
+  fi
+}
+
+verify_checksum() {
+  local file=$1 name=$2 expected actual
+  if ! load_checksums; then
+    say "⚠️  This release has no SHA256SUMS; $name could not be verified."
+    return 0
+  fi
+  expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$checksums")
+  [ -n "$expected" ] || fail "SHA256SUMS has no entry for $name"
+  actual=$(file_sha256 "$file") || fail "no sha256sum or shasum found to verify $name"
+  [ "$actual" = "$expected" ] || fail "checksum mismatch for $name; refusing to install"
+}
+
 download "$url" "$tmp/$asset"
 ok "Downloaded $(human_size "$downloaded_size")"
+verify_checksum "$tmp/$asset" "$asset"
 
 if [ "$platform" = Darwin ]; then
   say "🔍 Verifying the app…"
@@ -282,6 +321,8 @@ else
   say "🔍 Installing the desktop entry and icon…"
   if download_quiet "https://github.com/$repo/releases/latest/download/$desktop_asset" "$tmp/$desktop_asset" &&
     download_quiet "https://github.com/$repo/releases/latest/download/$icon_asset" "$tmp/$icon_asset"; then
+    verify_checksum "$tmp/$desktop_asset" "$desktop_asset"
+    verify_checksum "$tmp/$icon_asset" "$icon_asset"
     mkdir -p "$desktop_dir" "$icon_dir"
     awk -v exec="$dest" '
       /^Exec=/ { print "Exec=\"" exec "\""; next }
