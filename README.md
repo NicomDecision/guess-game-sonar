@@ -4,7 +4,7 @@
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
 ```
 
-Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64) or macOS (Intel and Apple Silicon) release into `~/.local/bin` and adds it to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary.
+Run `guess-game-sonar` for the desktop GUI or `guess-game-sonar --cli` for the terminal UI. The installer downloads the latest Linux (x86_64 and arm64) or macOS (Intel and Apple Silicon) release into `~/.local/bin` and adds it to your shell profile when needed; restart your shell after the first install. Use `--prefix DIR` or `PREFIX` to change the location, and `--uninstall` to remove the binary.
 
 ![Desktop GUI and terminal CLI](assets/game.png)
 
