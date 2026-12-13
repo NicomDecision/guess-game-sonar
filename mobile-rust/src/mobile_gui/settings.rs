@@ -60,38 +60,12 @@ impl MobileGuessGameSonar {
             .id("m-lang-follow")
             .on_click(cx.listener(|this, _, _, cx| this.set_language(None, cx))),
           )
-          .child(
-            option_style(
-              t!("settings.english").to_string(),
-              self.app.settings.language == Some(Lang::En),
-            )
-            .id("m-lang-en")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::En), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.ukrainian").to_string(),
-              self.app.settings.language == Some(Lang::Uk),
-            )
-            .id("m-lang-uk")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Uk), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.french").to_string(),
-              self.app.settings.language == Some(Lang::Fr),
-            )
-            .id("m-lang-fr")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Fr), cx))),
-          )
-          .child(
-            option_style(
-              t!("settings.spanish").to_string(),
-              self.app.settings.language == Some(Lang::Es),
-            )
-            .id("m-lang-es")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(Some(Lang::Es), cx))),
-          ),
+          .children(Lang::ALL.into_iter().map(|lang| {
+            let (label, id) = language_option(lang);
+            option_style(label, self.app.settings.language == Some(lang))
+              .id(id)
+              .on_click(cx.listener(move |this, _, _, cx| this.set_language(Some(lang), cx)))
+          })),
       );
 
     let theme_row =
@@ -452,5 +426,15 @@ impl MobileGuessGameSonar {
           ),
       )
       .into_any_element()
+  }
+}
+
+// Label and stable element id for one language, listed by `Lang::ALL`.
+fn language_option(lang: Lang) -> (String, &'static str) {
+  match lang {
+    Lang::En => (t!("settings.english").to_string(), "m-lang-en"),
+    Lang::Uk => (t!("settings.ukrainian").to_string(), "m-lang-uk"),
+    Lang::Fr => (t!("settings.french").to_string(), "m-lang-fr"),
+    Lang::Es => (t!("settings.spanish").to_string(), "m-lang-es"),
   }
 }

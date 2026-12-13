@@ -1,7 +1,7 @@
-use crate::app::{AppState, GuessFlight, Screen, ScreenFade, Transition};
+use crate::app::{AppState, Screen, ScreenFade, Transition};
 use crate::game::{
-  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessDirection, Level,
-  Step, step_attempts, step_max, step_min,
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
+  GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::gui_theme::{
   GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
@@ -49,8 +49,17 @@ const PILL_HEIGHT: f32 = 28.0;
 const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 12.0;
 
+// The guess chip's flight to the history row; the desktop view keeps its own.
+struct GuessFlight {
+  number: u8,
+  from: Bounds<Pixels>,
+  to: Option<Bounds<Pixels>>,
+  started: Option<Instant>,
+}
+
 pub struct MobileGuessGameSonar {
   app: AppState,
+  flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
@@ -75,13 +84,18 @@ impl MobileGuessGameSonar {
       }
     }
 
-    let app = AppState::load(Screen::Menu { selected: 0 });
+    Self::with_app(AppState::load(Screen::Menu { selected: 0 }), window, cx)
+  }
+
+  // Entry point for tests: run against an `AppState` built on explicit paths.
+  fn with_app(app: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
     if let Some(theme) = app.settings.theme {
       Theme::change(theme_mode(theme), None, cx);
     }
 
     let this = Self {
       app,
+      flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -354,7 +368,7 @@ impl Render for MobileGuessGameSonar {
     let dark = Theme::global(cx).is_dark();
     let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
 
-    if let Some(flight) = &mut self.app.flight
+    if let Some(flight) = &mut self.flight
       && flight.to.is_none()
       && !cx.reduce_motion()
     {
@@ -405,15 +419,14 @@ impl Render for MobileGuessGameSonar {
       });
     }
 
-    if self.app.flight.is_some() && !cx.reduce_motion() {
+    if self.flight.is_some() && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
-          .app
           .flight
           .as_ref()
           .is_some_and(|f| f.started.is_some_and(|s| s.elapsed() >= FLIGHT_DURATION));
         if done {
-          this.app.flight = None;
+          this.flight = None;
         }
         cx.notify();
       });
@@ -436,7 +449,7 @@ impl Render for MobileGuessGameSonar {
           .child(body),
       );
 
-    if let Some(flight) = &self.app.flight
+    if let Some(flight) = &self.flight
       && let Some(to) = &flight.to
     {
       app = app.child(self.render_guess_flight(palette, flight, to));
@@ -567,6 +580,23 @@ fn fanfare_canvas(palette: GuiPalette, progress: f32) -> impl gpui::IntoElement 
 #[cfg(test)]
 mod tests {
   #[cfg(feature = "test-support")]
+  use std::path::PathBuf;
+
+  // Unique per test and process, so a run never reads or writes the player's
+  // real settings/stats.
+  #[cfg(feature = "test-support")]
+  fn temp_paths(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("guess-game-sonar-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    (dir.join("settings.json"), dir.join("stats.json"), dir)
+  }
+
+  #[cfg(feature = "test-support")]
+  fn test_state(settings: PathBuf, stats: PathBuf) -> crate::app::AppState {
+    crate::app::AppState::with_paths(super::Screen::Menu { selected: 0 }, Some(settings), Some(stats))
+  }
+
+  #[cfg(feature = "test-support")]
   #[gpui::test]
   fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
     use gpui::AppContext as _;
@@ -576,8 +606,10 @@ mod tests {
       gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
     });
 
+    let (settings, stats, dir) = temp_paths("difficulty-layout");
     let (_root, cx) = cx.add_window_view(|window, cx| {
-      let content = cx.new(|cx| super::MobileGuessGameSonar::new(window, cx));
+      let app = test_state(settings, stats);
+      let content = cx.new(|cx| super::MobileGuessGameSonar::with_app(app, window, cx));
       gpui_kit::component::Root::new(content, window, cx)
     });
 
@@ -597,6 +629,7 @@ mod tests {
         "difficulty mode cards were not laid out: {mode_quads:?}"
       );
     });
+    let _ = std::fs::remove_dir_all(dir);
   }
 
   #[cfg(feature = "test-support")]
@@ -608,7 +641,11 @@ mod tests {
       gpui_kit::init(cx);
       Theme::change(ThemeMode::Light, None, cx);
     });
-    let (game, cx) = cx.add_window_view(super::MobileGuessGameSonar::new);
+    let (settings, stats, dir) = temp_paths("ios-preferences");
+    let (game, cx) = cx.add_window_view(|window, cx| {
+      let app = test_state(settings, stats);
+      super::MobileGuessGameSonar::with_app(app, window, cx)
+    });
     cx.update(|_, cx| {
       crate::IosPreferences {
         dark: true,
@@ -642,5 +679,6 @@ mod tests {
         "theme override must not override accessibility"
       );
     });
+    let _ = std::fs::remove_dir_all(dir);
   }
 }
