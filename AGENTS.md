@@ -1,129 +1,98 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in this repository.
+Guidance for AI agents. Keep it short; the code is the source of truth.
+
+## Skills
+
+Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code.
+
+- `guess-game-conventions` — naming, comments, UI module structure, localization, tests.
 
 ## Project
 
-Number-guessing game (`guess-game-sonar`) with three frontends over one game core:
+`guess-game-sonar` is a number-guessing game with one core and three frontends:
 
-- **Desktop GUI** — GPUI Kit, default.
-- **Terminal CLI** — Ratatui + crossterm, selected with `--cli`.
-- **Mobile touch UI** — `mobile-rust`, hosted by Android and iOS.
+- **Desktop GUI** (GPUI Kit) — default.
+- **CLI** (Ratatui + crossterm) — `--cli`.
+- **Mobile touch UI** — `mobile-rust/`, hosted by Android and iOS.
 
-Levels: Easy 1–10, Medium 1–50, Hard 1–100. The GUI and mobile show 10 choices each turn, or 20 on Hard: Easy is fixed 1–10; Medium shows 10 random numbers; Hard shows 20 random numbers. The secret is always included, and a wrong guess excludes that number and reshuffles. The CLI accepts any typed number in range.
+Levels: Easy 1–10 unlimited, Medium 1–50 / 10 tries, Hard 1–100 / 10 tries, Extreme 1–250 / 5 tries.
 
-Rust 2024 edition; use current stable Rust. The minimum supported Rust version is not verified.
+GUI and mobile show 10 choices per turn, or 20 when the range spans at least 50 (Hard, Extreme). The secret is always included; a wrong guess is removed and the rest reshuffled. The CLI accepts any typed number in range.
+
+Rust 2024 edition.
 
 ## Crates
 
-Two independent crates, not a Cargo workspace:
+Two independent crates, no workspace:
 
-- `Cargo.toml` (root) — package `guess-game-sonar`, desktop + CLI binary.
-- `mobile-rust/Cargo.toml` — package `guess-game-sonar-android`, a `cdylib`/`staticlib` for Android and iOS.
+- Root — package `guess-game-sonar`, desktop + CLI.
+- `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
 
-Run Cargo commands in each directory or use `--manifest-path`.
+`mobile-rust/src/{game,app,gui_theme,i18n,settings}.rs` and `mobile-rust/locales` are symlinks into the root crate. Edit the root files; never replace the symlinks with copies.
 
-`mobile-rust/src/game.rs`, `mobile-rust/src/app.rs`, `mobile-rust/src/gui_theme.rs`, `mobile-rust/src/i18n.rs`, and `mobile-rust/src/settings.rs` are symlinks into root `src/`; `mobile-rust/locales` symlinks to root `locales/`. Edit the root files; do not replace the symlinks with copies.
+## Layout
+
+```
+src/            core (game.rs, app.rs), desktop GUI (gui.rs, gui/), CLI (cli.rs),
+                i18n.rs, settings.rs, gui_theme.rs
+mobile-rust/    Android/iOS entry points + mobile_gui/
+locales/        en.yml, uk.yml, fr.yml, es.yml
+android/ ios/   platform hosts
+packaging/ script/  desktop packaging and helper scripts
+```
 
 ## Commands
 
 ```bash
-# Build / run desktop (GUI is default)
 cargo build
-cargo run
+cargo run                   # desktop GUI
 cargo run -- --cli
-cargo run -- --level hard    # skip menu: easy | medium | hard
+cargo run -- --level hard   # easy | medium | hard | extreme
 
-# Tests
 cargo test
 cargo test --manifest-path mobile-rust/Cargo.toml
-cargo test --manifest-path mobile-rust/Cargo.toml --features test-support  # headless GPUI layout test
-./android/gradlew -p android :app:testDebugUnitTest
+cargo test --manifest-path mobile-rust/Cargo.toml --features test-support
 
-# Lint / format
 cargo clippy --all-targets -- -D warnings
 cargo clippy --manifest-path mobile-rust/Cargo.toml --all-targets -- -D warnings
 cargo fmt --all
 
-# Android build (arm64 only)
+# Android (arm64 only)
 (cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --release)
 ./android/gradlew -p android :app:assembleDebug
 
-# iOS project (macOS)
+# iOS (macOS)
 (cd ios && xcodegen generate --spec project.yml)
 xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-## Code style
+## Style
 
-- 2-space indentation (see `rustfmt.toml`).
-- `cargo fmt` before committing; `cargo clippy` must stay clean.
-- Comments stay short and sparse: explain non-obvious intent, constraints, or tradeoffs only. Do not narrate the code or write long doc blocks.
-
-## Structure
-
-```
-src/
-  main.rs            # entry point, clap args, GUI default / --cli dispatch
-  lib.rs             # inits i18n; exports cli, game, gui, i18n, settings
-  game.rs            # game logic (GameState, modes, buttons) + unit tests
-  app.rs             # shared frontend state: screens, transitions, stats writes
-  gui.rs             # GPUI Kit desktop frontend root
-  gui/               # menu, playing, stats, settings, modals, shell renderers
-  gui_theme.rs       # color palette
-  cli.rs             # Ratatui terminal frontend
-  i18n.rs            # Lang, system-locale detection, fallback, key-parity test
-  settings.rs        # persisted language/theme overrides (settings.json)
-  splash_title.txt   # rendered title asset
-locales/
-  en.yml             # English strings (flat dotted keys)
-  uk.yml             # Ukrainian strings
-  fr.yml             # French strings
-  es.yml             # Spanish strings
-mobile-rust/
-  src/lib.rs         # Android/iOS entry points, bundled fonts, iOS panic guard
-  src/mobile_gui.rs  # touch-first mobile frontend root, settings screen
-  src/mobile_gui/    # menu, playing, stats, settings, modals, shell renderers
-  src/app.rs         # symlink -> ../../src/app.rs
-  src/game.rs        # symlink -> ../../src/game.rs
-  src/gui_theme.rs   # symlink -> ../../src/gui_theme.rs
-  src/i18n.rs        # symlink -> ../../src/i18n.rs
-  src/settings.rs    # symlink -> ../../src/settings.rs
-  locales            # symlink -> ../locales
-  assets/fonts/      # DejaVu Sans Mono
-android/             # Gradle APK host (minSdk 26, target 35, arm64-v8a)
-ios/                 # XcodeGen + UIKit host
-packaging/
-  linux/             # com.nicomua.guessgamesonar.desktop
-  macos/             # Info.plist for the .app bundle
-  icons/             # desktop icons derived from the Android launcher art
-  aur/ homebrew/     # package templates (__VERSION__/__SHA256__ placeholders)
-script/              # install.sh, run helpers, make-macos-app.sh
-.github/actions/     # setup, build-android, build-ios composites
-.github/workflows/   # test.yml, release.yml
-```
+- 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in both crates.
+- Game rules live in `src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
+- Shared state in `src/app.rs` stays platform-agnostic.
+- Comments short and sparse: explain intent, constraints, or tradeoffs only.
+- Prefer existing patterns and idioms; no new dependencies without need.
+- Unit tests sit in a bottom `#[cfg(test)] mod tests` with behavioral snake_case names.
 
 ## Localization and settings
 
-- Supported languages are English (`en`), Ukrainian (`uk`), French (`fr`), and Spanish (`es`). `src/i18n.rs` detects the OS locale with `sys-locale` (desktop, Android, and iOS), maps `uk*`/`fr*`/`es*` to the matching language, and falls back to English for everything else. Missing keys fall back through `rust-i18n`'s `fallback = "en"`.
-- `rust_i18n::i18n!("locales", fallback = "en")` is invoked once in each crate root (`src/lib.rs`, `mobile-rust/src/lib.rs`). Strings live in `locales/en.yml`, `uk.yml`, `fr.yml`, and `es.yml` as flat dotted keys; keep all four files' key sets identical (enforced by a test in `src/i18n.rs`).
-- User overrides are stored in `~/.guess-game-sonar/settings.json` via `src/settings.rs`: `language` and `theme`, each `null` meaning "follow system". The file sits beside `stats.json`.
-- All three frontends have a Settings screen (desktop: title-bar gear + menu entry; mobile: settings pill; CLI: menu entry exposing language only — the terminal has no theme). Selecting a language or theme applies immediately and is persisted.
-- Keep `PlayerStats.by_level` keys and `level_key` as canonical English (`Level::stat_key()`, `Mode.name`). Localize only for display (`Level::label()`, `Level::difficulty_meta()`, `Level::pill_label()`, `Proximity::label()`); translating persisted keys would orphan saved stats.
+- Languages: `en`, `uk`, `fr`, `es`. Flat dotted keys in `locales/*.yml`; keep all four key sets identical (enforced by a test).
+- OS locale via `sys-locale`; unknown locales fall back to English. `rust_i18n` fallback is also `en`.
+- Persisted keys stay canonical English (`Level::stat_key()`, `"Custom"`); localize display only.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
+- Settings and stats live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language` and `theme` set to `null` mean "follow system".
+- All three frontends have a Settings screen; the CLI exposes language only.
+- UI text always goes through `rust_i18n` keys; no hardcoded strings.
 
-## Conventions and gotchas
+## Platform notes
 
-- Game logic lives in `src/game.rs`; all frontends consume it. Do not reimplement rules in a UI.
-- `mobile-rust/src/lib.rs` allows dead code on non-mobile host builds so mobile UI modules compile on Linux. Do not remove that attribute.
-- Desktop GUI uses `gpui-kit` git `ae6a3fdf…` (0.8.x on `gpui-pre` 0.3.10), pinned to the mobile backend so both crates share `src/app.rs`. Moving either pin means moving both; desktop `src/gui/` renders against the shared state.
-- Android requires JDK 17, minSdk 26, compile/target SDK 35, and NDK 27.2.12479018. Build only `arm64-v8a`; x86_64 emulators are unsupported. `RUST_FONTCONFIG_DLOPEN=on` is required for the native build.
-- Android uses AGP 8.9.2 with the Gradle 9.6.0 wrapper; the committed Gradle daemon criteria request JDK 25, while CI installs JDK 17. Release APKs are debug-signed. They are not update-compatible across CI runs; configure a private key before distribution. Set `APP_VERSION` to override the Gradle `versionName`.
-- No persistent release keystore is configured in the repository or CI. Do not claim update-safe releases until signing is implemented.
-- Waydroid deployment requires a connected ADB device (`ANDROID_SERIAL` selects it). Launch only after ADB confirms the APK update succeeded; package presence alone can match an older install.
+- `gpui-kit` is pinned to a git revision shared with the mobile crate. Moving one pin means moving both.
+- Do not remove the dead-code allowance for non-mobile host builds in `mobile-rust/src/lib.rs`; the mobile UI modules must compile on Linux.
+- Android: JDK 17, minSdk 26, compile/target SDK 35, NDK 27.2.12479018, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 34+).
-- Desktop identity: `src/main.rs` sets the window `app_id` to `com.nicomua.guessgamesonar` and the title to `Sonar: Guess the Number`. Keep that ID in sync with `packaging/linux/com.nicomua.guessgamesonar.desktop` (`StartupWMClass`/filename), `packaging/macos/Info.plist`, and the Android/iOS bundle IDs. Linux releases ship the `.desktop` file and a 512px icon; macOS releases ship `Sonar - Guess the Number.app` plus `AppIcon.icns`.
-- iOS build/package requires macOS + Xcode 15+. `ios/project.yml` runs `cargo build` as a pre-build step for device and simulator. Linux CI only cross-checks `aarch64-apple-ios` without `os-logging`.
-- Mobile UI follows the system theme until the user picks one in Settings; an explicit override stops system changes from replacing it. Language follows the system locale until overridden. Animations are skipped when `reduce_motion` is enabled.
-- CI: `.github/workflows/test.yml` runs desktop tests, mobile tests, and iOS cross-check on PRs and manual dispatch. PR runs cancel superseded runs. `release.yml` calls tests, bumps the patch version, builds Linux/macOS/APK/IPA artifacts, then creates the tag and publishes the release only after all builds succeed.
-- Version bumps are automated in `release.yml`; do not bump `Cargo.toml` version by hand on `main`.
+- Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
+- iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
+- Keep the app id `com.nicomua.guessgamesonar` and title `Sonar: Guess the Number` in sync across `src/main.rs`, `packaging/`, and the Android/iOS bundle ids.
+- `release.yml` bumps the patch version, builds, tags, and publishes. Do not bump versions by hand on `main`. `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs.
