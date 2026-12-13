@@ -122,8 +122,11 @@ case "$platform:$arch" in
     desktop_asset="$app_id.desktop"
     icon_asset="$app_id.png"
     ;;
-  Darwin:arm64 | Darwin:x86_64)
+  Darwin:arm64)
     asset="$bin-macos.zip"
+    ;;
+  Darwin:x86_64)
+    fail "macOS releases are Apple Silicon only; there is no Intel build"
     ;;
   *)
     fail "unsupported platform: $platform $arch"

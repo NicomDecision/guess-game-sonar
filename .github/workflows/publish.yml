@@ -41,15 +41,18 @@ jobs:
           echo "homebrew=$([ -n "$HOMEBREW_TAP_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "play=$([ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  aur:
+  stores:
+    name: AUR and Homebrew
     needs: detect
-    if: needs.detect.outputs.aur == 'true'
+    if: ${{ needs.detect.outputs.aur == 'true' || needs.detect.outputs.homebrew == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.detect.outputs.tag }}
-      - id: meta
+
+      - id: aur-meta
+        if: ${{ needs.detect.outputs.aur == 'true' }}
         env:
           TAG: ${{ needs.detect.outputs.tag }}
         run: |
@@ -62,7 +65,8 @@ jobs:
           echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "desktop_sha256=$(sha256sum /tmp/desktop | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "icon_sha256=$(sha256sum /tmp/icon | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Configure SSH
+      - name: Configure AUR SSH
+        if: ${{ needs.detect.outputs.aur == 'true' }}
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
@@ -73,11 +77,12 @@ jobs:
           printf 'Host aur.archlinux.org\n  IdentityFile ~/.ssh/aur\n  User aur\n' > ~/.ssh/config
           chmod 600 ~/.ssh/config
       - name: Push PKGBUILD
+        if: ${{ needs.detect.outputs.aur == 'true' }}
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          SHA256: ${{ steps.meta.outputs.sha256 }}
-          DESKTOP_SHA256: ${{ steps.meta.outputs.desktop_sha256 }}
-          ICON_SHA256: ${{ steps.meta.outputs.icon_sha256 }}
+          VERSION: ${{ steps.aur-meta.outputs.version }}
+          SHA256: ${{ steps.aur-meta.outputs.sha256 }}
+          DESKTOP_SHA256: ${{ steps.aur-meta.outputs.desktop_sha256 }}
+          ICON_SHA256: ${{ steps.aur-meta.outputs.icon_sha256 }}
         run: |
           git clone ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo
           sed -e "s/__VERSION__/${VERSION}/g" \
@@ -96,15 +101,9 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update to ${VERSION}"
           git push origin master
 
-  homebrew:
-    needs: detect
-    if: needs.detect.outputs.homebrew == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.detect.outputs.tag }}
-      - id: meta
+      # !cancelled() so a failed AUR push still gets the cask bumped.
+      - id: brew-meta
+        if: ${{ needs.detect.outputs.homebrew == 'true' && !cancelled() }}
         env:
           TAG: ${{ needs.detect.outputs.tag }}
         run: |
@@ -113,10 +112,11 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Bump cask
+        if: ${{ needs.detect.outputs.homebrew == 'true' && !cancelled() }}
         env:
           TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          SHA256: ${{ steps.meta.outputs.sha256 }}
+          VERSION: ${{ steps.brew-meta.outputs.version }}
+          SHA256: ${{ steps.brew-meta.outputs.sha256 }}
         run: |
           git clone "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-sonar-tap.git" tap
           mkdir -p tap/Casks
