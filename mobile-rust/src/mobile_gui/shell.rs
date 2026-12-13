@@ -232,9 +232,7 @@ impl MobileGuessGameSonar {
 
     let source: gpui::AnyElement = match &self.app.screen {
       Screen::Menu { .. } => self.render_menu(palette, cx, ScreenFade::Out),
-      Screen::Playing { .. } => {
-        self.render_playing(palette, &self.app.screen, cx, ScreenFade::Out)
-      }
+      Screen::Playing { .. } => self.render_playing(palette, &self.app.screen, cx, ScreenFade::Out),
       _ => div().into_any_element(),
     };
     let destination: gpui::AnyElement = match &trans.target {
