@@ -1,0 +1,134 @@
+name: Publish
+
+# Runs after release.yml creates the GitHub Release, or manually for a tag.
+# Each store is skipped when its secret is unset. Secrets:
+# AUR_SSH_PRIVATE_KEY, HOMEBREW_TAP_TOKEN, GOOGLE_PLAY_SERVICE_ACCOUNT.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to publish (e.g. v0.2.8)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish (e.g. v0.2.8)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.d.outputs.tag }}
+      aur: ${{ steps.d.outputs.aur }}
+      homebrew: ${{ steps.d.outputs.homebrew }}
+      play: ${{ steps.d.outputs.play }}
+    steps:
+      - id: d
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+        run: |
+          echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          echo "aur=$([ -n "$AUR_SSH_PRIVATE_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "homebrew=$([ -n "$HOMEBREW_TAP_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "play=$([ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  aur:
+    needs: detect
+    if: needs.detect.outputs.aur == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.detect.outputs.tag }}
+      - id: meta
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-linux" -o /tmp/bin
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Configure SSH
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          printf 'Host aur.archlinux.org\n  IdentityFile ~/.ssh/aur\n  User aur\n' > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+      - name: Push PKGBUILD
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+        run: |
+          git clone ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/aur/PKGBUILD.template > aur-repo/PKGBUILD
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/aur/SRCINFO.template > aur-repo/.SRCINFO
+          cd aur-repo
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then echo "AUR already at ${VERSION}"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update to ${VERSION}"
+          git push origin master
+
+  homebrew:
+    needs: detect
+    if: needs.detect.outputs.homebrew == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.detect.outputs.tag }}
+      - id: meta
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos" -o /tmp/bin
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Bump formula
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/guess-game-sonar.rb > tap/Formula/guess-game-sonar.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/guess-game-sonar.rb
+          if git diff --cached --quiet; then echo "Homebrew already at ${VERSION}"; exit 0; fi
+          git commit -m "guess-game-sonar ${VERSION}"
+          git push
+
+  # AAB / Google Play disabled for now; re-enable once bundleRelease is restored.
+  # play:
+  #   needs: detect
+  #   if: needs.detect.outputs.play == 'true'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - name: Download AAB
+  #       env:
+  #         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #       run: gh release download "${{ needs.detect.outputs.tag }}" --repo "${{ github.repository }}" --pattern 'guess-game-sonar-android-arm64.aab'
+  #     - name: Upload to Play
+  #       uses: r0adkll/upload-google-play@v1
+  #       with:
+  #         serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+  #         packageName: com.nicomua.guessgamesonar
+  #         releaseFiles: guess-game-sonar-android-arm64.aab
+  #         track: internal
+  #         status: completed
