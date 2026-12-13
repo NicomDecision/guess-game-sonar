@@ -38,9 +38,20 @@ runs:
         packages: ""
     # Not cached on purpose: the SDK prefix is root-owned, so a cache restore fails with
     # tar permission errors, and sdkmanager reuses the packages the image already ships.
+    # NDK_VERSION must match the version the runner image ships, otherwise sdkmanager
+    # downloads the whole NDK on every run.
     - name: Install Android SDK and NDK
       shell: bash
-      run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      env:
+        NDK_VERSION: 27.3.13750724
+      run: |
+        sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
+        # The image also exports a default ANDROID_NDK_HOME, which cargo-ndk prefers
+        # over the installed NDK; point it at the pinned one so the built APK links
+        # against the NDK this job installs.
+        ndk_home="${ANDROID_HOME}/ndk/${NDK_VERSION}"
+        test -d "$ndk_home"
+        echo "ANDROID_NDK_HOME=${ndk_home}" >> "$GITHUB_ENV"
     - name: Install cargo-ndk
       uses: taiki-e/install-action@v2
       with:

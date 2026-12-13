@@ -12,7 +12,7 @@
 | --- | --- |
 | App id | `com.nicomua.guessgamesonar` |
 | minSdk / compile / target | 26 / 35 / 35 |
-| NDK / ABI | 27.2.12479018; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
+| NDK / ABI | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
 | Signing | release APK is debug-signed; no keystore exists in the repo or CI |
 
 - Build commands and helper scripts: see the README.
@@ -25,7 +25,7 @@
 - `ios/project.yml` is the source; the `.xcodeproj` and `Info.plist` are generated and gitignored.
 - iOS 16+, arm64, portrait. Device and Apple Silicon simulator; Intel simulators are not supported.
 - FFI: `guess_game_sonar_ios_register_app`, `set_preferences` (dark mode, reduce motion), `startup_error`. Launch runs in `run_launch_guarded`, so a panic becomes an error screen instead of an abort.
-- `os-logging` only for real Apple builds. The released IPA is unsigned.
+- `os-logging` only for real Apple builds. The device build, and with it the unsigned IPA, is disabled in CI for now.
 
 ## CI and releases
 
@@ -37,7 +37,7 @@
 
 1. Tests run.
 2. `prepare-release` bumps the patch version, refreshes the lockfiles, commits and pushes.
-3. Builds run from that commit: Linux x86_64 and arm64, the Apple Silicon macOS `.app` zip, the Android APK, the iOS IPA and simulator zip.
+3. Builds run from that commit: Linux x86_64 and arm64, the Apple Silicon macOS `.app` zip, the Android APK, and the iOS simulator zip. The iOS device IPA is commented out for now.
 4. `publish-release` writes `SHA256SUMS` and creates the tag and release.
 
-Assets: `guess-game-sonar-linux`, `-linux-arm64`, the `.desktop` file and icon, `-macos.zip`, `-android-arm64.apk`, `-ios-unsigned.ipa`, `-ios-simulator.zip`, `SHA256SUMS`. `script/install.sh` prints the release tag it is about to install, verifies downloads against `SHA256SUMS`, and links to `docs/`; `packaging/` feeds the Homebrew cask and AUR package.
+Assets: `guess-game-sonar-linux`, `-linux-arm64`, the `.desktop` file and icon, `-macos.zip`, `-android-arm64.apk`, `-ios-simulator.zip`, `SHA256SUMS`. `script/install.sh` prints the release tag it is about to install, verifies downloads against `SHA256SUMS`, and links to `docs/`; `packaging/` feeds the Homebrew cask and AUR package.
