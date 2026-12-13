@@ -54,9 +54,14 @@ jobs:
           TAG: ${{ needs.detect.outputs.tag }}
         run: |
           VERSION="${TAG#v}"
-          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-linux" -o /tmp/bin
+          BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
+          curl -fsSL "${BASE}/guess-game-sonar-linux" -o /tmp/bin
+          curl -fsSL "${BASE}/com.nicomua.guessgamesonar.desktop" -o /tmp/desktop
+          curl -fsSL "${BASE}/com.nicomua.guessgamesonar.png" -o /tmp/icon
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "desktop_sha256=$(sha256sum /tmp/desktop | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "icon_sha256=$(sha256sum /tmp/icon | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Configure SSH
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -71,10 +76,20 @@ jobs:
         env:
           VERSION: ${{ steps.meta.outputs.version }}
           SHA256: ${{ steps.meta.outputs.sha256 }}
+          DESKTOP_SHA256: ${{ steps.meta.outputs.desktop_sha256 }}
+          ICON_SHA256: ${{ steps.meta.outputs.icon_sha256 }}
         run: |
           git clone ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo
-          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/aur/PKGBUILD.template > aur-repo/PKGBUILD
-          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/aur/SRCINFO.template > aur-repo/.SRCINFO
+          sed -e "s/__VERSION__/${VERSION}/g" \
+            -e "s/__SHA256__/${SHA256}/g" \
+            -e "s/__DESKTOP_SHA256__/${DESKTOP_SHA256}/g" \
+            -e "s/__ICON_SHA256__/${ICON_SHA256}/g" \
+            packaging/aur/PKGBUILD.template > aur-repo/PKGBUILD
+          sed -e "s/__VERSION__/${VERSION}/g" \
+            -e "s/__SHA256__/${SHA256}/g" \
+            -e "s/__DESKTOP_SHA256__/${DESKTOP_SHA256}/g" \
+            -e "s/__ICON_SHA256__/${ICON_SHA256}/g" \
+            packaging/aur/SRCINFO.template > aur-repo/.SRCINFO
           cd aur-repo
           git add PKGBUILD .SRCINFO
           if git diff --cached --quiet; then echo "AUR already at ${VERSION}"; exit 0; fi
@@ -94,7 +109,7 @@ jobs:
           TAG: ${{ needs.detect.outputs.tag }}
         run: |
           VERSION="${TAG#v}"
-          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos" -o /tmp/bin
+          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos.zip" -o /tmp/bin
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Bump cask

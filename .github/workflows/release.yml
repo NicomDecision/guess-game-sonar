@@ -89,10 +89,22 @@ jobs:
         run: cargo build --release --verbose
       - name: Prepare Linux release asset
         run: cp target/release/guess-game-sonar ${{ matrix.asset }}
+      - name: Prepare Linux desktop assets
+        if: matrix.arch == 'x86_64'
+        run: |
+          cp packaging/linux/com.nicomua.guessgamesonar.desktop com.nicomua.guessgamesonar.desktop
+          cp packaging/icons/icon-512.png com.nicomua.guessgamesonar.png
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x86_64'
+        with:
+          name: linux-desktop
+          path: |
+            com.nicomua.guessgamesonar.desktop
+            com.nicomua.guessgamesonar.png
 
   build-macos:
     needs: prepare-release
@@ -121,9 +133,12 @@ jobs:
           path: guess-game-sonar-macos-${{ matrix.target }}
 
   universal-macos:
-    needs: build-macos
+    needs: [prepare-release, build-macos]
     runs-on: blacksmith-6vcpu-macos-26
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.prepare-release.outputs.sha }}
       - uses: actions/download-artifact@v8
         with:
           pattern: macos-slice-*
@@ -136,10 +151,12 @@ jobs:
             slices/guess-game-sonar-macos-x86_64-apple-darwin \
             -output guess-game-sonar-macos
           lipo -info guess-game-sonar-macos
+      - name: Create app bundle
+        run: ./script/make-macos-app.sh guess-game-sonar-macos guess-game-sonar-macos.zip "${{ needs.prepare-release.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: macos-binary
-          path: guess-game-sonar-macos
+          name: macos-app
+          path: guess-game-sonar-macos.zip
 
   build-ios:
     needs: prepare-release
@@ -212,7 +229,9 @@ jobs:
           gh release create "v${{ needs.prepare-release.outputs.version }}" \
             dist/linux-binary/guess-game-sonar-linux \
             dist/linux-arm64-binary/guess-game-sonar-linux-arm64 \
-            dist/macos-binary/guess-game-sonar-macos \
+            dist/linux-desktop/com.nicomua.guessgamesonar.desktop \
+            dist/linux-desktop/com.nicomua.guessgamesonar.png \
+            dist/macos-app/guess-game-sonar-macos.zip \
             dist/android-apk/guess-game-sonar-android-arm64.apk \
             dist/ios-device-ipa/guess-game-sonar-ios-unsigned.ipa \
             dist/ios-simulator-app/guess-game-sonar-ios-simulator.zip \
