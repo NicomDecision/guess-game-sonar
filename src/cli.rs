@@ -1,6 +1,6 @@
 use crate::game::{
-  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, GuessResult, Level,
-  PlayerStats, Step, default_stats_path, step_attempts, step_max, step_min,
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
+  GuessResult, Level, PlayerStats, Step, default_stats_path, step_attempts, step_max, step_min,
 };
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, default_settings_path};
@@ -22,7 +22,6 @@ enum Screen {
     selected: usize,
   },
   Playing {
-    level: Level,
     level_key: String,
     state: GameState,
     input: String,
@@ -39,7 +38,9 @@ enum Screen {
     attempts: usize,
   },
   Lost {
-    level: Level,
+    level_key: String,
+    // Finished state kept so a replay restarts the same bounds and attempt limit.
+    finished: GameState,
     secret: u8,
     attempts: usize,
   },
@@ -65,7 +66,6 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
     Some(level) => {
       let level_key = level.stat_key().to_string();
       Screen::Playing {
-        level,
         level_key,
         state: GameState::new(level),
         input: String::new(),
@@ -455,7 +455,6 @@ fn handle_key(
         if *selected < Level::ALL.len() {
           let level = Level::ALL[*selected];
           next_screen = Some(Screen::Playing {
-            level,
             level_key: level.stat_key().to_string(),
             state: GameState::new(level),
             input: String::new(),
@@ -510,8 +509,7 @@ fn handle_key(
       KeyCode::Enter => {
         let state = GameState::new_custom(*min, *max, *max_attempts);
         next_screen = Some(Screen::Playing {
-          level: Level::Hard,
-          level_key: "Custom".to_string(),
+          level_key: CUSTOM_KEY.to_string(),
           state,
           input: String::new(),
           message: format!(
@@ -524,60 +522,62 @@ fn handle_key(
       _ => {}
     },
     Screen::Playing {
-      level,
       level_key,
       state,
       input,
       message,
-    } => {
-      let level = *level;
-      match code {
-        KeyCode::Char('h') | KeyCode::Char('H') => {
-          if let Some(hint) = state.use_hint() {
-            *message = hint.to_string();
-          } else {
-            *message = t!("cli.hint_used").to_string();
-          }
+    } => match code {
+      KeyCode::Char('h') | KeyCode::Char('H') => {
+        if let Some(hint) = state.use_hint() {
+          *message = hint.to_string();
+        } else {
+          *message = t!("cli.hint_used").to_string();
         }
-        KeyCode::Char(ch) if ch.is_ascii_digit() => input.push(ch),
-        KeyCode::Backspace => {
-          input.pop();
-        }
-        KeyCode::Enter => {
-          match input.trim().parse::<u8>() {
-            Ok(n) if state.guesses.contains(&n) => {
-              *message = t!("cli.already_guessed", number = n).to_string()
-            }
-            Ok(n) => match state.guess(n) {
-              GuessResult::OutOfRange => *message = t!("cli.out_of_range").to_string(),
-              GuessResult::TooHigh => *message = t!("cli.too_high").to_string(),
-              GuessResult::TooLow => *message = t!("cli.too_low").to_string(),
-              GuessResult::Won { attempts } => {
-                stats.record_win(level_key, attempts);
-                if let Some(path) = stats_path {
-                  stats.save(path);
-                }
-                next_screen = Some(Screen::Won { attempts });
-              }
-              GuessResult::Lost { secret, attempts } => {
-                stats.record_loss(level_key);
-                if let Some(path) = stats_path {
-                  stats.save(path);
-                }
-                next_screen = Some(Screen::Lost {
-                  level,
-                  secret,
-                  attempts,
-                })
-              }
-            },
-            Err(_) => *message = t!("cli.enter_number").to_string(),
-          }
-          input.clear();
-        }
-        _ => {}
       }
-    }
+      KeyCode::Char(ch) if ch.is_ascii_digit() => input.push(ch),
+      KeyCode::Backspace => {
+        input.pop();
+      }
+      KeyCode::Enter => {
+        match input.trim().parse::<u32>() {
+          Ok(n) if n > u8::MAX as u32 => *message = t!("cli.out_of_range").to_string(),
+          Ok(n) => {
+            let n = n as u8;
+            if state.guesses.contains(&n) {
+              *message = t!("cli.already_guessed", number = n).to_string()
+            } else {
+              match state.guess(n) {
+                GuessResult::OutOfRange => *message = t!("cli.out_of_range").to_string(),
+                GuessResult::TooHigh => *message = t!("cli.too_high").to_string(),
+                GuessResult::TooLow => *message = t!("cli.too_low").to_string(),
+                GuessResult::Won { attempts } => {
+                  stats.record_win(level_key, attempts);
+                  if let Some(path) = stats_path {
+                    stats.save(path);
+                  }
+                  next_screen = Some(Screen::Won { attempts });
+                }
+                GuessResult::Lost { secret, attempts } => {
+                  stats.record_loss(level_key);
+                  if let Some(path) = stats_path {
+                    stats.save(path);
+                  }
+                  next_screen = Some(Screen::Lost {
+                    level_key: level_key.clone(),
+                    finished: state.clone(),
+                    secret,
+                    attempts,
+                  })
+                }
+              }
+            }
+          }
+          Err(_) => *message = t!("cli.enter_number").to_string(),
+        }
+        input.clear();
+      }
+      _ => {}
+    },
     Screen::Won { .. } => match code {
       KeyCode::Char('y') | KeyCode::Enter => {
         *screen = Screen::Splash { selected: 0 };
@@ -585,14 +585,15 @@ fn handle_key(
       KeyCode::Char('n') => return true,
       _ => {}
     },
-    Screen::Lost { level, .. } => match code {
+    Screen::Lost {
+      level_key,
+      finished,
+      ..
+    } => match code {
       KeyCode::Char('y') | KeyCode::Enter => {
-        let level = *level;
-        let level_key = level.stat_key().to_string();
         next_screen = Some(Screen::Playing {
-          level,
-          level_key,
-          state: GameState::new(level),
+          level_key: level_key.clone(),
+          state: finished.restart(),
           input: String::new(),
           message: t!("cli.prompt").to_string(),
         });
@@ -647,8 +648,7 @@ mod tests {
 
   fn playing(level: Level) -> Screen {
     Screen::Playing {
-      level,
-      level_key: "Medium".to_string(),
+      level_key: level.stat_key().to_string(),
       state: GameState::new(level),
       input: String::new(),
       message: String::new(),
@@ -769,11 +769,12 @@ mod tests {
     let screen = exhaust_medium();
     match screen {
       Screen::Lost {
-        level,
+        level_key,
         secret,
         attempts,
+        ..
       } => {
-        assert!(matches!(level, Level::Medium));
+        assert_eq!(level_key, "Medium");
         assert_eq!(attempts, 10);
         assert!((1..=50).contains(&secret));
       }
@@ -786,11 +787,55 @@ mod tests {
     let mut screen = exhaust_medium();
     test_key(&mut screen, KeyCode::Char('y'));
     match screen {
-      Screen::Playing { level, state, .. } => {
-        assert!(matches!(level, Level::Medium));
+      Screen::Playing {
+        level_key, state, ..
+      } => {
+        assert_eq!(level_key, "Medium");
+        assert_eq!((state.min, state.max), (1, 50));
+        assert_eq!(state.max_attempts, Some(10));
         assert_eq!(state.attempts, 0);
       }
       _ => panic!("y should restart the game"),
+    }
+  }
+
+  #[test]
+  fn lost_custom_y_restarts_the_same_custom_range() {
+    let mut screen = Screen::CustomSetup {
+      min: 10,
+      max: 20,
+      max_attempts: Some(3),
+      field: 0,
+    };
+    test_key(&mut screen, KeyCode::Enter);
+    let secret = match &screen {
+      Screen::Playing { state, .. } => state.secret,
+      _ => panic!("Enter should start the custom round"),
+    };
+    let wrong = (10..=20u8).filter(|n| *n != secret).take(3);
+    for n in wrong {
+      type_and_enter(&mut screen, n);
+    }
+    assert!(
+      matches!(screen, Screen::Lost { .. }),
+      "three wrong guesses should end the custom round"
+    );
+
+    test_key(&mut screen, KeyCode::Char('y'));
+    match screen {
+      Screen::Playing {
+        level_key, state, ..
+      } => {
+        assert_eq!((state.min, state.max), (10, 20));
+        assert_eq!(level_key, CUSTOM_KEY);
+        assert_eq!(state.max_attempts, Some(3));
+        assert_eq!(state.attempts, 0);
+        assert_ne!(
+          (state.min, state.max),
+          (Level::Hard.min(), Level::Hard.max())
+        );
+      }
+      _ => panic!("y should restart the custom round"),
     }
   }
 
