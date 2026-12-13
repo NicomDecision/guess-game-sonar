@@ -73,7 +73,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: blacksmith-2vcpu-ubuntu-2404
+          - runner: ubuntu-24.04
             arch: x86_64
             asset: guess-game-sonar-linux
             artifact: linux-binary
@@ -147,7 +147,7 @@ jobs:
 
   build-android:
     needs: prepare-release
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
