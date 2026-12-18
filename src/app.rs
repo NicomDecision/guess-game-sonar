@@ -6,7 +6,7 @@ use crate::i18n::{self, Lang};
 use crate::settings::{Settings, ThemePref, default_settings_path};
 use rust_i18n::t;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Version badge shown by every frontend. Each crate reports its own
 /// `Cargo.toml` version, which `release.yml` bumps for both at once.
@@ -44,6 +44,77 @@ pub struct Transition {
   pub target: Screen,
 }
 
+pub const TRANSITION_DURATION: Duration = Duration::from_millis(600);
+const PANEL_DURATION: Duration = Duration::from_millis(220);
+
+impl Transition {
+  pub fn is_finished(&self, source: &Screen) -> bool {
+    let duration = if self.panel_direction(source).is_some() {
+      PANEL_DURATION
+    } else {
+      TRANSITION_DURATION
+    };
+    self.started.elapsed() >= duration
+  }
+
+  pub fn panel_motion(&self, source: &Screen) -> Option<(f32, f32)> {
+    let elapsed = self.started.elapsed();
+    self.panel_frame(source, elapsed)
+  }
+
+  fn panel_frame(&self, source: &Screen, elapsed: Duration) -> Option<(f32, f32)> {
+    let direction = self.panel_direction(source)?;
+    let t = (elapsed.as_secs_f32() / PANEL_DURATION.as_secs_f32()).min(1.0);
+    Some((direction, t * t * (3.0 - 2.0 * t)))
+  }
+
+  fn panel_direction(&self, source: &Screen) -> Option<f32> {
+    // Settings may open over Stats, so Back should retreat one layer.
+    let depth = |screen: &Screen| match screen {
+      Screen::Settings => 2,
+      Screen::Stats => 1,
+      _ => 0,
+    };
+    match depth(&self.target).cmp(&depth(source)) {
+      std::cmp::Ordering::Greater => Some(1.0),
+      std::cmp::Ordering::Less => Some(-1.0),
+      std::cmp::Ordering::Equal => None,
+    }
+  }
+}
+
+const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
+const FANFARE_DURATION: Duration = Duration::from_millis(1200);
+
+struct GuessEffect {
+  started: Instant,
+  start_range: (f32, f32),
+}
+
+impl GuessEffect {
+  fn progress_at(&self, now: Instant) -> Option<f32> {
+    let elapsed = now.saturating_duration_since(self.started);
+    (elapsed < GUESS_EFFECT_DURATION)
+      .then(|| elapsed.as_secs_f32() / GUESS_EFFECT_DURATION.as_secs_f32())
+  }
+
+  fn range_track(&self, target: (f32, f32), progress: f32) -> (f32, f32) {
+    let blend = 1.0 - (1.0 - (progress * 1.6).min(1.0)).powi(3);
+    let interpolate = |old, new| old + (new - old) * blend;
+    (
+      interpolate(self.start_range.0, target.0),
+      interpolate(self.start_range.1, target.1),
+    )
+  }
+}
+
+fn range_positions(state: &GameState) -> (f32, f32) {
+  (
+    state.track_pos(state.min_bound),
+    state.track_pos(state.max_bound),
+  )
+}
+
 pub struct AppState {
   pub screen: Screen,
   pub transition: Option<Transition>,
@@ -51,7 +122,7 @@ pub struct AppState {
   pub settings: Settings,
   pub settings_path: Option<std::path::PathBuf>,
   pub settings_return: Option<Screen>,
-  pub win_started: Option<Instant>,
+  guess_effect: Option<GuessEffect>,
   pub stats: PlayerStats,
   pub stats_path: Option<std::path::PathBuf>,
 }
@@ -96,14 +167,14 @@ impl AppState {
       settings,
       settings_path,
       settings_return: None,
-      win_started: None,
+      guess_effect: None,
       stats,
       stats_path,
     }
   }
 
   pub fn start_game(&mut self, level: Level) {
-    self.win_started = None;
+    self.guess_effect = None;
     self.screen = Screen::Playing {
       level,
       level_key: level.stat_key().to_string(),
@@ -120,6 +191,7 @@ impl AppState {
       message,
     } = &mut self.screen
     {
+      self.guess_effect = None;
       let fresh = state.restart();
       *state = fresh;
       *message = if level_key == CUSTOM_KEY {
@@ -131,7 +203,7 @@ impl AppState {
   }
 
   pub fn start_custom_game(&mut self, min: u8, max: u8, max_attempts: Option<usize>) {
-    self.win_started = None;
+    self.guess_effect = None;
     let state = GameState::new_custom(min, max, max_attempts);
     self.screen = Screen::Playing {
       level: Level::Medium,
@@ -144,6 +216,10 @@ impl AppState {
   /// Records the guess and its outcome. Returns `None` when the guess was
   /// ignored (wrong screen, finished round, repeated number).
   pub fn guess(&mut self, number: u8) -> Option<GuessResult> {
+    self.guess_at(number, Instant::now())
+  }
+
+  fn guess_at(&mut self, number: u8, now: Instant) -> Option<GuessResult> {
     let Screen::Playing {
       level_key,
       state,
@@ -160,13 +236,29 @@ impl AppState {
       return None;
     }
 
+    let attempts = state.attempts;
+    let previous_range = range_positions(state);
     let result = state.guess(number);
+    if state.attempts != attempts {
+      let start_range = self
+        .guess_effect
+        .as_ref()
+        .filter(|_| attempts > 0)
+        .and_then(|effect| {
+          let progress = effect.progress_at(now)?;
+          Some(effect.range_track(previous_range, progress))
+        })
+        .unwrap_or(previous_range);
+      self.guess_effect = Some(GuessEffect {
+        started: now,
+        start_range,
+      });
+    }
     match &result {
       GuessResult::Won { attempts } => {
         *message = t!("play.won_msg", number = number).to_string();
         self.stats.record_win(level_key, *attempts);
         self.save_stats();
-        self.win_started = Some(Instant::now());
       }
       GuessResult::Lost { .. } => {
         *message = t!("loss.detail", secret = state.secret).to_string();
@@ -178,6 +270,29 @@ impl AppState {
       }
     }
     Some(result)
+  }
+
+  pub fn guess_effect_progress(&self, state: &GameState) -> Option<f32> {
+    if state.attempts == 0 {
+      return None;
+    }
+    self.guess_effect.as_ref()?.progress_at(Instant::now())
+  }
+
+  pub fn win_fanfare_progress(&self) -> Option<f32> {
+    if !matches!(&self.screen, Screen::Playing { state, .. } if state.won()) {
+      return None;
+    }
+    let elapsed = self.guess_effect.as_ref()?.started.elapsed();
+    (elapsed < FANFARE_DURATION).then(|| elapsed.as_secs_f32() / FANFARE_DURATION.as_secs_f32())
+  }
+
+  pub fn range_track(&self, state: &GameState, progress: Option<f32>) -> (f32, f32) {
+    let target = range_positions(state);
+    match (&self.guess_effect, progress) {
+      (Some(effect), Some(progress)) => effect.range_track(target, progress),
+      _ => target,
+    }
   }
 
   pub fn trigger_hint(&mut self) {
@@ -309,6 +424,59 @@ mod tests {
   }
 
   #[test]
+  fn guess_effect_moves_from_previous_bounds_and_resets_on_replay() {
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.start_game(Level::Easy);
+    let Screen::Playing { state, .. } = &mut app.screen else {
+      unreachable!()
+    };
+    state.secret = 5;
+
+    assert!(matches!(app.guess(4), Some(GuessResult::TooLow)));
+    assert!(app.guess(4).is_none());
+    assert!(matches!(app.guess(0), Some(GuessResult::OutOfRange)));
+    let Screen::Playing { state, .. } = &app.screen else {
+      unreachable!()
+    };
+    assert_eq!(app.range_track(state, Some(0.0)), (0.0, 1.0));
+    let (left, right) = app.range_track(state, Some(0.25));
+    assert!(left > 0.0 && left < state.track_pos(5));
+    assert_eq!(right, 1.0);
+    assert_eq!(app.range_track(state, None), (state.track_pos(5), 1.0));
+
+    app.guess_effect.as_mut().unwrap().started -= GUESS_EFFECT_DURATION;
+    assert!(app.guess_effect_progress(state).is_none());
+    app.replay();
+    assert!(app.guess_effect.is_none());
+  }
+
+  #[test]
+  fn rapid_guesses_continue_from_the_displayed_range() {
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.start_game(Level::Easy);
+    let Screen::Playing { state, .. } = &mut app.screen else {
+      unreachable!()
+    };
+    state.secret = 8;
+    let now = Instant::now();
+
+    assert!(matches!(app.guess_at(3, now), Some(GuessResult::TooLow)));
+    let Screen::Playing { state, .. } = &app.screen else {
+      unreachable!()
+    };
+    let displayed = app.range_track(state, Some(0.25));
+    assert!(displayed.0 < state.track_pos(4));
+
+    let next = now + GUESS_EFFECT_DURATION / 4;
+    assert!(matches!(app.guess_at(6, next), Some(GuessResult::TooLow)));
+    let Screen::Playing { state, .. } = &app.screen else {
+      unreachable!()
+    };
+    assert_eq!(app.range_track(state, Some(0.0)), displayed);
+    assert_eq!(app.range_track(state, None), (state.track_pos(7), 1.0));
+  }
+
+  #[test]
   fn replay_keeps_custom_level_key() {
     let mut app = app();
     app.start_custom_game(10, 20, Some(3));
@@ -327,6 +495,40 @@ mod tests {
     };
     assert_eq!(level_key, CUSTOM_KEY);
     assert_eq!((state.min, state.max), (10, 20));
+  }
+
+  #[test]
+  fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
+    let transition = |target| Transition {
+      started: Instant::now() - PANEL_DURATION,
+      target,
+    };
+    let menu = Screen::Menu { selected: 0 };
+    let stats = transition(Screen::Stats);
+    assert_eq!(stats.panel_frame(&menu, Duration::ZERO), Some((1.0, 0.0)));
+    assert_eq!(
+      stats.panel_frame(&menu, PANEL_DURATION / 2),
+      Some((1.0, 0.5))
+    );
+    assert!(stats.is_finished(&menu));
+    assert_eq!(
+      transition(Screen::Settings).panel_frame(&Screen::Stats, PANEL_DURATION),
+      Some((1.0, 1.0))
+    );
+    assert_eq!(
+      stats.panel_frame(&Screen::Settings, PANEL_DURATION * 2),
+      Some((-1.0, 1.0))
+    );
+    let back = transition(menu);
+    assert_eq!(
+      back.panel_frame(&Screen::Stats, Duration::ZERO),
+      Some((-1.0, 0.0))
+    );
+    assert!(
+      back
+        .panel_frame(&Screen::Menu { selected: 0 }, Duration::ZERO)
+        .is_none()
+    );
   }
 
   #[test]

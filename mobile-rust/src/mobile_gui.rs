@@ -1,11 +1,11 @@
-use crate::app::{AppState, Screen, ScreenFade, Transition, VERSION_LABEL};
+use crate::app::{AppState, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL};
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
-  with_alpha,
+  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, guess_echo,
+  paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
 };
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
@@ -38,9 +38,7 @@ const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(
 // Keep the guess history row (track dots + chips) to one row so the page
 // height stays put while playing.
 const RECENT_GUESS_LIMIT: usize = 6;
-const TRANSITION_DURATION: std::time::Duration = std::time::Duration::from_millis(600);
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
-const FANFARE_DURATION: std::time::Duration = std::time::Duration::from_millis(1200);
 // Playing-screen layout metrics (kept in sync with render_playing/pill_button)
 // so the morphing ring lands exactly on the real guess ring.
 const GAME_RING_SIZE: f32 = 206.0;
@@ -171,6 +169,7 @@ impl MobileGuessGameSonar {
   // mid-morph just completes it and is swallowed.
   fn begin_transition(&mut self, target: Screen, cx: &mut Context<Self>) {
     if cx.reduce_motion() {
+      self.app.transition = None;
       self.app.screen = target;
     } else if self.app.transition.is_some() {
       self.finish_transition(cx);
@@ -347,6 +346,9 @@ impl MobileGuessGameSonar {
 
 impl Render for MobileGuessGameSonar {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    if cx.reduce_motion() {
+      self.finish_transition(cx);
+    }
     let radar_visible = matches!(self.app.screen, Screen::Menu { selected: 0 })
       || self
         .app
@@ -354,7 +356,9 @@ impl Render for MobileGuessGameSonar {
         .as_ref()
         .is_some_and(|t| matches!(t.target, Screen::Menu { selected: 0 }));
     let animate = radar_visible
-      || matches!(&self.app.screen, Screen::Playing { state, .. } if state.won() || state.lost());
+      || self.app.win_fanfare_progress().is_some()
+      || matches!(&self.app.screen, Screen::Playing { state, .. }
+        if self.app.guess_effect_progress(state).is_some());
     let waiting_for_insets = self.waiting_for_insets();
     if (animate || waiting_for_insets) && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
@@ -405,13 +409,13 @@ impl Render for MobileGuessGameSonar {
     };
 
     if self.app.transition.is_some() && !cx.reduce_motion() {
-      // Watchdog only: the visuals run on GPUI's own animations.
+      // Panel motion uses this clock; the longer morph uses GPUI animations.
       cx.on_next_frame(window, |this, _, cx| {
         let done = this
           .app
           .transition
           .as_ref()
-          .is_none_or(|t| t.started.elapsed() >= TRANSITION_DURATION);
+          .is_none_or(|t| t.is_finished(&this.app.screen));
         if done {
           this.finish_transition(cx);
         }
@@ -509,23 +513,6 @@ fn ease_in_out(d: f32) -> f32 {
   } else {
     let x = -2.0 * d + 2.0;
     1.0 - x * x * 0.5
-  }
-}
-
-fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
-  let mut builder = PathBuilder::stroke(px(width));
-  let steps = 48;
-  for i in 0..=steps {
-    let a = (i as f32 / steps as f32) * std::f32::consts::TAU;
-    let p = point(px(cx + r * a.cos()), px(cy + r * a.sin()));
-    if i == 0 {
-      builder.move_to(p);
-    } else {
-      builder.line_to(p);
-    }
-  }
-  if let Ok(path) = builder.build() {
-    window.paint_path(path, color);
   }
 }
 
@@ -646,6 +633,33 @@ mod tests {
       );
     });
     let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[cfg(feature = "test-support")]
+  #[gpui::test]
+  fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::TestAppContext) {
+    use super::{AppState, MobileGuessGameSonar, Screen};
+    use gpui_kit::component::theme::{Theme, ThemeMode};
+
+    cx.update(|cx| {
+      gpui_kit::init(cx);
+      Theme::change(ThemeMode::Light, None, cx);
+    });
+    let (game, cx) = cx.add_window_view(|window, cx| {
+      let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+      MobileGuessGameSonar::with_app(app, window, cx)
+    });
+    cx.update(|window, cx| {
+      game.update(cx, |game, cx| {
+        game.begin_transition(Screen::Stats, cx);
+        assert!(game.app.transition.is_some());
+      });
+      cx.set_reduce_motion(true);
+      let _ = window.draw(cx);
+      let game = game.read(cx);
+      assert!(game.app.transition.is_none());
+      assert!(matches!(game.app.screen, Screen::Stats));
+    });
   }
 
   #[cfg(feature = "test-support")]

@@ -1,71 +1,14 @@
 use super::*;
 
 impl GuessGameSonarApp {
-  // Full-screen confetti behind the victory card. Painted by the root so it
-  // covers the whole window, not only the modal's padded inner box.
-  pub(super) fn win_fanfare_progress(&self, cx: &Context<Self>) -> Option<f32> {
-    if cx.reduce_motion() {
-      return None;
-    }
-    let start = self.app.win_started?;
-    let elapsed = start.elapsed().as_secs_f32();
-    if elapsed >= FANFARE_DURATION.as_secs_f32() {
-      return None;
-    }
-    Some(elapsed / FANFARE_DURATION.as_secs_f32())
-  }
-
   pub(super) fn render_win_modal(
     &self,
     palette: GuiPalette,
     state: &GameState,
+    progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    let win_hex = palette.win;
-
-    let lock_reticle = canvas(
-      |_, _, _| {},
-      move |bounds, _, window, _| {
-        let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
-        let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
-        let r = f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5 - 3.0;
-        if r <= 0.0 {
-          return;
-        }
-
-        // Subtle halo
-        let halo_bounds = Bounds {
-          origin: point(px(cx - r), px(cy - r)),
-          size: size(px(r * 2.0), px(r * 2.0)),
-        };
-        window.paint_quad(fill(halo_bounds, rgba(with_alpha(win_hex, 0x16))).corner_radii(px(r)));
-
-        // Thin precision ring
-        paint_circle_stroke(
-          window,
-          cx,
-          cy,
-          r,
-          1.0,
-          rgba(with_alpha(win_hex, 0x45)).into(),
-        );
-
-        // 4 subtle cardinal reticle ticks
-        let tick_color: Hsla = rgba(with_alpha(win_hex, 0x70)).into();
-        let mut ticks = PathBuilder::stroke(px(1.2));
-        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-          ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
-          ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
-        }
-        if let Ok(path) = ticks.build() {
-          window.paint_path(path, tick_color);
-        }
-      },
-    )
-    .size_full()
-    .absolute()
-    .top_0()
-    .left_0();
+    let lock_reticle = result_target(palette.win, true, progress);
 
     div()
       .id("win-modal-overlay")
@@ -200,6 +143,7 @@ impl GuessGameSonarApp {
     &self,
     palette: GuiPalette,
     state: &GameState,
+    progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> AnyElement {
     let danger = palette.hot;
@@ -251,8 +195,10 @@ impl GuessGameSonarApp {
               .flex()
               .items_center()
               .justify_center()
+              .child(result_target(danger, false, progress))
               .child(
                 div()
+                  .relative()
                   .font_family(MONO_FONT)
                   .text_size(px(40.0))
                   .line_height(px(42.0))

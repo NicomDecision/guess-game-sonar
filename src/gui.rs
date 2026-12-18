@@ -1,4 +1,6 @@
-use crate::app::{AppState, Screen, ScreenFade, Transition, VERSION_LABEL, guess_feedback};
+use crate::app::{
+  AppState, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL, guess_feedback,
+};
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
   GuessDirection, Level, PlayerStats, Step, step_attempts, step_max, step_min,
@@ -23,8 +25,8 @@ use gpui_kit::{
   *,
 };
 use gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, stat_emoji, theme_mode,
-  with_alpha,
+  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, guess_echo,
+  paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
 };
 
 const MONO_FONT: &str = if cfg!(target_os = "macos") {
@@ -32,9 +34,7 @@ const MONO_FONT: &str = if cfg!(target_os = "macos") {
 } else {
   "monospace"
 };
-const TRANSITION_DURATION: std::time::Duration = std::time::Duration::from_millis(600);
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
-const FANFARE_DURATION: std::time::Duration = std::time::Duration::from_millis(1200);
 // Matches gpui_component::TITLE_BAR_HEIGHT and render_playing layout metrics
 // so the morphing ring lands directly on the guess ring.
 const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -147,6 +147,7 @@ impl GuessGameSonarApp {
 
   fn begin_transition(&mut self, target: Screen, window: &mut Window, cx: &mut Context<Self>) {
     if cx.reduce_motion() {
+      self.app.transition = None;
       self.app.screen = target;
     } else {
       self.app.transition = Some(Transition {
@@ -349,6 +350,9 @@ impl Focusable for GuessGameSonarApp {
 
 impl Render for GuessGameSonarApp {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    if cx.reduce_motion() {
+      self.finish_transition(window, cx);
+    }
     let radar_visible = matches!(self.app.screen, Screen::Menu { .. })
       || self
         .app
@@ -356,7 +360,9 @@ impl Render for GuessGameSonarApp {
         .as_ref()
         .is_some_and(|t| matches!(t.target, Screen::Menu { .. }));
     let animate = radar_visible
-      || matches!(&self.app.screen, Screen::Playing { state, .. } if state.won() || state.lost());
+      || self.app.win_fanfare_progress().is_some()
+      || matches!(&self.app.screen, Screen::Playing { state, .. }
+        if self.app.guess_effect_progress(state).is_some());
     if animate && !cx.reduce_motion() {
       cx.on_next_frame(window, |this, _, cx| {
         this.app.tick = this.app.tick.wrapping_add(1);
@@ -393,13 +399,13 @@ impl Render for GuessGameSonarApp {
     };
 
     if self.app.transition.is_some() && !cx.reduce_motion() {
-      // Watchdog only: the visuals run on GPUI's own animations.
+      // Panel motion uses this clock; the longer morph uses GPUI animations.
       cx.on_next_frame(window, |this, window, cx| {
         let done = this
           .app
           .transition
           .as_ref()
-          .is_none_or(|t| t.started.elapsed() >= TRANSITION_DURATION);
+          .is_none_or(|t| t.is_finished(&this.app.screen));
         if done {
           this.finish_transition(window, cx);
         }
@@ -462,7 +468,9 @@ impl Render for GuessGameSonarApp {
     );
 
     // Full-window confetti sits above the screen content but below the modal.
-    if let Some(progress) = self.win_fanfare_progress(cx) {
+    if !cx.reduce_motion()
+      && let Some(progress) = self.app.win_fanfare_progress()
+    {
       root = root.child(fanfare_canvas(palette, progress));
     }
 
@@ -544,19 +552,6 @@ fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, sweep_angle:
     path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
   }
   path.close();
-  if let Ok(path) = path.build() {
-    window.paint_path(path, color);
-  }
-}
-
-fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
-  let mut path = PathBuilder::stroke(px(width));
-  path.move_to(point(px(cx + r), px(cy)));
-  let steps = 48;
-  for i in 1..=steps {
-    let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
-  }
   if let Ok(path) = path.build() {
     window.paint_path(path, color);
   }

@@ -2,8 +2,8 @@ use crate::game::Proximity;
 use crate::settings::ThemePref;
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
-  Image, ImageFormat, ImageSource, Img, ObjectFit, RenderImage, Styled, StyledImage, SvgRenderer,
-  img, px,
+  Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, PathBuilder, Pixels,
+  RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, fill, img, point, px, rgba, size,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -210,6 +210,113 @@ pub fn theme_mode(theme: ThemePref) -> ThemeMode {
   } else {
     ThemeMode::Light
   }
+}
+
+pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
+  let mut path = PathBuilder::stroke(px(width));
+  path.move_to(point(px(cx + r), px(cy)));
+  let steps = 48;
+  for i in 1..=steps {
+    let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+  }
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
+  }
+}
+
+pub fn guess_echo(palette: GuiPalette, proximity: Proximity, progress: f32) -> impl IntoElement {
+  let (strength, width) = match proximity {
+    Proximity::Cold => (96.0, 1.0),
+    Proximity::Warm => (155.0, 1.5),
+    Proximity::Hot => (220.0, 2.0),
+    Proximity::Ready | Proximity::Win => (0.0, 1.0),
+  };
+  let color = palette.proximity_color(proximity);
+  canvas(
+    |_, _, _| {},
+    move |bounds, _, window, _| {
+      let (cx, cy, radius) = circle_geometry(bounds);
+      let radius = radius * (0.86 + 0.27 * progress);
+      let alpha = (strength * (1.0 - progress).powi(2)) as u8;
+      paint_circle_stroke(
+        window,
+        cx,
+        cy,
+        radius,
+        width,
+        rgba(with_alpha(color, alpha)).into(),
+      );
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+}
+
+pub fn result_target(color: u32, won: bool, progress: Option<f32>) -> impl IntoElement {
+  let remaining = 1.0 - progress.unwrap_or(1.0);
+  canvas(
+    |_, _, _| {},
+    move |bounds, _, window, _| {
+      let (cx, cy, radius) = circle_geometry(bounds);
+      let r = radius - 9.0;
+      if r <= 0.0 {
+        return;
+      }
+      if !won {
+        paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
+        if remaining > 0.0 {
+          let alpha = (remaining * 150.0) as u8;
+          paint_circle_stroke(
+            window,
+            cx,
+            cy,
+            r + (1.0 - remaining) * 12.0,
+            2.0,
+            rgba(with_alpha(color, alpha)).into(),
+          );
+        }
+        return;
+      }
+      let r = r + 6.0 * remaining.powi(3);
+
+      // Subtle halo
+      let halo_bounds = Bounds {
+        origin: point(px(cx - r), px(cy - r)),
+        size: size(px(r * 2.0), px(r * 2.0)),
+      };
+      window.paint_quad(fill(halo_bounds, rgba(with_alpha(color, 0x16))).corner_radii(px(r)));
+
+      // Thin precision ring
+      paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
+
+      // 4 subtle cardinal reticle ticks
+      let mut ticks = PathBuilder::stroke(px(1.2));
+      for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
+        ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
+      }
+      if let Ok(path) = ticks.build() {
+        window.paint_path(path, rgba(with_alpha(color, 0x70)));
+      }
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+}
+
+fn circle_geometry(bounds: Bounds<Pixels>) -> (f32, f32, f32) {
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  (
+    f32::from(bounds.origin.x) + w * 0.5,
+    f32::from(bounds.origin.y) + h * 0.5,
+    w.min(h) * 0.5,
+  )
 }
 
 #[cfg(test)]

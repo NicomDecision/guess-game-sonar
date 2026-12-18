@@ -5,62 +5,10 @@ impl MobileGuessGameSonar {
     &self,
     palette: GuiPalette,
     state: &GameState,
+    progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let fanfare = if cx.reduce_motion() {
-      1.0
-    } else {
-      self
-        .app
-        .win_started
-        .map(|start| {
-          (start.elapsed().as_secs_f32() % FANFARE_DURATION.as_secs_f32())
-            / FANFARE_DURATION.as_secs_f32()
-        })
-        .unwrap_or(0.0)
-    };
-    let win_hex = palette.win;
-
-    let lock_reticle = canvas(
-      |_, _, _| {},
-      move |bounds, _, window, _| {
-        let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
-        let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
-        let r = f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5 - 3.0;
-        if r <= 0.0 {
-          return;
-        }
-
-        let halo_bounds = Bounds {
-          origin: point(px(cx - r), px(cy - r)),
-          size: size(px(r * 2.0), px(r * 2.0)),
-        };
-        window.paint_quad(fill(halo_bounds, rgba(with_alpha(win_hex, 0x16))).corner_radii(px(r)));
-
-        paint_circle_stroke(
-          window,
-          cx,
-          cy,
-          r,
-          1.0,
-          rgba(with_alpha(win_hex, 0x45)).into(),
-        );
-
-        let tick_color: Hsla = rgba(with_alpha(win_hex, 0x70)).into();
-        let mut ticks = PathBuilder::stroke(px(1.2));
-        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-          ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
-          ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
-        }
-        if let Ok(path) = ticks.build() {
-          window.paint_path(path, tick_color);
-        }
-      },
-    )
-    .size_full()
-    .absolute()
-    .top_0()
-    .left_0();
+    let lock_reticle = result_target(palette.win, true, progress);
 
     div()
       .id("win-modal-overlay")
@@ -75,7 +23,12 @@ impl MobileGuessGameSonar {
       .items_center()
       .justify_center()
       .px(px(18.0))
-      .child(fanfare_canvas(palette, fanfare))
+      .children(
+        (!cx.reduce_motion())
+          .then(|| self.app.win_fanfare_progress())
+          .flatten()
+          .map(|fanfare| fanfare_canvas(palette, fanfare)),
+      )
       .child(
         div()
           .relative()
@@ -181,6 +134,7 @@ impl MobileGuessGameSonar {
     &self,
     palette: GuiPalette,
     state: &GameState,
+    progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
     let loss_hex = palette.hot;
@@ -226,16 +180,16 @@ impl MobileGuessGameSonar {
           )
           .child(
             div()
+              .relative()
               .w(px(92.0))
               .h(px(92.0))
-              .rounded_full()
-              .border_2()
-              .border_color(rgba(with_alpha(loss_hex, 0x55)))
               .flex()
               .items_center()
               .justify_center()
+              .child(result_target(loss_hex, false, progress))
               .child(
                 div()
+                  .relative()
                   .font_family(MONO_FONT)
                   .text_size(px(38.0))
                   .line_height(px(40.0))

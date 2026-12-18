@@ -10,6 +10,11 @@ impl GuessGameSonarApp {
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> AnyElement {
+    let progress = if cx.reduce_motion() {
+      None
+    } else {
+      self.app.guess_effect_progress(state)
+    };
     let proximity = state.proximity();
     let prox_color = palette.proximity_color(proximity);
     let last_dir = state.last_direction();
@@ -126,7 +131,7 @@ impl GuessGameSonarApp {
           .child(t!("play.too_high").to_string()),
       );
 
-    let pulse_ring = div()
+    let mut pulse_ring = div()
       .w(px(GAME_RING_SIZE))
       .h(px(GAME_RING_SIZE))
       .rounded_full()
@@ -210,6 +215,13 @@ impl GuessGameSonarApp {
           .child(proximity.label()),
       );
 
+    if let Some(progress) = progress
+      && !state.won()
+      && !state.lost()
+    {
+      pulse_ring = pulse_ring.child(guess_echo(palette, proximity, progress));
+    }
+
     let proximity_zone = div()
       .w_full()
       .flex()
@@ -220,7 +232,7 @@ impl GuessGameSonarApp {
       .child(pulse_ring)
       .child(dir_high);
 
-    let numberline_card = self.render_numberline(palette, state);
+    let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
 
     let mut page = div().relative().flex_1().min_h_0().w_full().child(
@@ -248,10 +260,10 @@ impl GuessGameSonarApp {
     );
 
     if state.won() {
-      page = page.child(self.render_win_modal(palette, state, cx));
+      page = page.child(self.render_win_modal(palette, state, progress, cx));
     }
     if state.lost() {
-      page = page.child(self.render_loss_modal(palette, state, cx));
+      page = page.child(self.render_loss_modal(palette, state, progress, cx));
     }
 
     match fade {
@@ -265,11 +277,15 @@ impl GuessGameSonarApp {
     }
   }
 
-  pub(super) fn render_numberline(&self, palette: GuiPalette, state: &GameState) -> AnyElement {
+  fn render_numberline(
+    &self,
+    palette: GuiPalette,
+    state: &GameState,
+    progress: Option<f32>,
+  ) -> AnyElement {
     let min_b = state.min_bound;
     let max_b = state.max_bound;
-    let left_frac = state.track_pos(min_b);
-    let right_frac = state.track_pos(max_b);
+    let (left_frac, right_frac) = self.app.range_track(state, progress);
 
     let dots: Vec<(f32, u32, bool)> = state
       .guesses
@@ -304,11 +320,14 @@ impl GuessGameSonarApp {
         let bw = f32::from(bounds.size.width);
         let bh = f32::from(h);
 
-        let x0 = ox + left_frac * bw;
-        let x1 = ox + right_frac * bw;
+        let x0 = left_frac * bw;
+        let x1 = right_frac * bw;
         let active_w = (x1 - x0).max(bw * 0.02).min(bw);
         let active_bounds = Bounds {
-          origin: point(px(x0), bounds.origin.y),
+          origin: point(
+            px(ox + ((x0 + x1 - active_w) * 0.5).clamp(0.0, bw - active_w)),
+            bounds.origin.y,
+          ),
           size: size(px(active_w), h),
         };
         window.paint_quad(quad(
