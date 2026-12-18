@@ -252,4 +252,87 @@ impl MobileGuessGameSonar {
       )
       .into_any_element()
   }
+
+  pub(super) fn render_stats_reset_modal(
+    &self,
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let button = |id, label: String| {
+      div()
+        .id(id)
+        .min_h(px(44.0))
+        .px(px(12.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgba(border_strong(palette.accent)))
+        .text_sm()
+        .font_weight(FontWeight::BOLD)
+        .cursor_pointer()
+        .child(label)
+    };
+
+    div()
+      .id("stats-reset-overlay")
+      .occlude()
+      .absolute()
+      .top_0()
+      .right_0()
+      .bottom_0()
+      .left_0()
+      .bg(rgba(with_alpha(palette.background, 0xCC)))
+      .flex()
+      .items_center()
+      .justify_center()
+      .px(px(16.0))
+      .child(
+        div()
+          .w_full()
+          .max_w(px(340.0))
+          .rounded(px(16.0))
+          .bg(rgb(palette.surface))
+          .border_1()
+          .border_color(rgba(border_strong(palette.accent)))
+          .p(px(16.0))
+          .flex()
+          .flex_col()
+          .gap(px(10.0))
+          .text_color(rgb(palette.foreground))
+          .child(
+            div()
+              .font_family(MONO_FONT)
+              .font_weight(FontWeight::BOLD)
+              .child(t!("stats.reset_title").to_string()),
+          )
+          .child(div().text_sm().child(t!("stats.reset_body").to_string()))
+          .child(
+            div()
+              .flex()
+              .flex_wrap()
+              .justify_end()
+              .gap(px(8.0))
+              .child(
+                button("stats-reset-cancel", t!("common.cancel").to_string()).on_click(
+                  cx.listener(|this, _, _, cx| {
+                    this.confirm_stats_reset = false;
+                    cx.notify();
+                  }),
+                ),
+              )
+              .child(
+                button("stats-reset-confirm", t!("stats.reset_confirm").to_string())
+                  .border_color(rgb(palette.hot))
+                  .on_click(cx.listener(|this, _, _, cx| {
+                    this.app.reset_stats();
+                    this.confirm_stats_reset = false;
+                    cx.notify();
+                  })),
+              ),
+          ),
+      )
+      .into_any_element()
+  }
 }

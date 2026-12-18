@@ -57,6 +57,7 @@ struct GuessFlight {
 
 pub struct MobileGuessGameSonar {
   app: AppState,
+  confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -93,6 +94,7 @@ impl MobileGuessGameSonar {
 
     let this = Self {
       app,
+      confirm_stats_reset: false,
       flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
@@ -469,6 +471,10 @@ impl Render for MobileGuessGameSonar {
       && let Some(to) = &flight.to
     {
       app = app.child(self.render_guess_flight(palette, flight, to));
+    }
+
+    if self.confirm_stats_reset {
+      app = app.child(self.render_stats_reset_modal(palette, cx));
     }
 
     app

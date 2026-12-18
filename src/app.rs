@@ -183,6 +183,13 @@ impl AppState {
     };
   }
 
+  pub fn reset_stats(&mut self) {
+    self.stats = PlayerStats::default();
+    if let Some(path) = &self.stats_path {
+      self.stats.save(path);
+    }
+  }
+
   pub fn replay(&mut self) {
     if let Screen::Playing {
       level,
@@ -402,6 +409,10 @@ mod tests {
     let stats_path = app.stats_path.clone().expect("test paths are injected");
     assert!(stats_path.exists());
     assert_eq!(PlayerStats::load(&stats_path).by_level["Easy"].games_won, 1);
+
+    app.reset_stats();
+    assert!(app.stats.by_level.is_empty());
+    assert!(PlayerStats::load(&stats_path).by_level.is_empty());
   }
 
   #[test]

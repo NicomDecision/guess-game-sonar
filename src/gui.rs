@@ -3,7 +3,7 @@ use crate::app::{
 };
 use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
-  GuessDirection, Level, PlayerStats, Step, step_attempts, step_max, step_min,
+  GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
@@ -69,6 +69,7 @@ struct GuessFlight {
 
 pub struct GuessGameSonarApp {
   app: AppState,
+  confirm_stats_reset: bool,
   focus_handle: FocusHandle,
   win_selected: usize,
   confirm_quit: bool,
@@ -91,6 +92,7 @@ impl GuessGameSonarApp {
     };
     let this = Self {
       app: AppState::load(start),
+      confirm_stats_reset: false,
       focus_handle: cx.focus_handle(),
       win_selected: 0,
       confirm_quit: false,
@@ -252,6 +254,14 @@ impl GuessGameSonarApp {
 
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
+
+    if self.confirm_stats_reset {
+      if key == "escape" {
+        self.confirm_stats_reset = false;
+        cx.notify();
+      }
+      return;
+    }
 
     if self.confirm_quit {
       match key {
@@ -442,6 +452,7 @@ impl Render for GuessGameSonarApp {
         cx.notify();
       }))
       .on_action(cx.listener(|this, _: &QuitGame, _, cx| {
+        this.confirm_stats_reset = false;
         this.confirm_quit = true;
         cx.notify();
       }))
@@ -482,6 +493,8 @@ impl Render for GuessGameSonarApp {
 
     if self.confirm_quit {
       root = root.child(self.render_quit_modal(palette, cx));
+    } else if self.confirm_stats_reset {
+      root = root.child(self.render_stats_reset_modal(palette, cx));
     }
 
     root
