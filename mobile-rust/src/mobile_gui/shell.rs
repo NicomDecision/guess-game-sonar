@@ -38,16 +38,39 @@ impl MobileGuessGameSonar {
         .size_full()
         .flex()
         .flex_col()
-        .child(self.render_screen(&self.app.screen, palette, cx, ScreenFade::None))
-        .with_animation("m-trans-fade-out", content_out_anim(), |el, d| {
-          el.opacity(1.0 - d)
-        });
+        .child(self.render_screen(&self.app.screen, palette, cx, ScreenFade::None));
       let destination = div()
         .size_full()
         .flex()
         .flex_col()
-        .child(self.render_screen(&trans.target, palette, cx, ScreenFade::None))
-        .with_animation("m-trans-fade-in", content_in_anim(), |el, d| el.opacity(d));
+        .child(self.render_screen(&trans.target, palette, cx, ScreenFade::None));
+      let panel = trans.panel_motion(&self.app.screen);
+      let (source, destination) = if let Some((direction, progress)) = panel {
+        let travel = direction * 14.0;
+        (
+          source
+            .relative()
+            .top(px(-travel * progress))
+            .opacity(1.0 - progress)
+            .into_any_element(),
+          destination
+            .relative()
+            .top(px(travel * (1.0 - progress)))
+            .opacity(progress)
+            .into_any_element(),
+        )
+      } else {
+        (
+          source
+            .with_animation("m-trans-fade-out", content_out_anim(), |el, d| {
+              el.opacity(1.0 - d)
+            })
+            .into_any_element(),
+          destination
+            .with_animation("m-trans-fade-in", content_in_anim(), |el, d| el.opacity(d))
+            .into_any_element(),
+        )
+      };
       return div()
         .relative()
         .flex_1()
@@ -63,6 +86,7 @@ impl MobileGuessGameSonar {
             .left_0()
             .child(destination),
         )
+        .children(panel.map(|_| div().absolute().top_0().left_0().size_full().occlude()))
         .into_any_element();
     }
 

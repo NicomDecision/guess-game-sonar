@@ -29,7 +29,7 @@ Two independent crates, no workspace:
 - Root — package `guess-game-sonar`, desktop + CLI.
 - `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
 
-`mobile-rust/src/{game,app,gui_theme,i18n,settings}.rs` and `mobile-rust/locales` are symlinks into the root crate. Edit the root files; never replace the symlinks with copies.
+Under `mobile-rust/src/`, the shared `{game,app,gui_theme,i18n,settings}.rs` files and the `game`, `app`, and `gui_theme` test directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
 
 ## Layout
 
@@ -74,7 +74,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Shared state in `src/app.rs` stays platform-agnostic.
 - Comments short and sparse: explain intent, constraints, or tradeoffs only.
 - Prefer existing patterns and idioms; no new dependencies without need.
-- Unit tests sit in a bottom `#[cfg(test)] mod tests` with behavioral snake_case names.
+- Keep short unit test modules inline at the bottom of the file. Move longer suites to `<module>/tests.rs` (or `src/tests.rs` for a crate root). Use behavioral snake_case names.
 
 ## Localization and settings
 

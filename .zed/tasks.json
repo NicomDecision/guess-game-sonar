@@ -1,0 +1,14 @@
+[
+  {
+    "label": "Sonar: Run Desktop",
+    "command": "cargo",
+    "args": ["run", "--locked"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "Sonar: Run CLI",
+    "command": "cargo",
+    "args": ["run", "--locked", "--", "--cli"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  }
+]
