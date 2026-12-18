@@ -66,13 +66,11 @@ impl GuessGameSonarApp {
           .w_full()
           .flex()
           .justify_between()
+          .flex_wrap()
           .items_center()
           .gap(px(8.0))
-          .px(px(12.0))
-          .py(px(8.0))
-          .rounded(px(8.0))
-          .bg(rgb(palette.surface))
-          .border_1()
+          .py(px(10.0))
+          .border_t_1()
           .border_color(rgba(border_subtle(palette.muted)))
           .font_family(MONO_FONT)
           .text_xs()
@@ -86,12 +84,55 @@ impl GuessGameSonarApp {
       );
     }
 
-    div()
-      .flex_1()
-      .w_full()
+    let back = div()
+      .id("stats-back")
+      .cursor_pointer()
+      .px(px(16.0))
+      .py(px(8.0))
+      .rounded(px(8.0))
+      .bg(rgb(palette.surface))
+      .border_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .font_family(MONO_FONT)
+      .text_xs()
+      .font_weight(FontWeight::BOLD)
+      .text_color(rgb(palette.foreground))
+      .child(t!("common.back").to_string())
+      .on_click(cx.listener(|this, _, window, cx| {
+        this.show_menu(window, cx);
+      }));
+    let reset = div()
+      .id("stats-reset")
+      .size(px(36.0))
+      .flex_none()
       .flex()
       .items_center()
       .justify_center()
+      .rounded(px(8.0))
+      .bg(rgb(palette.surface))
+      .border_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .text_lg()
+      .text_color(rgb(palette.foreground))
+      .cursor_pointer()
+      .child("↺")
+      .tooltip(|window, cx| {
+        gpui_kit::component::tooltip::Tooltip::new(t!("stats.reset").to_string()).build(window, cx)
+      })
+      .on_click(cx.listener(|this, _, _, cx| {
+        this.confirm_stats_reset = true;
+        cx.notify();
+      }));
+
+    div()
+      .id("stats-scroll")
+      .size_full()
+      .min_h(px(0.0))
+      .overflow_y_scroll()
+      .flex()
+      .flex_col()
+      .items_center()
+      .py(px(16.0))
       .px(px(20.0))
       .child(
         div()
@@ -99,18 +140,36 @@ impl GuessGameSonarApp {
           .max_w(px(480.0))
           .flex()
           .flex_col()
+          .flex_none()
           .gap(px(12.0))
           .child(
             div()
-              .font_family(MONO_FONT)
-              .text_lg()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.accent))
-              .child(t!("stats.title").to_string()),
+              .flex()
+              .flex_wrap()
+              .items_center()
+              .justify_between()
+              .gap(px(8.0))
+              .child(
+                div()
+                  .font_family(MONO_FONT)
+                  .text_lg()
+                  .font_weight(FontWeight::BOLD)
+                  .text_color(rgb(palette.accent))
+                  .child(t!("stats.title").to_string()),
+              )
+              .child(
+                div()
+                  .flex()
+                  .items_center()
+                  .gap(px(8.0))
+                  .child(reset)
+                  .child(back),
+              ),
           )
           .child(
             div()
               .flex()
+              .flex_wrap()
               .gap(px(12.0))
               .font_family(MONO_FONT)
               .text_xs()
@@ -125,52 +184,7 @@ impl GuessGameSonarApp {
               .child("·")
               .child(t!("stats.best_streak", count = self.app.stats.best_streak).to_string()),
           )
-          .children(rows)
-          .child(
-            div()
-              .flex()
-              .gap(px(10.0))
-              .mt(px(8.0))
-              .child(
-                div()
-                  .id("stats-back")
-                  .cursor_pointer()
-                  .px(px(16.0))
-                  .py(px(8.0))
-                  .rounded(px(8.0))
-                  .bg(rgb(palette.accent))
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.background))
-                  .child(t!("common.back").to_string())
-                  .on_click(cx.listener(|this, _, window, cx| {
-                    this.show_menu(window, cx);
-                  })),
-              )
-              .child(
-                div()
-                  .id("stats-reset")
-                  .cursor_pointer()
-                  .px(px(16.0))
-                  .py(px(8.0))
-                  .rounded(px(8.0))
-                  .bg(rgb(palette.surface))
-                  .border_1()
-                  .border_color(rgba(border_subtle(palette.muted)))
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(t!("stats.reset").to_string())
-                  .on_click(cx.listener(|this, _, _, cx| {
-                    this.app.stats = PlayerStats::default();
-                    if let Some(path) = &this.app.stats_path {
-                      this.app.stats.save(path);
-                    }
-                    cx.notify();
-                  })),
-              ),
-          ),
+          .child(div().flex().flex_col().children(rows)),
       )
       .into_any_element()
   }

@@ -51,7 +51,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 
 ## Tests
 
-- Bottom of the file, in `#[cfg(test)] mod tests { use super::*; ... }`.
+- Keep short unit test modules inline at the bottom of the file. Move longer suites to the module’s `tests.rs` and declare them with `#[cfg(test)] mod tests;`.
 - Names are full snake_case sentences: `worst_guess_does_not_count_twice`, `every_theme_is_readable`.
 - Test behaviour through the public API. Use `unreachable!()` for impossible enum branches in tests.
 - Temp paths: `std::env::temp_dir().join(format!("guess-game-sonar-<what>-{}", std::process::id()))`, cleaned up with `let _ = std::fs::remove_dir_all(...)`.

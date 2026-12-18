@@ -2,8 +2,8 @@ use crate::game::Proximity;
 use crate::settings::ThemePref;
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
-  Image, ImageFormat, ImageSource, Img, ObjectFit, RenderImage, Styled, StyledImage, SvgRenderer,
-  img, px,
+  Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, PathBuilder, Pixels,
+  RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, fill, img, point, px, rgba, size,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -212,104 +212,113 @@ pub fn theme_mode(theme: ThemePref) -> ThemeMode {
   }
 }
 
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  const THEMES: [ThemePref; 7] = [
-    ThemePref::Abyss,
-    ThemePref::Arctic,
-    ThemePref::Magma,
-    ThemePref::Solstice,
-    ThemePref::Voltaic,
-    ThemePref::Cypress,
-    ThemePref::Blossom,
-  ];
-
-  fn channel_luminance(channel: u32) -> f32 {
-    let c = channel as f32 / 255.0;
-    if c <= 0.039_28 {
-      c / 12.92
-    } else {
-      ((c + 0.055) / 1.055).powf(2.4)
-    }
+pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
+  let mut path = PathBuilder::stroke(px(width));
+  path.move_to(point(px(cx + r), px(cy)));
+  let steps = 48;
+  for i in 1..=steps {
+    let a = i as f32 / steps as f32 * std::f32::consts::TAU;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
   }
-
-  fn luminance(hex: u32) -> f32 {
-    0.2126 * channel_luminance((hex >> 16) & 0xFF)
-      + 0.7152 * channel_luminance((hex >> 8) & 0xFF)
-      + 0.0722 * channel_luminance(hex & 0xFF)
-  }
-
-  fn contrast(a: u32, b: u32) -> f32 {
-    let (la, lb) = (luminance(a), luminance(b));
-    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
-    (hi + 0.05) / (lo + 0.05)
-  }
-
-  #[test]
-  fn every_theme_is_readable() {
-    for theme in THEMES {
-      let p = GuiPalette::for_theme(Some(theme), false);
-      for surface in [p.background, p.surface, p.surface_elevated] {
-        for text in [
-          p.foreground,
-          p.muted,
-          p.accent,
-          p.cold,
-          p.warm,
-          p.hot,
-          p.win,
-        ] {
-          let ratio = contrast(text, surface);
-          assert!(
-            ratio >= 4.5,
-            "{theme:?}: {text:#08X} on {surface:#08X} is {ratio:.2}:1"
-          );
-        }
-      }
-    }
-  }
-
-  #[test]
-  fn stat_emoji_assets_are_svg() {
-    for kind in [
-      StatEmoji::Wins,
-      StatEmoji::Played,
-      StatEmoji::Rate,
-      StatEmoji::Best,
-    ] {
-      assert!(kind.svg().starts_with(b"<svg"));
-    }
-  }
-
-  #[test]
-  fn stat_emoji_rasterizes_in_color() {
-    for kind in [
-      StatEmoji::Wins,
-      StatEmoji::Played,
-      StatEmoji::Rate,
-      StatEmoji::Best,
-    ] {
-      let image = kind.render_image();
-      let size = image.size(0);
-      assert!(
-        size.width.0 > 0 && size.height.0 > 0,
-        "rasterized size is zero"
-      );
-      let bytes = image.as_bytes(0).expect("emoji frame data");
-      assert!(!bytes.is_empty());
-
-      // Twemoji fills are colored; a correct render produces more than one
-      // distinct BGRA pixel (a blank or alpha-mask frame would not).
-      let mut distinct = std::collections::HashSet::new();
-      for px in bytes.as_chunks::<4>().0 {
-        distinct.insert((px[0], px[1], px[2], px[3]));
-        if distinct.len() > 1 {
-          break;
-        }
-      }
-      assert!(distinct.len() > 1, "emoji rasterized as a flat/blank frame");
-    }
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
   }
 }
+
+pub fn guess_echo(palette: GuiPalette, proximity: Proximity, progress: f32) -> impl IntoElement {
+  let (strength, width) = match proximity {
+    Proximity::Cold => (96.0, 1.0),
+    Proximity::Warm => (155.0, 1.5),
+    Proximity::Hot => (220.0, 2.0),
+    Proximity::Ready | Proximity::Win => (0.0, 1.0),
+  };
+  let color = palette.proximity_color(proximity);
+  canvas(
+    |_, _, _| {},
+    move |bounds, _, window, _| {
+      let (cx, cy, radius) = circle_geometry(bounds);
+      let radius = radius * (0.86 + 0.27 * progress);
+      let alpha = (strength * (1.0 - progress).powi(2)) as u8;
+      paint_circle_stroke(
+        window,
+        cx,
+        cy,
+        radius,
+        width,
+        rgba(with_alpha(color, alpha)).into(),
+      );
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+}
+
+pub fn result_target(color: u32, won: bool, progress: Option<f32>) -> impl IntoElement {
+  let remaining = 1.0 - progress.unwrap_or(1.0);
+  canvas(
+    |_, _, _| {},
+    move |bounds, _, window, _| {
+      let (cx, cy, radius) = circle_geometry(bounds);
+      let r = radius - 9.0;
+      if r <= 0.0 {
+        return;
+      }
+      if !won {
+        paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
+        if remaining > 0.0 {
+          let alpha = (remaining * 150.0) as u8;
+          paint_circle_stroke(
+            window,
+            cx,
+            cy,
+            r + (1.0 - remaining) * 12.0,
+            2.0,
+            rgba(with_alpha(color, alpha)).into(),
+          );
+        }
+        return;
+      }
+      let r = r + 6.0 * remaining.powi(3);
+
+      // Subtle halo
+      let halo_bounds = Bounds {
+        origin: point(px(cx - r), px(cy - r)),
+        size: size(px(r * 2.0), px(r * 2.0)),
+      };
+      window.paint_quad(fill(halo_bounds, rgba(with_alpha(color, 0x16))).corner_radii(px(r)));
+
+      // Thin precision ring
+      paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
+
+      // 4 subtle cardinal reticle ticks
+      let mut ticks = PathBuilder::stroke(px(1.2));
+      for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
+        ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
+      }
+      if let Ok(path) = ticks.build() {
+        window.paint_path(path, rgba(with_alpha(color, 0x70)));
+      }
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+}
+
+fn circle_geometry(bounds: Bounds<Pixels>) -> (f32, f32, f32) {
+  let w = f32::from(bounds.size.width);
+  let h = f32::from(bounds.size.height);
+  (
+    f32::from(bounds.origin.x) + w * 0.5,
+    f32::from(bounds.origin.y) + h * 0.5,
+    w.min(h) * 0.5,
+  )
+}
+
+#[cfg(test)]
+#[path = "gui_theme/tests.rs"]
+mod tests;

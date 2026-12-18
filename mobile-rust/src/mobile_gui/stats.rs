@@ -1,5 +1,4 @@
 use super::*;
-use crate::game::PlayerStats;
 
 impl MobileGuessGameSonar {
   pub(super) fn render_stats(
@@ -71,13 +70,11 @@ impl MobileGuessGameSonar {
           .w_full()
           .flex()
           .justify_between()
+          .flex_wrap()
           .items_center()
           .gap(px(8.0))
-          .px(px(12.0))
-          .py(px(8.0))
-          .rounded(px(8.0))
-          .bg(rgb(palette.surface))
-          .border_1()
+          .py(px(10.0))
+          .border_t_1()
           .border_color(rgba(border_subtle(palette.muted)))
           .font_family(MONO_FONT)
           .text_xs()
@@ -91,27 +88,83 @@ impl MobileGuessGameSonar {
       );
     }
 
-    div()
-      .flex_1()
-      .w_full()
+    let back = div()
+      .id("mobile-stats-back")
+      .min_h(px(44.0))
+      .flex()
+      .items_center()
+      .px(px(14.0))
+      .py(px(8.0))
+      .rounded(px(8.0))
+      .bg(rgb(palette.surface))
+      .border_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .font_family(MONO_FONT)
+      .text_xs()
+      .font_weight(FontWeight::BOLD)
+      .text_color(rgb(palette.foreground))
+      .child(t!("common.back").to_string())
+      .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
+    let reset = div()
+      .id("mobile-stats-reset")
+      .size(px(44.0))
+      .flex_none()
       .flex()
       .items_center()
       .justify_center()
+      .rounded(px(8.0))
+      .bg(rgb(palette.surface))
+      .border_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .text_lg()
+      .text_color(rgb(palette.foreground))
+      .child("↺")
+      .on_click(cx.listener(|this, _, _, cx| {
+        this.confirm_stats_reset = true;
+        cx.notify();
+      }));
+
+    div()
+      .id("stats-scroll")
+      .size_full()
+      .min_h(px(0.0))
+      .overflow_y_scroll()
+      .flex()
+      .flex_col()
+      .items_center()
+      .py(px(16.0))
       .px(px(16.0))
       .child(
         div()
           .w_full()
-          .max_w(px(360.0))
+          .max_w(px(340.0))
           .flex()
           .flex_col()
+          .flex_none()
           .gap(px(10.0))
           .child(
             div()
-              .font_family(MONO_FONT)
-              .text_base()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.accent))
-              .child(t!("stats.title").to_string()),
+              .flex()
+              .flex_wrap()
+              .items_center()
+              .justify_between()
+              .gap(px(8.0))
+              .child(
+                div()
+                  .font_family(MONO_FONT)
+                  .text_base()
+                  .font_weight(FontWeight::BOLD)
+                  .text_color(rgb(palette.accent))
+                  .child(t!("stats.title").to_string()),
+              )
+              .child(
+                div()
+                  .flex()
+                  .items_center()
+                  .gap(px(8.0))
+                  .child(reset)
+                  .child(back),
+              ),
           )
           .child(
             div()
@@ -127,48 +180,7 @@ impl MobileGuessGameSonar {
                 t!("stats.best_streak", count = self.app.stats.best_streak)
               )),
           )
-          .children(rows)
-          .child(
-            div()
-              .flex()
-              .gap(px(10.0))
-              .mt(px(6.0))
-              .child(
-                div()
-                  .id("mobile-stats-back")
-                  .px(px(14.0))
-                  .py(px(8.0))
-                  .rounded(px(8.0))
-                  .bg(rgb(palette.accent))
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.background))
-                  .child(t!("common.back").to_string())
-                  .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
-              )
-              .child(
-                div()
-                  .id("mobile-stats-reset")
-                  .px(px(14.0))
-                  .py(px(8.0))
-                  .rounded(px(8.0))
-                  .bg(rgb(palette.surface))
-                  .border_1()
-                  .border_color(rgba(border_subtle(palette.muted)))
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(t!("stats.reset_short").to_string())
-                  .on_click(cx.listener(|this, _, _, cx| {
-                    this.app.stats = PlayerStats::default();
-                    if let Some(path) = &this.app.stats_path {
-                      this.app.stats.save(path);
-                    }
-                    cx.notify();
-                  })),
-              ),
-          ),
+          .child(div().flex().flex_col().children(rows)),
       )
       .into_any_element()
   }
