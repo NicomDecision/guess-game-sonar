@@ -1,3 +1,5 @@
+use gpui_kit::component::{Icon, IconName};
+
 use super::*;
 
 // Brand wordmark; not a locale key, like `main::APP_NAME`.
@@ -68,7 +70,7 @@ impl GuessGameSonarApp {
 
     actions = actions.child(
       title_pill("settings-btn")
-        .child(div().text_size(px(20.0)).line_height(px(20.0)).child("⚙"))
+        .child(Icon::new(IconName::Settings).size(px(16.0)))
         .on_click(cx.listener(|this, _, window, cx| {
           this.open_settings(window, cx);
         })),

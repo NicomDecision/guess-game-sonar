@@ -21,6 +21,8 @@ pub enum ThemePref {
   Cypress,
   #[serde(rename = "blossom")]
   Blossom,
+  #[serde(rename = "glacier")]
+  Glacier,
 }
 
 impl ThemePref {
