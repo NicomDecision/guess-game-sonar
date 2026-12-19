@@ -20,16 +20,24 @@ runs:
         workspaces: ${{ inputs.workspaces }}
         key: ${{ inputs.key }}
     - uses: actions/cache@v6
+      id: apt-cache
       if: runner.os == 'Linux'
       with:
         path: ~/apt-archives
-        key: apt-archives-${{ runner.os }}-v1
+        key: apt-archives-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-v2
     - name: Install system dependencies
       if: runner.os == 'Linux'
       shell: bash
+      env:
+        APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
       run: |
         mkdir -p "$HOME/apt-archives/partial"
-        sudo apt-get update
-        sudo apt-get install --yes -o Dir::Cache::archives="$HOME/apt-archives" libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+        install=(sudo apt-get install --yes -o "Dir::Cache::archives=$HOME/apt-archives")
+        packages=(libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev)
+        # Cached packages may no longer match the runner's package indexes.
+        if [[ "$APT_CACHE_HIT" != true ]] || ! "${install[@]}" --no-download "${packages[@]}"; then
+          sudo apt-get update
+          "${install[@]}" "${packages[@]}"
+        fi
         # apt writes the .debs as root; the cache save runs as the runner user.
         sudo chown -R "$USER" "$HOME/apt-archives"
