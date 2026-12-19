@@ -116,7 +116,7 @@ jobs:
 
   build-macos:
     needs: prepare-release
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
         with:
@@ -135,7 +135,7 @@ jobs:
 
   build-ios:
     needs: prepare-release
-    runs-on: blacksmith-6vcpu-macos-26
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
         with:
