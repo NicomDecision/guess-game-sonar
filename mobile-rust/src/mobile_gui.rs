@@ -4,14 +4,14 @@ use crate::game::{
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, guess_echo,
+  GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, border_strong, border_subtle, guess_echo,
   paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
 };
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
 use gpui::{
-  AnimationExt, BorderStyle, Bounds, Context, Edges, FontWeight, Hsla, PathBuilder, Pixels, Render,
-  Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+  AnimationExt, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla, PathBuilder, Pixels,
+  Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
 };
 use gpui_kit::component::theme::Theme;
 #[cfg(any(target_os = "ios", feature = "test-support"))]
@@ -57,6 +57,7 @@ struct GuessFlight {
 
 pub struct MobileGuessGameSonar {
   app: AppState,
+  language_picker: Entity<settings::LanguagePicker>,
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
@@ -92,8 +93,10 @@ impl MobileGuessGameSonar {
       Theme::change(theme_mode(theme), None, cx);
     }
 
+    let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
       app,
+      language_picker,
       confirm_stats_reset: false,
       flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -249,7 +252,14 @@ impl MobileGuessGameSonar {
     self.app.set_theme(theme);
     match theme {
       Some(theme) => Theme::change(theme_mode(theme), None, cx),
-      None => Theme::sync_system_appearance(Some(window), cx),
+      None => {
+        #[cfg(any(target_os = "ios", feature = "test-support"))]
+        if let Some(preferences) = cx.try_global::<crate::IosPreferences>().copied() {
+          self.sync_ios_appearance(preferences.dark, cx);
+          return;
+        }
+        Theme::sync_system_appearance(Some(window), cx);
+      }
     }
     cx.notify();
   }

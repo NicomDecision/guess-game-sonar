@@ -325,6 +325,7 @@ impl MobileGuessGameSonar {
               .child(
                 button("stats-reset-confirm", t!("stats.reset_confirm").to_string())
                   .border_color(rgb(palette.hot))
+                  .text_color(rgb(palette.hot))
                   .on_click(cx.listener(|this, _, _, cx| {
                     this.app.reset_stats();
                     this.confirm_stats_reset = false;

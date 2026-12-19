@@ -115,9 +115,9 @@ impl MobileGuessGameSonar {
       .rounded(px(8.0))
       .bg(rgb(palette.surface))
       .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
+      .border_color(rgb(palette.hot))
       .text_lg()
-      .text_color(rgb(palette.foreground))
+      .text_color(rgb(palette.hot))
       .child("↺")
       .on_click(cx.listener(|this, _, _, cx| {
         this.confirm_stats_reset = true;
@@ -137,7 +137,6 @@ impl MobileGuessGameSonar {
       .child(
         div()
           .w_full()
-          .max_w(px(340.0))
           .flex()
           .flex_col()
           .flex_none()
@@ -157,14 +156,7 @@ impl MobileGuessGameSonar {
                   .text_color(rgb(palette.accent))
                   .child(t!("stats.title").to_string()),
               )
-              .child(
-                div()
-                  .flex()
-                  .items_center()
-                  .gap(px(8.0))
-                  .child(reset)
-                  .child(back),
-              ),
+              .child(reset),
           )
           .child(
             div()
@@ -180,7 +172,8 @@ impl MobileGuessGameSonar {
                 t!("stats.best_streak", count = self.app.stats.best_streak)
               )),
           )
-          .child(div().flex().flex_col().children(rows)),
+          .child(div().flex().flex_col().children(rows))
+          .child(div().flex().child(back)),
       )
       .into_any_element()
   }

@@ -52,6 +52,94 @@ fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Lang, MobileGuessGameSonar, Screen};
+  use crate::settings::Settings;
+  use gpui::{Focusable, VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("language-picker");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), Some(stats));
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  window
+    .update(cx, |game, window, cx| {
+      game
+        .language_picker
+        .read(cx)
+        .focus_handle(cx)
+        .focus(window, cx);
+    })
+    .unwrap();
+  let mut cx = VisualTestContext::from_window(*window, cx);
+  cx.simulate_keystrokes("enter down enter");
+  assert_eq!(Settings::load(&settings).language, Some(Lang::En));
+  cx.simulate_keystrokes("enter up enter");
+  assert_eq!(Settings::load(&settings).language, None);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn theme_grid_fits_three_columns_on_a_narrow_screen(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use crate::gui_theme::GuiPalette;
+  use gpui::{Hsla, VisualTestContext, px, rgb, size};
+
+  cx.update(gpui_kit::init);
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Settings, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+    let scale = window.scale_factor();
+    let previews: Vec<_> = window
+      .painted_quads()
+      .into_iter()
+      .filter(|quad| quad.bounds.size.height.0 == 52.0 * scale)
+      .collect();
+    let [
+      light,
+      dark,
+      abyss,
+      arctic,
+      magma,
+      solstice,
+      voltaic,
+      cypress,
+      blossom,
+      glacier,
+    ] = previews.as_slice()
+    else {
+      panic!("expected nine theme previews, with two panels for System: {previews:?}");
+    };
+    let color = |dark| -> Hsla { rgb(GuiPalette::new(dark).background).into() };
+    assert_eq!(light.background.as_solid(), Some(color(false)));
+    assert_eq!(dark.background.as_solid(), Some(color(true)));
+    assert_eq!(light.bounds.right(), dark.bounds.left());
+    assert!((light.bounds.size.width.0 - dark.bounds.size.width.0).abs() <= scale);
+
+    for [first, second, third] in [
+      [
+        light.bounds.union(&dark.bounds),
+        abyss.bounds,
+        arctic.bounds,
+      ],
+      [magma.bounds, solstice.bounds, voltaic.bounds],
+      [cypress.bounds, blossom.bounds, glacier.bounds],
+    ] {
+      assert_eq!(first.top(), second.top());
+      assert_eq!(second.top(), third.top());
+      assert!(first.left() < second.left() && second.left() < third.left());
+      assert!((first.size.width.0 - third.size.width.0).abs() <= scale);
+      assert!((second.size.width.0 - third.size.width.0).abs() <= scale);
+      assert!(third.right().0 <= 320.0 * scale);
+    }
+  });
+}
+
+#[gpui::test]
 fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileGuessGameSonar, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
@@ -101,26 +189,31 @@ fn ios_preferences_follow_system_until_manual_override(cx: &mut gpui::TestAppCon
     assert!(Theme::global(cx).is_dark());
     assert!(cx.reduce_motion());
   });
-  cx.update(|_, cx| {
-    game.update(cx, |game, _| {
-      game.app.settings.theme = Some(super::ThemePref::Abyss)
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.set_theme(Some(super::ThemePref::Arctic), window, cx);
     });
   });
   cx.update(|_, cx| {
     crate::IosPreferences {
-      dark: false,
+      dark: true,
       reduce_motion: false,
     }
     .apply(cx);
   });
-  cx.update(|_, cx| {
+  cx.update(|window, cx| {
     assert!(
-      Theme::global(cx).is_dark(),
+      !Theme::global(cx).is_dark(),
       "system change replaced manual theme"
     );
     assert!(
       !cx.reduce_motion(),
       "theme override must not override accessibility"
+    );
+    game.update(cx, |game, cx| game.set_theme(None, window, cx));
+    assert!(
+      Theme::global(cx).is_dark(),
+      "System should restore UIKit appearance"
     );
   });
   let _ = std::fs::remove_dir_all(dir);

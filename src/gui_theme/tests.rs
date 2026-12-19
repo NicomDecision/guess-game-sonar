@@ -1,15 +1,5 @@
 use super::*;
 
-const THEMES: [ThemePref; 7] = [
-  ThemePref::Abyss,
-  ThemePref::Arctic,
-  ThemePref::Magma,
-  ThemePref::Solstice,
-  ThemePref::Voltaic,
-  ThemePref::Cypress,
-  ThemePref::Blossom,
-];
-
 fn channel_luminance(channel: u32) -> f32 {
   let c = channel as f32 / 255.0;
   if c <= 0.039_28 {
@@ -33,8 +23,8 @@ fn contrast(a: u32, b: u32) -> f32 {
 
 #[test]
 fn every_theme_is_readable() {
-  for theme in THEMES {
-    let p = GuiPalette::for_theme(Some(theme), false);
+  for (theme, _) in THEME_OPTIONS {
+    let p = GuiPalette::for_theme(theme, false);
     for surface in [p.background, p.surface, p.surface_elevated] {
       for text in [
         p.foreground,

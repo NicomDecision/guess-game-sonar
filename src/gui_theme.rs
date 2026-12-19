@@ -70,6 +70,18 @@ pub struct GuiPalette {
   pub win: u32,
 }
 
+pub const THEME_OPTIONS: [(Option<ThemePref>, &str); 9] = [
+  (None, "settings.theme_system"),
+  (Some(ThemePref::Abyss), "settings.theme_dark"),
+  (Some(ThemePref::Arctic), "settings.theme_light"),
+  (Some(ThemePref::Magma), "settings.theme_magma"),
+  (Some(ThemePref::Solstice), "settings.theme_solstice"),
+  (Some(ThemePref::Voltaic), "settings.theme_voltaic"),
+  (Some(ThemePref::Cypress), "settings.theme_cypress"),
+  (Some(ThemePref::Blossom), "settings.theme_blossom"),
+  (Some(ThemePref::Glacier), "settings.theme_glacier"),
+];
+
 impl GuiPalette {
   /// Palette for a settings theme; `None` follows the system light/dark.
   pub fn for_theme(theme: Option<ThemePref>, system_dark: bool) -> Self {
@@ -141,6 +153,18 @@ impl GuiPalette {
         warm: 0x8A5A00,
         hot: 0xBE123C,
         win: 0x0F6B46,
+      },
+      Some(ThemePref::Glacier) => Self {
+        background: 0xE7F5F0,
+        surface: 0xF5FCF9,
+        surface_elevated: 0xD6EDE5,
+        foreground: 0x102B35,
+        muted: 0x45606A,
+        accent: 0x124E78,
+        cold: 0x245C82,
+        warm: 0x795100,
+        hot: 0xAD2929,
+        win: 0x155F49,
       },
     }
   }
