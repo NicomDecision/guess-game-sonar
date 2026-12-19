@@ -1,99 +1,133 @@
+use gpui::{App, Image, ImageFormat, ImageSource, RenderImage, SharedString, SvgRenderer, img};
+use gpui_kit::component::{
+  FocusableExt, IndexPath, Sizable, Size,
+  select::{Select, SelectEvent, SelectItem, SelectState},
+};
+use std::sync::{Arc, OnceLock};
+
 use super::*;
+use crate::i18n::language_option_label;
+
+#[derive(Clone)]
+pub(super) struct LanguageOption(Option<Lang>);
+
+impl SelectItem for LanguageOption {
+  type Value = Option<Lang>;
+
+  fn value(&self) -> &Self::Value {
+    &self.0
+  }
+
+  fn title(&self) -> SharedString {
+    language_option_label(self.0).into()
+  }
+
+  fn display_title(&self) -> Option<gpui::AnyElement> {
+    Some(self.label().into_any_element())
+  }
+
+  fn render(&self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    self.label()
+  }
+}
+
+impl LanguageOption {
+  fn label(&self) -> impl IntoElement {
+    div()
+      .flex()
+      .items_center()
+      .gap(px(6.0))
+      .text_sm()
+      .child(
+        div()
+          .flex_none()
+          .w(px(24.0))
+          .flex()
+          .justify_center()
+          .child(img(ImageSource::Render(language_icon(self.0))).size(px(20.0))),
+      )
+      .child(div().min_w(px(0.0)).truncate().child(self.title()))
+  }
+}
+
+fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
+  // Mobile font stacks don't consistently render flag emoji or the globe.
+  static ICONS: [OnceLock<Arc<RenderImage>>; 5] = [const { OnceLock::new() }; 5];
+  let (index, shapes) = match language {
+    None => (
+      0,
+      r##"<g fill="none" stroke="#3182CE" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>"##,
+    ),
+    Some(Lang::En) => (
+      1,
+      r##"<clipPath id="flag"><path d="M0 4h24v16H0z"/></clipPath><g clip-path="url(#flag)"><path fill="#21468B" d="M0 4h24v16H0z"/><path stroke="white" stroke-width="3.4" d="m0 4 24 16m0-16L0 20"/><path stroke="#CE1126" stroke-width="1.2" d="m0 4 24 16m0-16L0 20"/><path stroke="white" stroke-width="6" d="M0 12h24M12 4v16"/><path stroke="#CE1126" stroke-width="3.5" d="M0 12h24M12 4v16"/></g>"##,
+    ),
+    Some(Lang::Uk) => (
+      2,
+      r##"<path fill="#0057B7" d="M0 4h24v8H0z"/><path fill="#FFD700" d="M0 12h24v8H0z"/>"##,
+    ),
+    Some(Lang::Fr) => (
+      3,
+      r##"<path fill="#002395" d="M0 4h8v16H0z"/><path fill="white" d="M8 4h8v16H8z"/><path fill="#ED2939" d="M16 4h8v16h-8z"/>"##,
+    ),
+    Some(Lang::Es) => (
+      4,
+      r##"<path fill="#AA151B" d="M0 4h24v16H0z"/><path fill="#F1BF00" d="M0 8h24v8H0z"/>"##,
+    ),
+  };
+  ICONS[index]
+    .get_or_init(|| {
+      let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24">{shapes}</svg>"#,
+      );
+      Image::from_bytes(ImageFormat::Svg, svg.into_bytes())
+        .to_image_data(SvgRenderer::new(Arc::new(())))
+        .expect("language icon must rasterize")
+    })
+    .clone()
+}
+
+#[cfg(test)]
+#[test]
+fn every_language_icon_rasterizes_to_visible_pixels() {
+  for language in std::iter::once(None).chain(Lang::ALL.map(Some)) {
+    let icon = language_icon(language);
+    let pixels = icon.as_bytes(0).expect("icon frame");
+    assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
+  }
+}
+
+pub(super) type LanguagePicker = SelectState<Vec<LanguageOption>>;
 
 impl MobileGuessGameSonar {
+  pub(super) fn language_picker(
+    language: Option<Lang>,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) -> Entity<LanguagePicker> {
+    let options: Vec<_> = std::iter::once(None)
+      .chain(Lang::ALL.map(Some))
+      .map(LanguageOption)
+      .collect();
+    let selected = options
+      .iter()
+      .position(|option| option.0 == language)
+      .map(IndexPath::new);
+    let picker = cx.new(|cx| SelectState::new(options, selected, window, cx));
+    cx.subscribe(&picker, |this, _, event, cx| {
+      if let SelectEvent::Confirm(Some(language)) = event {
+        this.set_language(*language, cx);
+      }
+    })
+    .detach();
+    picker
+  }
+
   pub(super) fn render_settings(
     &self,
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let option_style = |label: String, selected: bool, theme: Option<ThemePref>| {
-      div()
-        .flex()
-        .items_center()
-        .gap(px(8.0))
-        .min_h(px(44.0))
-        .px(px(12.0))
-        .py(px(6.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(if selected {
-          rgb(palette.accent)
-        } else {
-          rgba(border_subtle(palette.muted))
-        })
-        .bg(if selected {
-          rgba(accent_soft(palette.accent))
-        } else {
-          rgb(palette.surface)
-        })
-        .font_family(MONO_FONT)
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgb(if selected {
-          palette.accent
-        } else {
-          palette.foreground
-        }))
-        .when_some(theme, |tile, theme| {
-          let preview = GuiPalette::for_theme(Some(theme), true);
-          tile
-            .w(px(122.0))
-            .flex_none()
-            .flex_col()
-            .items_stretch()
-            .p(px(6.0))
-            .child(
-              div()
-                .h(px(58.0))
-                .rounded(px(5.0))
-                .bg(rgb(preview.background))
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .child(
-                  div()
-                    .size(px(36.0))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(rgb(preview.accent))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                      div()
-                        .size(px(22.0))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(rgb(preview.accent))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(div().size(px(5.0)).rounded_full().bg(rgb(preview.accent))),
-                    ),
-                )
-                .child(
-                  div().flex().flex_col().gap(px(4.0)).children(
-                    [preview.accent, preview.surface]
-                      .map(|color| div().w(px(22.0)).h(px(8.0)).rounded(px(3.0)).bg(rgb(color))),
-                  ),
-                ),
-            )
-        })
-        .child(
-          div()
-            .flex()
-            .justify_between()
-            .gap(px(4.0))
-            .child(label)
-            .child(
-              div()
-                .w(px(12.0))
-                .flex_none()
-                .child(if selected { "✓" } else { "" }),
-            ),
-        )
-    };
     let section_label = |label: String| {
       div()
         .font_family(MONO_FONT)
@@ -102,164 +136,122 @@ impl MobileGuessGameSonar {
         .text_color(rgb(palette.foreground))
         .child(label)
     };
-
+    let language_label = t!("settings.language").to_string();
     let language_row = div()
+      .flex()
+      .items_center()
+      .justify_between()
+      .gap(px(12.0))
+      .child(section_label(language_label.clone()).flex_none())
+      .child(
+        div()
+          .flex_1()
+          .min_w(px(0.0))
+          .max_w(px(256.0))
+          .h(px(MIN_TOUCH_SIZE))
+          .child(
+            Select::new(&self.language_picker)
+              .id("m-language-picker")
+              .accessibility_label(language_label)
+              .icon(mobile_icon(IconName::ChevronDown))
+              .with_size(Size::Large)
+              .focus_ring(false)
+              .h(px(MIN_TOUCH_SIZE))
+              .text_sm()
+              .text_color(rgb(palette.foreground))
+              .bg(rgb(palette.surface))
+              .border_color(rgba(border_subtle(palette.muted))),
+          ),
+      );
+
+    let preview_panel = |preview: GuiPalette| {
+      div()
+        .flex()
+        .flex_1()
+        .min_w(px(0.0))
+        .items_center()
+        .justify_center()
+        .child(
+          div()
+            .size(px(26.0))
+            .rounded_full()
+            .border_1()
+            .border_color(rgb(preview.accent))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(div().size(px(5.0)).rounded_full().bg(rgb(preview.accent))),
+        )
+    };
+    let theme_tile = |(theme, key): (Option<ThemePref>, &str)| {
+      let selected = self.app.settings.theme == theme;
+      let preview_palette = GuiPalette::for_theme(theme, false);
+      let preview = div()
+        .relative()
+        .flex()
+        .h(px(52.0))
+        .rounded(px(5.0))
+        .overflow_hidden()
+        .bg(rgb(preview_palette.background))
+        .when(theme.is_none(), |preview| {
+          preview.child(crate::gui_theme::system_preview_split())
+        })
+        .child(preview_panel(preview_palette))
+        .when(theme.is_none(), |preview| {
+          preview.child(preview_panel(GuiPalette::new(true)))
+        });
+      div()
+        .id(key.to_owned())
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w(px(0.0))
+        .gap(px(6.0))
+        .p(px(6.0))
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(if selected {
+          rgb(palette.accent)
+        } else {
+          rgba(border_subtle(palette.muted))
+        })
+        .bg(rgb(palette.surface))
+        .child(preview)
+        .child(
+          div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(2.0))
+            .child(section_label(t!(key).to_string()).min_w(px(0.0)))
+            .when(selected, |label| {
+              label.child(
+                div()
+                  .flex_none()
+                  .text_xs()
+                  .text_color(rgb(palette.accent))
+                  .child("✓"),
+              )
+            }),
+        )
+        .on_click(cx.listener(move |this, _, window, cx| this.set_theme(theme, window, cx)))
+    };
+    let theme_grid = div()
       .flex()
       .flex_col()
       .gap(px(8.0))
-      .child(section_label(t!("settings.language").to_string()))
-      .child(
+      .pt(px(12.0))
+      .border_t_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .child(section_label(t!("settings.theme").to_string()))
+      .children(THEME_OPTIONS.chunks(3).map(|row| {
         div()
           .flex()
-          .flex_wrap()
           .gap(px(8.0))
-          .child(
-            option_style(
-              t!("settings.follow_system").to_string(),
-              self.app.settings.language.is_none(),
-              None,
-            )
-            .id("m-lang-follow")
-            .on_click(cx.listener(|this, _, _, cx| this.set_language(None, cx))),
-          )
-          .children(Lang::ALL.into_iter().map(|lang| {
-            let (label, id) = language_option(lang);
-            option_style(label, self.app.settings.language == Some(lang), None)
-              .id(id)
-              .on_click(cx.listener(move |this, _, _, cx| this.set_language(Some(lang), cx)))
-          })),
-      );
+          .children(row.iter().copied().map(theme_tile))
+      }));
 
-    let theme_row =
-      div()
-        .flex()
-        .flex_col()
-        .gap(px(10.0))
-        .pt(px(12.0))
-        .border_t_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .child(
-          div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap(px(8.0))
-            .child(section_label(t!("settings.theme").to_string()))
-            .child(
-              option_style(
-                t!("settings.follow_system").to_string(),
-                self.app.settings.theme.is_none(),
-                None,
-              )
-              .id("m-theme-follow")
-              .on_click(cx.listener(|this, _, window, cx| this.set_theme(None, window, cx))),
-            ),
-        )
-        .child(
-          div()
-            .flex()
-            .flex_wrap()
-            .gap(px(8.0))
-            .child(
-              option_style(
-                t!("settings.theme_dark").to_string(),
-                self.app.settings.theme == Some(ThemePref::Abyss),
-                Some(ThemePref::Abyss),
-              )
-              .id("m-theme-dark")
-              .on_click(
-                cx.listener(|this, _, window, cx| {
-                  this.set_theme(Some(ThemePref::Abyss), window, cx)
-                }),
-              ),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_light").to_string(),
-                self.app.settings.theme == Some(ThemePref::Arctic),
-                Some(ThemePref::Arctic),
-              )
-              .id("m-theme-light")
-              .on_click(cx.listener(|this, _, window, cx| {
-                this.set_theme(Some(ThemePref::Arctic), window, cx)
-              })),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_magma").to_string(),
-                self.app.settings.theme == Some(ThemePref::Magma),
-                Some(ThemePref::Magma),
-              )
-              .id("m-theme-magma")
-              .on_click(
-                cx.listener(|this, _, window, cx| {
-                  this.set_theme(Some(ThemePref::Magma), window, cx)
-                }),
-              ),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_solstice").to_string(),
-                self.app.settings.theme == Some(ThemePref::Solstice),
-                Some(ThemePref::Solstice),
-              )
-              .id("m-theme-solstice")
-              .on_click(cx.listener(|this, _, window, cx| {
-                this.set_theme(Some(ThemePref::Solstice), window, cx)
-              })),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_voltaic").to_string(),
-                self.app.settings.theme == Some(ThemePref::Voltaic),
-                Some(ThemePref::Voltaic),
-              )
-              .id("m-theme-voltaic")
-              .on_click(cx.listener(|this, _, window, cx| {
-                this.set_theme(Some(ThemePref::Voltaic), window, cx)
-              })),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_cypress").to_string(),
-                self.app.settings.theme == Some(ThemePref::Cypress),
-                Some(ThemePref::Cypress),
-              )
-              .id("m-theme-cypress")
-              .on_click(cx.listener(|this, _, window, cx| {
-                this.set_theme(Some(ThemePref::Cypress), window, cx)
-              })),
-            )
-            .child(
-              option_style(
-                t!("settings.theme_blossom").to_string(),
-                self.app.settings.theme == Some(ThemePref::Blossom),
-                Some(ThemePref::Blossom),
-              )
-              .id("m-theme-blossom")
-              .on_click(cx.listener(|this, _, window, cx| {
-                this.set_theme(Some(ThemePref::Blossom), window, cx)
-              })),
-            ),
-        );
-
-    let back = div()
-      .id("m-settings-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .px(px(14.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .bg(rgb(palette.surface))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
+    let back = back_button("m-settings-back", palette)
       .on_click(cx.listener(|this, _, _, cx| this.close_settings(cx)));
 
     div()
@@ -270,34 +262,27 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
           .w_full()
-          .max_w(px(340.0))
           .flex()
           .flex_col()
           .flex_none()
           .gap(px(12.0))
           .child(
             div()
-              .flex()
-              .items_center()
-              .justify_between()
-              .gap(px(8.0))
-              .child(
-                div()
-                  .font_family(MONO_FONT)
-                  .text_base()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.accent))
-                  .child(t!("settings.title").to_string()),
-              )
-              .child(back),
+              .font_family(MONO_FONT)
+              .text_base()
+              .font_weight(FontWeight::BOLD)
+              .text_color(rgb(palette.accent))
+              .child(t!("settings.title").to_string()),
           )
           .child(language_row)
-          .child(theme_row),
+          .child(theme_grid)
+          .child(div().flex().child(back)),
       )
       .into_any_element()
   }
@@ -314,28 +299,12 @@ impl MobileGuessGameSonar {
       .map(|a| a.to_string())
       .unwrap_or_else(|| t!("common.unlimited").to_string());
 
-    let back = div()
-      .id("m-custom-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .py(px(10.0))
-      .border_t_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
-      .on_click(cx.listener(|this, _, _, cx| {
-        this.app.screen = Screen::Menu { selected: 0 };
-        cx.notify();
-      }));
-    let start = div()
+    let back = back_button("m-custom-back", palette).on_click(cx.listener(|this, _, _, cx| {
+      this.app.screen = Screen::Menu { selected: 0 };
+      cx.notify();
+    }));
+    let start = touch_target()
       .id("m-custom-start")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
       .px(px(14.0))
       .py(px(8.0))
       .rounded(px(8.0))
@@ -349,6 +318,50 @@ impl MobileGuessGameSonar {
         this.start_custom_game(min, max, max_attempts, cx);
       }));
 
+    let step_button = |id, symbol| {
+      touch_target()
+        .id(id)
+        .bg(rgb(palette.surface))
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgba(border_strong(palette.accent)))
+        .text_color(rgb(palette.foreground))
+        .text_base()
+        .font_weight(FontWeight::BOLD)
+        .active(|style| style.bg(rgba(accent_soft(palette.accent))))
+        .child(symbol)
+    };
+    let stepper = |label: String, value: String, down, up| {
+      div()
+        .flex()
+        .justify_between()
+        .items_center()
+        .gap(px(8.0))
+        .py(px(6.0))
+        .border_t_1()
+        .border_color(rgba(border_subtle(palette.muted)))
+        .font_family(MONO_FONT)
+        .text_xs()
+        .child(div().min_w_0().text_color(rgb(palette.muted)).child(label))
+        .child(
+          div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.0))
+            .child(down)
+            .child(
+              div()
+                .w(px(104.0))
+                .text_center()
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(palette.accent))
+                .child(value),
+            )
+            .child(up),
+        )
+    };
+
     div()
       .id("custom-scroll")
       .size_full()
@@ -357,192 +370,81 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
           .w_full()
-          .max_w(px(340.0))
           .flex()
           .flex_col()
           .flex_none()
           .gap(px(10.0))
           .child(
             div()
+              .font_family(MONO_FONT)
+              .text_base()
+              .font_weight(FontWeight::BOLD)
+              .text_color(rgb(palette.accent))
+              .child(t!("custom.title").to_string()),
+          )
+          .child(stepper(
+            t!("custom.min").to_string(),
+            min.to_string(),
+            step_button("m-min-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *min = step_min(*min, *max, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-min-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *min = step_min(*min, *max, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
+          .child(stepper(
+            t!("custom.max").to_string(),
+            max.to_string(),
+            step_button("m-max-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *max = step_max(*min, *max, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-max-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *max = step_max(*min, *max, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
+          .child(stepper(
+            t!("custom.tries").to_string(),
+            tries_label,
+            step_button("m-tries-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                *max_attempts = step_attempts(*max_attempts, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-tries-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                *max_attempts = step_attempts(*max_attempts, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
+          .child(
+            div()
               .flex()
               .flex_wrap()
-              .items_center()
-              .justify_between()
               .gap(px(8.0))
-              .child(
-                div()
-                  .font_family(MONO_FONT)
-                  .text_base()
-                  .font_weight(FontWeight::BOLD)
-                  .text_color(rgb(palette.accent))
-                  .child(t!("custom.title").to_string()),
-              )
-              .child(
-                div()
-                  .flex()
-                  .flex_wrap()
-                  .gap(px(8.0))
-                  .child(back)
-                  .child(start),
-              ),
-          )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {min}", t!("custom.min")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    div()
-                      .id("m-min-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = step_min(*min, *max, Step::Down);
-                          cx.notify();
-                        }
-                      })),
-                  )
-                  .child(
-                    div()
-                      .id("m-min-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = step_min(*min, *max, Step::Up);
-                          cx.notify();
-                        }
-                      })),
-                  ),
-              ),
-          )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {max}", t!("custom.max")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    div()
-                      .id("m-max-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = step_max(*min, *max, Step::Down);
-                          cx.notify();
-                        }
-                      })),
-                  )
-                  .child(
-                    div()
-                      .id("m-max-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = step_max(*min, *max, Step::Up);
-                          cx.notify();
-                        }
-                      })),
-                  ),
-              ),
-          )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {tries_label}", t!("custom.tries")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    div()
-                      .id("m-tries-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = step_attempts(*max_attempts, Step::Down);
-                          cx.notify();
-                        }
-                      })),
-                  )
-                  .child(
-                    div()
-                      .id("m-tries-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = step_attempts(*max_attempts, Step::Up);
-                          cx.notify();
-                        }
-                      })),
-                  ),
-              ),
+              .child(start)
+              .child(back),
           ),
       )
       .into_any_element()
-  }
-}
-
-// Label and stable element id for one language, listed by `Lang::ALL`.
-fn language_option(lang: Lang) -> (String, &'static str) {
-  match lang {
-    Lang::En => (t!("settings.english").to_string(), "m-lang-en"),
-    Lang::Uk => (t!("settings.ukrainian").to_string(), "m-lang-uk"),
-    Lang::Fr => (t!("settings.french").to_string(), "m-lang-fr"),
-    Lang::Es => (t!("settings.spanish").to_string(), "m-lang-es"),
   }
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::gui_theme::on_fill_color;
 
 impl MobileGuessGameSonar {
   pub(super) fn render_win_modal(
@@ -98,7 +99,7 @@ impl MobileGuessGameSonar {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .text_color(rgb(0x031F14))
+                  .text_color(rgb(on_fill_color(palette.win)))
                   .text_xs()
                   .font_weight(FontWeight::BOLD)
                   .whitespace_nowrap()
@@ -221,7 +222,7 @@ impl MobileGuessGameSonar {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .text_color(rgb(palette.background))
+                  .text_color(rgb(on_fill_color(loss_hex)))
                   .text_xs()
                   .font_weight(FontWeight::BOLD)
                   .whitespace_nowrap()
@@ -325,6 +326,7 @@ impl MobileGuessGameSonar {
               .child(
                 button("stats-reset-confirm", t!("stats.reset_confirm").to_string())
                   .border_color(rgb(palette.hot))
+                  .text_color(rgb(palette.hot))
                   .on_click(cx.listener(|this, _, _, cx| {
                     this.app.reset_stats();
                     this.confirm_stats_reset = false;

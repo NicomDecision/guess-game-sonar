@@ -100,7 +100,7 @@ impl MobileGuessGameSonar {
     let ring_r = GAME_RING_SIZE * 0.5;
     let center_x = w * 0.5;
     let radar_cy = h * 0.5;
-    let slot_y = PLAY_TOP_PAD + PILL_HEIGHT + CONTENT_GAP + MODE_PILL_HEIGHT + CONTENT_GAP;
+    let slot_y = PLAY_TOP_PAD + 2.0 * (MIN_TOUCH_SIZE + CONTENT_GAP);
     let ring_cy = slot_y + ring_r;
     let (from_cy, to_cy) = if to_game {
       (radar_cy, ring_cy)

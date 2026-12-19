@@ -37,38 +37,33 @@ impl MobileGuessGameSonar {
       level.pill_label()
     };
 
+    let hint_label = div()
+      .px(px(10.0))
+      .h(px(MODE_PILL_HEIGHT))
+      .flex()
+      .items_center()
+      .justify_center()
+      .rounded_full()
+      .border_1()
+      .font_family(MONO_FONT)
+      .text_xs();
     let hint_pill = if let Some(hint) = &state.hint_text {
-      div()
-        .px(px(10.0))
-        .h(px(MODE_PILL_HEIGHT))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
+      hint_label
         .bg(rgba(accent_soft(palette.accent)))
-        .border_1()
         .border_color(rgb(palette.accent))
-        .font_family(MONO_FONT)
-        .text_xs()
         .text_color(rgb(palette.accent))
         .child(hint.clone())
         .into_any_element()
     } else {
-      div()
+      touch_target()
         .id("mobile-hint")
-        .px(px(10.0))
-        .h(px(MODE_PILL_HEIGHT))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .bg(rgb(palette.surface))
-        .border_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .font_family(MONO_FONT)
-        .text_xs()
-        .text_color(rgb(palette.muted))
-        .child(t!("play.hint").to_string())
+        .child(
+          hint_label
+            .bg(rgb(palette.surface))
+            .border_color(rgba(border_subtle(palette.muted)))
+            .text_color(rgb(palette.muted))
+            .child(t!("play.hint").to_string()),
+        )
         .on_click(cx.listener(|this, _, _, cx| {
           this.trigger_hint(cx);
         }))
@@ -77,6 +72,7 @@ impl MobileGuessGameSonar {
 
     let mode_pill = div()
       .w_full()
+      .h(px(MIN_TOUCH_SIZE))
       .flex()
       .justify_center()
       .items_center()
@@ -255,6 +251,7 @@ impl MobileGuessGameSonar {
 
     let controls = div()
       .w_full()
+      .h(px(MIN_TOUCH_SIZE))
       .flex()
       .items_center()
       .justify_between()

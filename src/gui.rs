@@ -25,7 +25,7 @@ use gpui_kit::{
   *,
 };
 use gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, guess_echo,
+  GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, border_strong, border_subtle, guess_echo,
   paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
 };
 
@@ -69,6 +69,7 @@ struct GuessFlight {
 
 pub struct GuessGameSonarApp {
   app: AppState,
+  language_picker: Entity<settings::LanguagePicker>,
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
   win_selected: usize,
@@ -90,8 +91,11 @@ impl GuessGameSonarApp {
       Some(level) => playing_screen(level),
       None => Screen::Menu { selected: 0 },
     };
+    let app = AppState::load(start);
+    let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
-      app: AppState::load(start),
+      app,
+      language_picker,
       confirm_stats_reset: false,
       focus_handle: cx.focus_handle(),
       win_selected: 0,

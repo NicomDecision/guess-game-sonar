@@ -38,6 +38,28 @@ impl Lang {
   }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn language_option_icon(language: Option<Lang>) -> &'static str {
+  match language {
+    None => "🌐",
+    Some(Lang::En) => "🇬🇧",
+    Some(Lang::Uk) => "🇺🇦",
+    Some(Lang::Fr) => "🇫🇷",
+    Some(Lang::Es) => "🇪🇸",
+  }
+}
+
+pub fn language_option_label(language: Option<Lang>) -> String {
+  let key = match language {
+    None => "settings.follow_system",
+    Some(Lang::En) => "settings.english",
+    Some(Lang::Uk) => "settings.ukrainian",
+    Some(Lang::Fr) => "settings.french",
+    Some(Lang::Es) => "settings.spanish",
+  };
+  rust_i18n::t!(key).to_string()
+}
+
 pub fn system_lang() -> Lang {
   sys_locale::get_locale()
     .map(|code| Lang::from_code(&code))

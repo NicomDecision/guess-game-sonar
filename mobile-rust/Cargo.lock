@@ -2277,6 +2277,7 @@ source = "git+https://github.com/longbridge/gpui-kit?rev=ae6a3fdfef416e7040e7734
 dependencies = [
  "gpui-base",
  "gpui-component",
+ "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-macros",
  "gpui-pre-platform",
@@ -2843,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "guess-game-sonar-android"
-version = "0.2.13"
+version = "0.2.19"
 dependencies = [
  "android-activity",
  "android_logger",
