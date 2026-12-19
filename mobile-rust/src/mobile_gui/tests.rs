@@ -134,6 +134,41 @@ fn theme_grid_fits_three_columns_on_a_narrow_screen(cx: &mut gpui::TestAppContex
 }
 
 #[gpui::test]
+fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MIN_TOUCH_SIZE, MobileGuessGameSonar, Screen};
+  use crate::gui_theme::GuiPalette;
+  use gpui::{VisualTestContext, px, rgb, size};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
+  });
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let app = AppState::with_paths(
+      Screen::CustomSetup {
+        min: 1,
+        max: 50,
+        max_attempts: None,
+      },
+      None,
+      None,
+    );
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+    let edge = window.scale_factor() * MIN_TOUCH_SIZE;
+    let background: gpui::Hsla = rgb(GuiPalette::new(false).background).into();
+    let targets = window.painted_quads().into_iter().filter(|quad| {
+      quad.background.as_solid() == Some(background)
+        && quad.bounds.size.width.0 == edge
+        && quad.bounds.size.height.0 == edge
+    });
+    assert_eq!(targets.count(), 6);
+  });
+}
+
+#[gpui::test]
 fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileGuessGameSonar, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};

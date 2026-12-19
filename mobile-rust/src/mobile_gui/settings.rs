@@ -99,14 +99,14 @@ impl MobileGuessGameSonar {
           .flex_1()
           .min_w(px(0.0))
           .max_w(px(256.0))
-          .h(px(44.0))
+          .h(px(MIN_TOUCH_SIZE))
           .child(
             Select::new(&self.language_picker)
               .id("m-language-picker")
               .accessibility_label(language_label)
               .with_size(Size::Large)
               .focus_ring(false)
-              .h(px(44.0))
+              .h(px(MIN_TOUCH_SIZE))
               .text_sm()
               .text_color(rgb(palette.foreground))
               .bg(rgb(palette.surface))
@@ -201,22 +201,7 @@ impl MobileGuessGameSonar {
           .children(row.iter().copied().map(theme_tile))
       }));
 
-    let back = div()
-      .id("m-settings-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .px(px(14.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .bg(rgb(palette.surface))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
+    let back = back_button("m-settings-back", palette)
       .on_click(cx.listener(|this, _, _, cx| this.close_settings(cx)));
 
     div()
@@ -227,7 +212,8 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
@@ -263,28 +249,12 @@ impl MobileGuessGameSonar {
       .map(|a| a.to_string())
       .unwrap_or_else(|| t!("common.unlimited").to_string());
 
-    let back = div()
-      .id("m-custom-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .py(px(10.0))
-      .border_t_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
-      .on_click(cx.listener(|this, _, _, cx| {
-        this.app.screen = Screen::Menu { selected: 0 };
-        cx.notify();
-      }));
-    let start = div()
+    let back = back_button("m-custom-back", palette).on_click(cx.listener(|this, _, _, cx| {
+      this.app.screen = Screen::Menu { selected: 0 };
+      cx.notify();
+    }));
+    let start = touch_target()
       .id("m-custom-start")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
       .px(px(14.0))
       .py(px(8.0))
       .rounded(px(8.0))
@@ -298,6 +268,14 @@ impl MobileGuessGameSonar {
         this.start_custom_game(min, max, max_attempts, cx);
       }));
 
+    let step_button = |id, symbol| {
+      touch_target()
+        .id(id)
+        .bg(rgb(palette.background))
+        .rounded(px(6.0))
+        .child(symbol)
+    };
+
     div()
       .id("custom-scroll")
       .size_full()
@@ -306,7 +284,8 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
@@ -339,34 +318,20 @@ impl MobileGuessGameSonar {
                   .flex()
                   .gap(px(8.0))
                   .child(
-                    div()
-                      .id("m-min-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = step_min(*min, *max, Step::Down);
-                          cx.notify();
-                        }
-                      })),
+                    step_button("m-min-dec", "-").on_click(cx.listener(|this, _, _, cx| {
+                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                        *min = step_min(*min, *max, Step::Down);
+                        cx.notify();
+                      }
+                    })),
                   )
                   .child(
-                    div()
-                      .id("m-min-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *min = step_min(*min, *max, Step::Up);
-                          cx.notify();
-                        }
-                      })),
+                    step_button("m-min-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                        *min = step_min(*min, *max, Step::Up);
+                        cx.notify();
+                      }
+                    })),
                   ),
               ),
           )
@@ -386,34 +351,20 @@ impl MobileGuessGameSonar {
                   .flex()
                   .gap(px(8.0))
                   .child(
-                    div()
-                      .id("m-max-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = step_max(*min, *max, Step::Down);
-                          cx.notify();
-                        }
-                      })),
+                    step_button("m-max-dec", "-").on_click(cx.listener(|this, _, _, cx| {
+                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                        *max = step_max(*min, *max, Step::Down);
+                        cx.notify();
+                      }
+                    })),
                   )
                   .child(
-                    div()
-                      .id("m-max-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                          *max = step_max(*min, *max, Step::Up);
-                          cx.notify();
-                        }
-                      })),
+                    step_button("m-max-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                        *max = step_max(*min, *max, Step::Up);
+                        cx.notify();
+                      }
+                    })),
                   ),
               ),
           )
@@ -433,35 +384,21 @@ impl MobileGuessGameSonar {
                   .flex()
                   .gap(px(8.0))
                   .child(
-                    div()
-                      .id("m-tries-dec")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("-")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = step_attempts(*max_attempts, Step::Down);
-                          cx.notify();
-                        }
-                      })),
+                    step_button("m-tries-dec", "-").on_click(cx.listener(|this, _, _, cx| {
+                      if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                        *max_attempts = step_attempts(*max_attempts, Step::Down);
+                        cx.notify();
+                      }
+                    })),
                   )
-                  .child(
-                    div()
-                      .id("m-tries-inc")
-                      .px(px(10.0))
-                      .py(px(4.0))
-                      .bg(rgb(palette.background))
-                      .rounded(px(6.0))
-                      .child("+")
-                      .on_click(cx.listener(|this, _, _, cx| {
-                        if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                          *max_attempts = step_attempts(*max_attempts, Step::Up);
-                          cx.notify();
-                        }
-                      })),
-                  ),
+                  .child(step_button("m-tries-inc", "+").on_click(cx.listener(
+                    |this, _, _, cx| {
+                      if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                        *max_attempts = step_attempts(*max_attempts, Step::Up);
+                        cx.notify();
+                      }
+                    },
+                  ))),
               ),
           )
           .child(
@@ -469,8 +406,8 @@ impl MobileGuessGameSonar {
               .flex()
               .flex_wrap()
               .gap(px(8.0))
-              .child(back)
-              .child(start),
+              .child(start)
+              .child(back),
           ),
       )
       .into_any_element()

@@ -180,7 +180,7 @@ impl MobileGuessGameSonar {
           .gap(px(10.0))
           .mt(px(12.0))
           .child(
-            div()
+            touch_target()
               .id("mobile-custom")
               .px(px(14.0))
               .py(px(8.0))
@@ -203,7 +203,7 @@ impl MobileGuessGameSonar {
               })),
           )
           .child(
-            div()
+            touch_target()
               .id("mobile-stats")
               .px(px(14.0))
               .py(px(8.0))

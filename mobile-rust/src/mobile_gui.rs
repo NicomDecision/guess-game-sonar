@@ -10,9 +10,12 @@ use crate::gui_theme::{
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
 use gpui::{
-  AnimationExt, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla, PathBuilder, Pixels,
-  Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+  AnimationExt, AssetSource, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla,
+  PathBuilder, Pixels, Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba,
+  size,
 };
+use gpui_kit::assets::{IconName, icon_assets};
+use gpui_kit::component::Icon;
 use gpui_kit::component::theme::Theme;
 #[cfg(any(target_os = "ios", feature = "test-support"))]
 use gpui_kit::component::theme::ThemeMode;
@@ -28,6 +31,8 @@ mod settings;
 mod shell;
 mod stats;
 
+icon_assets!(SettingsIconAssets, [Settings]);
+
 const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
@@ -39,11 +44,11 @@ const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(
 // height stays put while playing.
 const RECENT_GUESS_LIMIT: usize = 6;
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
-// Playing-screen layout metrics (kept in sync with render_playing/pill_button)
+const MIN_TOUCH_SIZE: f32 = 44.0;
+// Playing-screen layout metrics (including two MIN_TOUCH_SIZE rows)
 // so the morphing ring lands exactly on the real guess ring.
 const GAME_RING_SIZE: f32 = 206.0;
 const PLAY_TOP_PAD: f32 = 12.0;
-const PILL_HEIGHT: f32 = 28.0;
 const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 12.0;
 
@@ -208,20 +213,40 @@ impl MobileGuessGameSonar {
   }
 
   fn difficulty_button(palette: GuiPalette, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-    pill_button("menu-btn", t!("nav.difficulty").to_string(), palette)
+    touch_target()
+      .id("menu-btn")
+      .cursor_pointer()
+      .child(
+        div()
+          .px(px(12.0))
+          .h(px(28.0))
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded_full()
+          .border_1()
+          .border_color(rgba(border_strong(palette.accent)))
+          .text_color(rgb(palette.foreground))
+          .text_xs()
+          .font_weight(FontWeight::SEMIBOLD)
+          .whitespace_nowrap()
+          .child(t!("nav.difficulty").to_string()),
+      )
       .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)))
   }
 
   fn settings_button(palette: GuiPalette, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-    div()
+    // The mobile hosts don't register GPUI Kit's icon asset source.
+    let gear = SettingsIconAssets
+      .load(&IconName::Settings.path())
+      .expect("embedded settings icon loads")
+      .expect("embedded settings icon exists");
+    touch_target()
       .id("settings-btn")
-      .px(px(6.0))
-      .text_size(px(34.0))
-      .line_height(px(36.0))
       .text_color(rgb(palette.foreground))
       .cursor_pointer()
       .active(|s| s.text_color(rgb(palette.accent)))
-      .child("\u{2699}")
+      .child(Icon::default().data(&gear).size(px(24.0)))
       .on_click(cx.listener(|this, _, _, cx| {
         this.open_settings(cx);
       }))
@@ -491,23 +516,29 @@ impl Render for MobileGuessGameSonar {
   }
 }
 
-fn pill_button(id: &'static str, label: String, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
+fn touch_target() -> gpui::Div {
   div()
-    .id(id)
-    .px(px(12.0))
-    .h(px(PILL_HEIGHT))
+    .min_w(px(MIN_TOUCH_SIZE))
+    .min_h(px(MIN_TOUCH_SIZE))
     .flex()
     .items_center()
     .justify_center()
-    .rounded_full()
+}
+
+fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
+  touch_target()
+    .id(id)
+    .px(px(14.0))
+    .py(px(8.0))
+    .rounded(px(8.0))
+    .bg(rgb(palette.surface))
     .border_1()
-    .border_color(rgba(border_strong(palette.accent)))
-    .text_color(rgb(palette.foreground))
+    .border_color(rgba(border_subtle(palette.muted)))
+    .font_family(MONO_FONT)
     .text_xs()
-    .font_weight(FontWeight::SEMIBOLD)
-    .whitespace_nowrap()
-    .cursor_pointer()
-    .child(label)
+    .font_weight(FontWeight::BOLD)
+    .text_color(rgb(palette.foreground))
+    .child(t!("common.back").to_string())
 }
 
 fn full_anim() -> gpui::Animation {

@@ -440,8 +440,8 @@ impl GuessGameSonarApp {
               .flex()
               .flex_wrap()
               .gap(px(8.0))
-              .child(back)
-              .child(start),
+              .child(start)
+              .child(back),
           ),
       )
       .into_any_element()

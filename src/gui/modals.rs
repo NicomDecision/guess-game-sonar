@@ -1,3 +1,4 @@
+use super::gui_theme::on_fill_color;
 use super::*;
 
 impl GuessGameSonarApp {
@@ -98,7 +99,7 @@ impl GuessGameSonarApp {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .text_color(rgb(0x031F14))
+                  .text_color(rgb(on_fill_color(palette.win)))
                   .text_sm()
                   .font_weight(FontWeight::BOLD)
                   .whitespace_nowrap()
@@ -236,7 +237,7 @@ impl GuessGameSonarApp {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .text_color(rgb(0x2A0510))
+                  .text_color(rgb(on_fill_color(danger)))
                   .text_sm()
                   .font_weight(FontWeight::BOLD)
                   .whitespace_nowrap()
@@ -362,7 +363,7 @@ impl GuessGameSonarApp {
                   .flex()
                   .items_center()
                   .justify_center()
-                  .text_color(rgb(0xFFFFFF))
+                  .text_color(rgb(on_fill_color(palette.hot)))
                   .text_sm()
                   .font_weight(FontWeight::BOLD)
                   .whitespace_nowrap()

@@ -1,20 +1,5 @@
 use super::*;
 
-fn channel_luminance(channel: u32) -> f32 {
-  let c = channel as f32 / 255.0;
-  if c <= 0.039_28 {
-    c / 12.92
-  } else {
-    ((c + 0.055) / 1.055).powf(2.4)
-  }
-}
-
-fn luminance(hex: u32) -> f32 {
-  0.2126 * channel_luminance((hex >> 16) & 0xFF)
-    + 0.7152 * channel_luminance((hex >> 8) & 0xFF)
-    + 0.0722 * channel_luminance(hex & 0xFF)
-}
-
 fn contrast(a: u32, b: u32) -> f32 {
   let (la, lb) = (luminance(a), luminance(b));
   let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
@@ -39,6 +24,22 @@ fn every_theme_is_readable() {
         assert!(
           ratio >= 4.5,
           "{theme:?}: {text:#08X} on {surface:#08X} is {ratio:.2}:1"
+        );
+      }
+    }
+  }
+}
+
+#[test]
+fn filled_modal_buttons_are_readable_in_every_theme() {
+  for (theme, _) in THEME_OPTIONS {
+    for system_dark in [false, true] {
+      let p = GuiPalette::for_theme(theme, system_dark);
+      for fill in [p.hot, p.win] {
+        let ratio = contrast(on_fill_color(fill), fill);
+        assert!(
+          ratio >= 4.5,
+          "{theme:?}: label on {fill:#08X} is {ratio:.2}:1"
         );
       }
     }

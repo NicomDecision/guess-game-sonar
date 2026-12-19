@@ -212,6 +212,27 @@ impl GuiPalette {
   }
 }
 
+fn luminance(hex: u32) -> f32 {
+  let linear = |channel: u32| {
+    let c = (channel & 0xFF) as f32 / 255.0;
+    if c <= 0.040_45 {
+      c / 12.92
+    } else {
+      ((c + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+}
+
+pub fn on_fill_color(fill: u32) -> u32 {
+  // At this luminance, black and white offer about the same contrast.
+  if luminance(fill) >= 0.179 {
+    0x000000
+  } else {
+    0xFFFFFF
+  }
+}
+
 pub const fn with_alpha(hex: u32, alpha: u8) -> u32 {
   (hex << 8) | (alpha as u32)
 }

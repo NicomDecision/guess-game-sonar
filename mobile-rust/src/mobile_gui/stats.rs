@@ -88,26 +88,11 @@ impl MobileGuessGameSonar {
       );
     }
 
-    let back = div()
-      .id("mobile-stats-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .px(px(14.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
+    let back = back_button("mobile-stats-back", palette)
       .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
     let reset = div()
       .id("mobile-stats-reset")
-      .size(px(44.0))
+      .size(px(MIN_TOUCH_SIZE))
       .flex_none()
       .flex()
       .items_center()
@@ -132,7 +117,8 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
