@@ -31,7 +31,7 @@ mod settings;
 mod shell;
 mod stats;
 
-icon_assets!(SettingsIconAssets, [Settings]);
+icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
 
 const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
@@ -236,17 +236,12 @@ impl MobileGuessGameSonar {
   }
 
   fn settings_button(palette: GuiPalette, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-    // The mobile hosts don't register GPUI Kit's icon asset source.
-    let gear = SettingsIconAssets
-      .load(&IconName::Settings.path())
-      .expect("embedded settings icon loads")
-      .expect("embedded settings icon exists");
     touch_target()
       .id("settings-btn")
       .text_color(rgb(palette.foreground))
       .cursor_pointer()
       .active(|s| s.text_color(rgb(palette.accent)))
-      .child(Icon::default().data(&gear).size(px(24.0)))
+      .child(mobile_icon(IconName::Settings).size(px(24.0)))
       .on_click(cx.listener(|this, _, _, cx| {
         this.open_settings(cx);
       }))
@@ -514,6 +509,15 @@ impl Render for MobileGuessGameSonar {
 
     app
   }
+}
+
+fn mobile_icon(name: IconName) -> Icon {
+  // The mobile hosts don't register GPUI Kit's icon asset source.
+  let svg = MobileIconAssets
+    .load(&name.path())
+    .expect("embedded icon loads")
+    .expect("embedded icon exists");
+  Icon::default().data(&svg)
 }
 
 fn touch_target() -> gpui::Div {

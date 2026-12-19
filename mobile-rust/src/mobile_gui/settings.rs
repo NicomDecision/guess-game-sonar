@@ -1,11 +1,12 @@
-use gpui::{App, SharedString};
+use gpui::{App, Image, ImageFormat, ImageSource, RenderImage, SharedString, SvgRenderer, img};
 use gpui_kit::component::{
   FocusableExt, IndexPath, Sizable, Size,
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
+use std::sync::{Arc, OnceLock};
 
 use super::*;
-use crate::i18n::{language_option_icon, language_option_label};
+use crate::i18n::language_option_label;
 
 #[derive(Clone)]
 pub(super) struct LanguageOption(Option<Lang>);
@@ -41,10 +42,58 @@ impl LanguageOption {
         div()
           .flex_none()
           .w(px(24.0))
-          .text_center()
-          .child(language_option_icon(self.0)),
+          .flex()
+          .justify_center()
+          .child(img(ImageSource::Render(language_icon(self.0))).size(px(20.0))),
       )
       .child(div().min_w(px(0.0)).truncate().child(self.title()))
+  }
+}
+
+fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
+  // Mobile font stacks don't consistently render flag emoji or the globe.
+  static ICONS: [OnceLock<Arc<RenderImage>>; 5] = [const { OnceLock::new() }; 5];
+  let (index, shapes) = match language {
+    None => (
+      0,
+      r##"<g fill="none" stroke="#3182CE" stroke-width="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>"##,
+    ),
+    Some(Lang::En) => (
+      1,
+      r##"<clipPath id="flag"><path d="M0 4h24v16H0z"/></clipPath><g clip-path="url(#flag)"><path fill="#21468B" d="M0 4h24v16H0z"/><path stroke="white" stroke-width="3.4" d="m0 4 24 16m0-16L0 20"/><path stroke="#CE1126" stroke-width="1.2" d="m0 4 24 16m0-16L0 20"/><path stroke="white" stroke-width="6" d="M0 12h24M12 4v16"/><path stroke="#CE1126" stroke-width="3.5" d="M0 12h24M12 4v16"/></g>"##,
+    ),
+    Some(Lang::Uk) => (
+      2,
+      r##"<path fill="#0057B7" d="M0 4h24v8H0z"/><path fill="#FFD700" d="M0 12h24v8H0z"/>"##,
+    ),
+    Some(Lang::Fr) => (
+      3,
+      r##"<path fill="#002395" d="M0 4h8v16H0z"/><path fill="white" d="M8 4h8v16H8z"/><path fill="#ED2939" d="M16 4h8v16h-8z"/>"##,
+    ),
+    Some(Lang::Es) => (
+      4,
+      r##"<path fill="#AA151B" d="M0 4h24v16H0z"/><path fill="#F1BF00" d="M0 8h24v8H0z"/>"##,
+    ),
+  };
+  ICONS[index]
+    .get_or_init(|| {
+      let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24">{shapes}</svg>"#,
+      );
+      Image::from_bytes(ImageFormat::Svg, svg.into_bytes())
+        .to_image_data(SvgRenderer::new(Arc::new(())))
+        .expect("language icon must rasterize")
+    })
+    .clone()
+}
+
+#[cfg(test)]
+#[test]
+fn every_language_icon_rasterizes_to_visible_pixels() {
+  for language in std::iter::once(None).chain(Lang::ALL.map(Some)) {
+    let icon = language_icon(language);
+    let pixels = icon.as_bytes(0).expect("icon frame");
+    assert!(pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
   }
 }
 
@@ -104,6 +153,7 @@ impl MobileGuessGameSonar {
             Select::new(&self.language_picker)
               .id("m-language-picker")
               .accessibility_label(language_label)
+              .icon(mobile_icon(IconName::ChevronDown))
               .with_size(Size::Large)
               .focus_ring(false)
               .h(px(MIN_TOUCH_SIZE))
@@ -271,9 +321,45 @@ impl MobileGuessGameSonar {
     let step_button = |id, symbol| {
       touch_target()
         .id(id)
-        .bg(rgb(palette.background))
-        .rounded(px(6.0))
+        .bg(rgb(palette.surface))
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(rgba(border_strong(palette.accent)))
+        .text_color(rgb(palette.foreground))
+        .text_base()
+        .font_weight(FontWeight::BOLD)
+        .active(|style| style.bg(rgba(accent_soft(palette.accent))))
         .child(symbol)
+    };
+    let stepper = |label: String, value: String, down, up| {
+      div()
+        .flex()
+        .justify_between()
+        .items_center()
+        .gap(px(8.0))
+        .py(px(6.0))
+        .border_t_1()
+        .border_color(rgba(border_subtle(palette.muted)))
+        .font_family(MONO_FONT)
+        .text_xs()
+        .child(div().min_w_0().text_color(rgb(palette.muted)).child(label))
+        .child(
+          div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.0))
+            .child(down)
+            .child(
+              div()
+                .w(px(104.0))
+                .text_center()
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(palette.accent))
+                .child(value),
+            )
+            .child(up),
+        )
     };
 
     div()
@@ -302,105 +388,54 @@ impl MobileGuessGameSonar {
               .text_color(rgb(palette.accent))
               .child(t!("custom.title").to_string()),
           )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {min}", t!("custom.min")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    step_button("m-min-dec", "-").on_click(cx.listener(|this, _, _, cx| {
-                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                        *min = step_min(*min, *max, Step::Down);
-                        cx.notify();
-                      }
-                    })),
-                  )
-                  .child(
-                    step_button("m-min-inc", "+").on_click(cx.listener(|this, _, _, cx| {
-                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                        *min = step_min(*min, *max, Step::Up);
-                        cx.notify();
-                      }
-                    })),
-                  ),
-              ),
-          )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {max}", t!("custom.max")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    step_button("m-max-dec", "-").on_click(cx.listener(|this, _, _, cx| {
-                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                        *max = step_max(*min, *max, Step::Down);
-                        cx.notify();
-                      }
-                    })),
-                  )
-                  .child(
-                    step_button("m-max-inc", "+").on_click(cx.listener(|this, _, _, cx| {
-                      if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                        *max = step_max(*min, *max, Step::Up);
-                        cx.notify();
-                      }
-                    })),
-                  ),
-              ),
-          )
-          .child(
-            div()
-              .flex()
-              .justify_between()
-              .items_center()
-              .py(px(10.0))
-              .border_t_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .child(format!("{}: {tries_label}", t!("custom.tries")))
-              .child(
-                div()
-                  .flex()
-                  .gap(px(8.0))
-                  .child(
-                    step_button("m-tries-dec", "-").on_click(cx.listener(|this, _, _, cx| {
-                      if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                        *max_attempts = step_attempts(*max_attempts, Step::Down);
-                        cx.notify();
-                      }
-                    })),
-                  )
-                  .child(step_button("m-tries-inc", "+").on_click(cx.listener(
-                    |this, _, _, cx| {
-                      if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                        *max_attempts = step_attempts(*max_attempts, Step::Up);
-                        cx.notify();
-                      }
-                    },
-                  ))),
-              ),
-          )
+          .child(stepper(
+            t!("custom.min").to_string(),
+            min.to_string(),
+            step_button("m-min-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *min = step_min(*min, *max, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-min-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *min = step_min(*min, *max, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
+          .child(stepper(
+            t!("custom.max").to_string(),
+            max.to_string(),
+            step_button("m-max-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *max = step_max(*min, *max, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-max-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
+                *max = step_max(*min, *max, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
+          .child(stepper(
+            t!("custom.tries").to_string(),
+            tries_label,
+            step_button("m-tries-dec", "−").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                *max_attempts = step_attempts(*max_attempts, Step::Down);
+                cx.notify();
+              }
+            })),
+            step_button("m-tries-inc", "+").on_click(cx.listener(|this, _, _, cx| {
+              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
+                *max_attempts = step_attempts(*max_attempts, Step::Up);
+                cx.notify();
+              }
+            })),
+          ))
           .child(
             div()
               .flex()

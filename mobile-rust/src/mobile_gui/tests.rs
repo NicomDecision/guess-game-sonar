@@ -158,7 +158,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
     let edge = window.scale_factor() * MIN_TOUCH_SIZE;
-    let background: gpui::Hsla = rgb(GuiPalette::new(false).background).into();
+    let background: gpui::Hsla = rgb(GuiPalette::new(false).surface).into();
     let targets = window.painted_quads().into_iter().filter(|quad| {
       quad.background.as_solid() == Some(background)
         && quad.bounds.size.width.0 == edge

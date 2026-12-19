@@ -38,6 +38,7 @@ impl Lang {
   }
 }
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn language_option_icon(language: Option<Lang>) -> &'static str {
   match language {
     None => "🌐",
