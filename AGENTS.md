@@ -73,6 +73,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 
 ## Style
 
+- Read and follow the [UI style guide](.agents/UI_STYLE_GUIDE.md) when changing or reviewing desktop or mobile UI. It covers layout, action order, typography, themes, and touch targets; it does not apply to the CLI.
 - 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in both crates.
 - Game rules live in `src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
 - Shared state in `src/app.rs` stays platform-agnostic.
