@@ -4,15 +4,18 @@ use crate::game::{
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::gui_theme::{
-  GuiPalette, StatEmoji, accent_soft, border_strong, border_subtle, guess_echo,
+  GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, border_strong, border_subtle, guess_echo,
   paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
 };
 use crate::i18n::Lang;
 use crate::settings::ThemePref;
 use gpui::{
-  AnimationExt, BorderStyle, Bounds, Context, Edges, FontWeight, Hsla, PathBuilder, Pixels, Render,
-  Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+  AnimationExt, AssetSource, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla,
+  PathBuilder, Pixels, Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba,
+  size,
 };
+use gpui_kit::assets::{IconName, icon_assets};
+use gpui_kit::component::Icon;
 use gpui_kit::component::theme::Theme;
 #[cfg(any(target_os = "ios", feature = "test-support"))]
 use gpui_kit::component::theme::ThemeMode;
@@ -28,6 +31,8 @@ mod settings;
 mod shell;
 mod stats;
 
+icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
+
 const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
@@ -39,11 +44,11 @@ const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(
 // height stays put while playing.
 const RECENT_GUESS_LIMIT: usize = 6;
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
-// Playing-screen layout metrics (kept in sync with render_playing/pill_button)
+const MIN_TOUCH_SIZE: f32 = 44.0;
+// Playing-screen layout metrics (including two MIN_TOUCH_SIZE rows)
 // so the morphing ring lands exactly on the real guess ring.
 const GAME_RING_SIZE: f32 = 206.0;
 const PLAY_TOP_PAD: f32 = 12.0;
-const PILL_HEIGHT: f32 = 28.0;
 const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 12.0;
 
@@ -57,6 +62,7 @@ struct GuessFlight {
 
 pub struct MobileGuessGameSonar {
   app: AppState,
+  language_picker: Entity<settings::LanguagePicker>,
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
@@ -92,8 +98,10 @@ impl MobileGuessGameSonar {
       Theme::change(theme_mode(theme), None, cx);
     }
 
+    let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
       app,
+      language_picker,
       confirm_stats_reset: false,
       flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -205,20 +213,35 @@ impl MobileGuessGameSonar {
   }
 
   fn difficulty_button(palette: GuiPalette, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-    pill_button("menu-btn", t!("nav.difficulty").to_string(), palette)
+    touch_target()
+      .id("menu-btn")
+      .cursor_pointer()
+      .child(
+        div()
+          .px(px(12.0))
+          .h(px(28.0))
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded_full()
+          .border_1()
+          .border_color(rgba(border_strong(palette.accent)))
+          .text_color(rgb(palette.foreground))
+          .text_xs()
+          .font_weight(FontWeight::SEMIBOLD)
+          .whitespace_nowrap()
+          .child(t!("nav.difficulty").to_string()),
+      )
       .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)))
   }
 
   fn settings_button(palette: GuiPalette, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-    div()
+    touch_target()
       .id("settings-btn")
-      .px(px(6.0))
-      .text_size(px(34.0))
-      .line_height(px(36.0))
       .text_color(rgb(palette.foreground))
       .cursor_pointer()
       .active(|s| s.text_color(rgb(palette.accent)))
-      .child("\u{2699}")
+      .child(mobile_icon(IconName::Settings).size(px(24.0)))
       .on_click(cx.listener(|this, _, _, cx| {
         this.open_settings(cx);
       }))
@@ -249,7 +272,14 @@ impl MobileGuessGameSonar {
     self.app.set_theme(theme);
     match theme {
       Some(theme) => Theme::change(theme_mode(theme), None, cx),
-      None => Theme::sync_system_appearance(Some(window), cx),
+      None => {
+        #[cfg(any(target_os = "ios", feature = "test-support"))]
+        if let Some(preferences) = cx.try_global::<crate::IosPreferences>().copied() {
+          self.sync_ios_appearance(preferences.dark, cx);
+          return;
+        }
+        Theme::sync_system_appearance(Some(window), cx);
+      }
     }
     cx.notify();
   }
@@ -481,23 +511,38 @@ impl Render for MobileGuessGameSonar {
   }
 }
 
-fn pill_button(id: &'static str, label: String, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
+fn mobile_icon(name: IconName) -> Icon {
+  // The mobile hosts don't register GPUI Kit's icon asset source.
+  let svg = MobileIconAssets
+    .load(&name.path())
+    .expect("embedded icon loads")
+    .expect("embedded icon exists");
+  Icon::default().data(&svg)
+}
+
+fn touch_target() -> gpui::Div {
   div()
-    .id(id)
-    .px(px(12.0))
-    .h(px(PILL_HEIGHT))
+    .min_w(px(MIN_TOUCH_SIZE))
+    .min_h(px(MIN_TOUCH_SIZE))
     .flex()
     .items_center()
     .justify_center()
-    .rounded_full()
+}
+
+fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
+  touch_target()
+    .id(id)
+    .px(px(14.0))
+    .py(px(8.0))
+    .rounded(px(8.0))
+    .bg(rgb(palette.surface))
     .border_1()
-    .border_color(rgba(border_strong(palette.accent)))
-    .text_color(rgb(palette.foreground))
+    .border_color(rgba(border_subtle(palette.muted)))
+    .font_family(MONO_FONT)
     .text_xs()
-    .font_weight(FontWeight::SEMIBOLD)
-    .whitespace_nowrap()
-    .cursor_pointer()
-    .child(label)
+    .font_weight(FontWeight::BOLD)
+    .text_color(rgb(palette.foreground))
+    .child(t!("common.back").to_string())
 }
 
 fn full_anim() -> gpui::Animation {

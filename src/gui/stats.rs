@@ -111,9 +111,9 @@ impl GuessGameSonarApp {
       .rounded(px(8.0))
       .bg(rgb(palette.surface))
       .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
+      .border_color(rgb(palette.hot))
       .text_lg()
-      .text_color(rgb(palette.foreground))
+      .text_color(rgb(palette.hot))
       .cursor_pointer()
       .child("↺")
       .tooltip(|window, cx| {
@@ -137,7 +137,6 @@ impl GuessGameSonarApp {
       .child(
         div()
           .w_full()
-          .max_w(px(480.0))
           .flex()
           .flex_col()
           .flex_none()
@@ -157,14 +156,7 @@ impl GuessGameSonarApp {
                   .text_color(rgb(palette.accent))
                   .child(t!("stats.title").to_string()),
               )
-              .child(
-                div()
-                  .flex()
-                  .items_center()
-                  .gap(px(8.0))
-                  .child(reset)
-                  .child(back),
-              ),
+              .child(reset),
           )
           .child(
             div()
@@ -184,7 +176,8 @@ impl GuessGameSonarApp {
               .child("·")
               .child(t!("stats.best_streak", count = self.app.stats.best_streak).to_string()),
           )
-          .child(div().flex().flex_col().children(rows)),
+          .child(div().flex().flex_col().children(rows))
+          .child(div().flex().child(back)),
       )
       .into_any_element()
   }

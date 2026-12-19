@@ -88,26 +88,11 @@ impl MobileGuessGameSonar {
       );
     }
 
-    let back = div()
-      .id("mobile-stats-back")
-      .min_h(px(44.0))
-      .flex()
-      .items_center()
-      .px(px(14.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
+    let back = back_button("mobile-stats-back", palette)
       .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
     let reset = div()
       .id("mobile-stats-reset")
-      .size(px(44.0))
+      .size(px(MIN_TOUCH_SIZE))
       .flex_none()
       .flex()
       .items_center()
@@ -115,9 +100,9 @@ impl MobileGuessGameSonar {
       .rounded(px(8.0))
       .bg(rgb(palette.surface))
       .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
+      .border_color(rgb(palette.hot))
       .text_lg()
-      .text_color(rgb(palette.foreground))
+      .text_color(rgb(palette.hot))
       .child("↺")
       .on_click(cx.listener(|this, _, _, cx| {
         this.confirm_stats_reset = true;
@@ -132,12 +117,12 @@ impl MobileGuessGameSonar {
       .flex()
       .flex_col()
       .items_center()
-      .py(px(16.0))
+      .pt(px(16.0))
+      .pb(px(16.0 + bottom_inset()))
       .px(px(16.0))
       .child(
         div()
           .w_full()
-          .max_w(px(340.0))
           .flex()
           .flex_col()
           .flex_none()
@@ -157,14 +142,7 @@ impl MobileGuessGameSonar {
                   .text_color(rgb(palette.accent))
                   .child(t!("stats.title").to_string()),
               )
-              .child(
-                div()
-                  .flex()
-                  .items_center()
-                  .gap(px(8.0))
-                  .child(reset)
-                  .child(back),
-              ),
+              .child(reset),
           )
           .child(
             div()
@@ -180,7 +158,8 @@ impl MobileGuessGameSonar {
                 t!("stats.best_streak", count = self.app.stats.best_streak)
               )),
           )
-          .child(div().flex().flex_col().children(rows)),
+          .child(div().flex().flex_col().children(rows))
+          .child(div().flex().child(back)),
       )
       .into_any_element()
   }

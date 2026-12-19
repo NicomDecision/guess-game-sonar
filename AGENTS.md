@@ -57,8 +57,12 @@ cargo test --manifest-path mobile-rust/Cargo.toml --features test-support
 cargo clippy --all-targets -- -D warnings
 cargo clippy --manifest-path mobile-rust/Cargo.toml --all-targets -- -D warnings
 cargo fmt --all
+cargo fmt --manifest-path mobile-rust/Cargo.toml --all
 
-# Android (arm64 only)
+# Android (arm64 only): compile check without packaging
+(cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a --platform 26 check --lib --locked)
+
+# Android APK
 (cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --release)
 ./android/gradlew -p android :app:assembleDebug
 
@@ -69,6 +73,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 
 ## Style
 
+- Read and follow the [UI style guide](.agents/UI_STYLE_GUIDE.md) when changing or reviewing desktop or mobile UI. It covers layout, action order, typography, themes, and touch targets; it does not apply to the CLI.
 - 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in both crates.
 - Game rules live in `src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
 - Shared state in `src/app.rs` stays platform-agnostic.
@@ -95,4 +100,6 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
 - iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
 - Keep the app id `com.nicomua.guessgamesonar` and title `Sonar: Guess the Number` in sync across `src/main.rs`, `packaging/`, and the Android/iOS bundle ids.
-- `release.yml` bumps the patch version, builds, tags, and publishes. Do not bump versions by hand on `main`. `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs.
+- The in-app version comes from `CARGO_PKG_VERSION` in the Rust crate built for that platform, not from Android or iOS bundle metadata.
+- `release.yml` derives the next patch version from root `Cargo.toml`, sets both crate manifests and lockfiles to that version, then builds, tags, and publishes. Keep the crate versions in sync; do not bump versions by hand on `main`.
+- `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs. Host tests with `test-support` exercise headless mobile UI; they do not replace native platform builds or device checks.

@@ -70,6 +70,18 @@ pub struct GuiPalette {
   pub win: u32,
 }
 
+pub const THEME_OPTIONS: [(Option<ThemePref>, &str); 9] = [
+  (None, "settings.theme_system"),
+  (Some(ThemePref::Abyss), "settings.theme_dark"),
+  (Some(ThemePref::Arctic), "settings.theme_light"),
+  (Some(ThemePref::Magma), "settings.theme_magma"),
+  (Some(ThemePref::Solstice), "settings.theme_solstice"),
+  (Some(ThemePref::Voltaic), "settings.theme_voltaic"),
+  (Some(ThemePref::Cypress), "settings.theme_cypress"),
+  (Some(ThemePref::Blossom), "settings.theme_blossom"),
+  (Some(ThemePref::Glacier), "settings.theme_glacier"),
+];
+
 impl GuiPalette {
   /// Palette for a settings theme; `None` follows the system light/dark.
   pub fn for_theme(theme: Option<ThemePref>, system_dark: bool) -> Self {
@@ -142,6 +154,18 @@ impl GuiPalette {
         hot: 0xBE123C,
         win: 0x0F6B46,
       },
+      Some(ThemePref::Glacier) => Self {
+        background: 0xE7F5F0,
+        surface: 0xF5FCF9,
+        surface_elevated: 0xD6EDE5,
+        foreground: 0x102B35,
+        muted: 0x45606A,
+        accent: 0x124E78,
+        cold: 0x245C82,
+        warm: 0x795100,
+        hot: 0xAD2929,
+        win: 0x155F49,
+      },
     }
   }
 
@@ -188,6 +212,27 @@ impl GuiPalette {
   }
 }
 
+fn luminance(hex: u32) -> f32 {
+  let linear = |channel: u32| {
+    let c = (channel & 0xFF) as f32 / 255.0;
+    if c <= 0.040_45 {
+      c / 12.92
+    } else {
+      ((c + 0.055) / 1.055).powf(2.4)
+    }
+  };
+  0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+}
+
+pub fn on_fill_color(fill: u32) -> u32 {
+  // At this luminance, black and white offer about the same contrast.
+  if luminance(fill) >= 0.179 {
+    0x000000
+  } else {
+    0xFFFFFF
+  }
+}
+
 pub const fn with_alpha(hex: u32, alpha: u8) -> u32 {
   (hex << 8) | (alpha as u32)
 }
@@ -210,6 +255,29 @@ pub fn theme_mode(theme: ThemePref) -> ThemeMode {
   } else {
     ThemeMode::Light
   }
+}
+
+pub fn system_preview_split() -> impl IntoElement {
+  canvas(
+    |_, _, _| (),
+    |bounds, _, window, _| {
+      let center = bounds.center().x;
+      let slant = bounds.size.width * 0.16;
+      let mut path = PathBuilder::fill();
+      path.move_to(point(center + slant, bounds.top()));
+      path.line_to(bounds.top_right());
+      path.line_to(bounds.bottom_right());
+      path.line_to(point(center - slant, bounds.bottom()));
+      path.close();
+      if let Ok(path) = path.build() {
+        window.paint_path(path, gpui_kit::rgb(GuiPalette::new(true).background));
+      }
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
 }
 
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
