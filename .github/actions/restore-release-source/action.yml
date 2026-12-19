@@ -1,0 +1,22 @@
+name: Restore release source
+description: Apply the prepared release commit to a checkout of the triggering commit
+inputs:
+  sha:
+    description: Expected release commit SHA
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: release-source
+        path: ${{ runner.temp }}/release-source
+    - name: Check out the prepared commit
+      shell: bash
+      env:
+        RELEASE_SHA: ${{ inputs.sha }}
+      run: |
+        git fetch --no-tags "$RUNNER_TEMP/release-source/snapshot.bundle" HEAD
+        test "$(git rev-parse FETCH_HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse FETCH_HEAD^)" = "$GITHUB_SHA"
+        git checkout --detach "$RELEASE_SHA"

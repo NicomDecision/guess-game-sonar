@@ -32,14 +32,21 @@ jobs:
     steps:
       - id: d
         env:
+          TAG: ${{ inputs.tag }}
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           GOOGLE_PLAY_SERVICE_ACCOUNT: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
         run: |
-          echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          echo "aur=$([ -n "$AUR_SSH_PRIVATE_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "homebrew=$([ -n "$HOMEBREW_TAP_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "play=$([ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a release tag in the form vMAJOR.MINOR.PATCH.' >&2
+            exit 1
+          fi
+          {
+            printf 'tag=%s\n' "$TAG"
+            echo "aur=$([ -n "$AUR_SSH_PRIVATE_KEY" ] && echo true || echo false)"
+            echo "homebrew=$([ -n "$HOMEBREW_TAP_TOKEN" ] && echo true || echo false)"
+            echo "play=$([ -n "$GOOGLE_PLAY_SERVICE_ACCOUNT" ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
 
   stores:
     name: AUR and Homebrew
@@ -48,8 +55,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+        id: checkout
         with:
-          ref: ${{ needs.detect.outputs.tag }}
+          ref: refs/tags/${{ needs.detect.outputs.tag }}
+          persist-credentials: false
 
       - id: aur-meta
         if: ${{ needs.detect.outputs.aur == 'true' }}
@@ -58,13 +67,19 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
-          curl -fsSL "${BASE}/guess-game-sonar-linux" -o /tmp/bin
-          curl -fsSL "${BASE}/com.nicomua.guessgamesonar.desktop" -o /tmp/desktop
-          curl -fsSL "${BASE}/com.nicomua.guessgamesonar.png" -o /tmp/icon
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "desktop_sha256=$(sha256sum /tmp/desktop | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "icon_sha256=$(sha256sum /tmp/icon | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fetch=(curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-all-errors)
+          "${fetch[@]}" "${BASE}/guess-game-sonar-linux" -o /tmp/bin
+          "${fetch[@]}" "${BASE}/com.nicomua.guessgamesonar.desktop" -o /tmp/desktop
+          "${fetch[@]}" "${BASE}/com.nicomua.guessgamesonar.png" -o /tmp/icon
+          bin_sum=$(sha256sum < /tmp/bin)
+          desktop_sum=$(sha256sum < /tmp/desktop)
+          icon_sum=$(sha256sum < /tmp/icon)
+          {
+            printf 'version=%s\n' "$VERSION"
+            printf 'sha256=%s\n' "${bin_sum%% *}"
+            printf 'desktop_sha256=%s\n' "${desktop_sum%% *}"
+            printf 'icon_sha256=%s\n' "${icon_sum%% *}"
+          } >> "$GITHUB_OUTPUT"
       - name: Configure AUR SSH
         if: ${{ needs.detect.outputs.aur == 'true' }}
         env:
@@ -84,7 +99,11 @@ jobs:
           DESKTOP_SHA256: ${{ steps.aur-meta.outputs.desktop_sha256 }}
           ICON_SHA256: ${{ steps.aur-meta.outputs.icon_sha256 }}
         run: |
-          git clone ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo
+          for attempt in 1 2 3; do
+            if timeout 30s git clone --depth=1 ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep "$attempt"
+          done
           sed -e "s/__VERSION__/${VERSION}/g" \
             -e "s/__SHA256__/${SHA256}/g" \
             -e "s/__DESKTOP_SHA256__/${DESKTOP_SHA256}/g" \
@@ -103,22 +122,27 @@ jobs:
 
       # !cancelled() so a failed AUR push still gets the cask bumped.
       - id: brew-meta
-        if: ${{ needs.detect.outputs.homebrew == 'true' && !cancelled() }}
+        if: ${{ needs.detect.outputs.homebrew == 'true' && !cancelled() && steps.checkout.outcome == 'success' }}
         env:
           TAG: ${{ needs.detect.outputs.tag }}
         run: |
           VERSION="${TAG#v}"
-          curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos.zip" -o /tmp/bin
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum /tmp/bin | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-all-errors \
+            "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos.zip" -o /tmp/bin
+          checksum=$(sha256sum < /tmp/bin)
+          printf 'version=%s\nsha256=%s\n' "$VERSION" "${checksum%% *}" >> "$GITHUB_OUTPUT"
       - name: Bump cask
-        if: ${{ needs.detect.outputs.homebrew == 'true' && !cancelled() }}
+        if: ${{ !cancelled() && steps.brew-meta.outcome == 'success' }}
         env:
           TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           VERSION: ${{ steps.brew-meta.outputs.version }}
           SHA256: ${{ steps.brew-meta.outputs.sha256 }}
         run: |
-          git clone "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-sonar-tap.git" tap
+          for attempt in 1 2 3; do
+            if timeout 30s git clone --depth=1 "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-sonar-tap.git" tap; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep "$attempt"
+          done
           mkdir -p tap/Casks
           sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/guess-game-sonar.cask.rb > tap/Casks/guess-game-sonar.rb
           cd tap
@@ -128,6 +152,12 @@ jobs:
           if git diff --cached --quiet; then echo "Homebrew already at ${VERSION}"; exit 0; fi
           git commit -m "guess-game-sonar ${VERSION}"
           git push
+
+      - name: Report how to retry store publishing
+        if: failure()
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: printf 'Retry the **Publish** workflow with tag `%s`. The GitHub Release does not need to be rebuilt.\n' "$TAG" >> "$GITHUB_STEP_SUMMARY"
 
   # AAB / Google Play disabled for now; re-enable once bundleRelease is restored.
   # play:
