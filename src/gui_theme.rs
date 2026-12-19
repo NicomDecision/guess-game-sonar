@@ -236,6 +236,29 @@ pub fn theme_mode(theme: ThemePref) -> ThemeMode {
   }
 }
 
+pub fn system_preview_split() -> impl IntoElement {
+  canvas(
+    |_, _, _| (),
+    |bounds, _, window, _| {
+      let center = bounds.center().x;
+      let slant = bounds.size.width * 0.16;
+      let mut path = PathBuilder::fill();
+      path.move_to(point(center + slant, bounds.top()));
+      path.line_to(bounds.top_right());
+      path.line_to(bounds.bottom_right());
+      path.line_to(point(center - slant, bounds.bottom()));
+      path.close();
+      if let Ok(path) = path.build() {
+        window.paint_path(path, gpui_kit::rgb(GuiPalette::new(true).background));
+      }
+    },
+  )
+  .absolute()
+  .top_0()
+  .left_0()
+  .size_full()
+}
+
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
   let mut path = PathBuilder::stroke(px(width));
   path.move_to(point(px(cx + r), px(cy)));

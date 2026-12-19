@@ -84,7 +84,7 @@ fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestApp
 fn theme_grid_fits_three_columns_on_a_narrow_screen(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileGuessGameSonar, Screen};
   use crate::gui_theme::GuiPalette;
-  use gpui::{Hsla, VisualTestContext, px, rgb, size};
+  use gpui::{VisualTestContext, px, rgb, size};
 
   cx.update(gpui_kit::init);
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
@@ -100,8 +100,7 @@ fn theme_grid_fits_three_columns_on_a_narrow_screen(cx: &mut gpui::TestAppContex
       .filter(|quad| quad.bounds.size.height.0 == 52.0 * scale)
       .collect();
     let [
-      light,
-      dark,
+      system,
       abyss,
       arctic,
       magma,
@@ -112,20 +111,15 @@ fn theme_grid_fits_three_columns_on_a_narrow_screen(cx: &mut gpui::TestAppContex
       glacier,
     ] = previews.as_slice()
     else {
-      panic!("expected nine theme previews, with two panels for System: {previews:?}");
+      panic!("expected nine theme previews: {previews:?}");
     };
-    let color = |dark| -> Hsla { rgb(GuiPalette::new(dark).background).into() };
-    assert_eq!(light.background.as_solid(), Some(color(false)));
-    assert_eq!(dark.background.as_solid(), Some(color(true)));
-    assert_eq!(light.bounds.right(), dark.bounds.left());
-    assert!((light.bounds.size.width.0 - dark.bounds.size.width.0).abs() <= scale);
+    assert_eq!(
+      system.background.as_solid(),
+      Some(rgb(GuiPalette::new(false).background).into())
+    );
 
     for [first, second, third] in [
-      [
-        light.bounds.union(&dark.bounds),
-        abyss.bounds,
-        arctic.bounds,
-      ],
+      [system.bounds, abyss.bounds, arctic.bounds],
       [magma.bounds, solstice.bounds, voltaic.bounds],
       [cypress.bounds, blossom.bounds, glacier.bounds],
     ] {

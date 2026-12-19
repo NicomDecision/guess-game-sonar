@@ -37,7 +37,6 @@ impl LanguageOption {
       .flex()
       .items_center()
       .gap(px(6.0))
-      .font_family(MONO_FONT)
       .text_sm()
       .child(
         div()
@@ -105,7 +104,6 @@ impl GuessGameSonarApp {
               .with_size(Size::Medium)
               .focus_ring(false)
               .h(px(36.0))
-              .font_family(MONO_FONT)
               .text_sm()
               .text_color(rgb(palette.foreground))
               .bg(rgb(palette.surface))
@@ -120,7 +118,6 @@ impl GuessGameSonarApp {
         .min_w(px(0.0))
         .items_center()
         .justify_center()
-        .bg(rgb(preview.background))
         .child(
           div()
             .size(px(26.0))
@@ -135,14 +132,20 @@ impl GuessGameSonarApp {
     };
     let theme_tile = |(theme, key): (Option<ThemePref>, &str)| {
       let selected = self.app.settings.theme == theme;
+      let preview_palette = GuiPalette::for_theme(theme, false);
       let preview = div()
+        .relative()
         .flex()
         .h(px(52.0))
         .rounded(px(5.0))
         .overflow_hidden()
-        .child(preview_panel(GuiPalette::for_theme(theme, false)))
+        .bg(rgb(preview_palette.background))
         .when(theme.is_none(), |preview| {
-          preview.child(preview_panel(GuiPalette::for_theme(None, true)))
+          preview.child(super::gui_theme::system_preview_split())
+        })
+        .child(preview_panel(preview_palette))
+        .when(theme.is_none(), |preview| {
+          preview.child(preview_panel(GuiPalette::new(true)))
         });
       div()
         .id(key.to_owned())
