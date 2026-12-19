@@ -8,15 +8,12 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-jobs:
-  test:
-    uses: ./.github/workflows/test.yml
+permissions:
+  contents: read
 
+jobs:
   prepare-release:
-    needs: test
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     outputs:
       version: ${{ steps.bump.outputs.version }}
       version-code: ${{ steps.bump.outputs.version-code }}
@@ -24,14 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
-          fetch-depth: 0
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-
-      - name: Sync with latest main
-        run: |
-          git fetch origin main
-          git checkout -B main origin/main
 
       - name: Bump patch version
         id: bump
@@ -53,24 +44,32 @@ jobs:
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
           echo "version-code=$((NMJ * 1000000 + NMN * 1000 + NMP))" >> "$GITHUB_OUTPUT"
 
-      - name: Commit version bump
+      - name: Create release snapshot
         id: commit
+        env:
+          VERSION: ${{ steps.bump.outputs.version }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Cargo.toml Cargo.lock mobile-rust/Cargo.toml mobile-rust/Cargo.lock
-          git commit -m "chore: bump version to v${{ steps.bump.outputs.version }} [skip ci]"
-          for attempt in 1 2 3; do
-            git fetch origin main
-            git rebase origin/main
-            if git push origin HEAD:refs/heads/main; then
-              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "Push attempt $attempt failed; retrying against latest main." >&2
-          done
-          echo "Unable to push release commit after 3 attempts." >&2
-          exit 1
+          # Keep the commit SHA stable when rerunning the same release.
+          GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
+          export GIT_AUTHOR_DATE GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"
+          git -c commit.gpgsign=false commit -m "chore: bump version to v${VERSION} [skip ci]"
+          git bundle create snapshot.bundle HEAD "^$GITHUB_SHA"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-source
+          path: snapshot.bundle
+          if-no-files-found: error
+          overwrite: true
+
+  test:
+    needs: prepare-release
+    uses: ./.github/workflows/test.yml
+    with:
+      release-sha: ${{ needs.prepare-release.outputs.sha }}
 
   build-linux:
     needs: prepare-release
@@ -91,10 +90,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/restore-release-source
+        with:
+          sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/setup
       - name: Build release binary
-        run: cargo build --release
+        run: cargo build --locked --release
       - name: Prepare Linux release asset
         run: cp target/release/guess-game-sonar ${{ matrix.asset }}
       - name: Prepare Linux desktop assets
@@ -104,12 +106,16 @@ jobs:
           cp packaging/icons/icon-512.png com.nicomua.guessgamesonar.png
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.artifact }}
+          name: asset-${{ matrix.artifact }}
           path: ${{ matrix.asset }}
+          if-no-files-found: error
+          overwrite: true
       - uses: actions/upload-artifact@v7
         if: matrix.arch == 'x86_64'
         with:
-          name: linux-desktop
+          name: asset-linux-desktop
+          if-no-files-found: error
+          overwrite: true
           path: |
             com.nicomua.guessgamesonar.desktop
             com.nicomua.guessgamesonar.png
@@ -120,18 +126,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/restore-release-source
+        with:
+          sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/setup
       - name: Add macOS target
         run: rustup target add aarch64-apple-darwin
       - name: Build release binary
-        run: cargo build --release --target aarch64-apple-darwin
+        run: cargo build --locked --release --target aarch64-apple-darwin
       - name: Create app bundle
         run: ./script/make-macos-app.sh target/aarch64-apple-darwin/release/guess-game-sonar guess-game-sonar-macos.zip "${{ needs.prepare-release.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
-          name: macos-app
+          name: asset-macos-app
           path: guess-game-sonar-macos.zip
+          if-no-files-found: error
+          overwrite: true
 
   build-ios:
     needs: prepare-release
@@ -139,18 +150,23 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/restore-release-source
+        with:
+          sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/build-ios
         id: ios-build
       # Device IPA disabled for now; re-enable with the build-ios ipa-path output.
       # - uses: actions/upload-artifact@v7
       #   with:
-      #     name: ios-device-ipa
+      #     name: asset-ios-device-ipa
       #     path: ${{ steps.ios-build.outputs.ipa-path }}
       - uses: actions/upload-artifact@v7
         with:
-          name: ios-simulator-app
+          name: asset-ios-simulator-app
           path: ${{ steps.ios-build.outputs.zip-path }}
+          if-no-files-found: error
+          overwrite: true
 
   build-android:
     needs: prepare-release
@@ -158,7 +174,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/restore-release-source
+        with:
+          sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/build-android
         id: android-build
         with:
@@ -168,54 +187,61 @@ jobs:
         run: cp ${{ steps.android-build.outputs.apk-path }} guess-game-sonar-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: android-apk
+          name: asset-android-apk
           path: guess-game-sonar-android-arm64.apk
+          if-no-files-found: error
+          overwrite: true
       # AAB (Google Play) disabled for now.
       # - uses: actions/upload-artifact@v7
       #   with:
-      #     name: android-aab
+      #     name: asset-android-aab
       #     path: guess-game-sonar-android-arm64.aab
 
   publish-release:
-    needs: [prepare-release, build-linux, build-macos, build-ios, build-android]
+    needs:
+      [
+        prepare-release,
+        test,
+        build-linux,
+        build-macos,
+        build-ios,
+        build-android,
+      ]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/restore-release-source
         with:
-          ref: ${{ needs.prepare-release.outputs.sha }}
+          sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: actions/download-artifact@v8
         with:
+          pattern: asset-*
           path: dist
-      - name: Write SHA256SUMS
-        run: |
-          # The installer verifies assets against this list; names must be unique.
-          duplicates=$(find dist -type f -exec basename {} \; | sort | uniq -d)
-          if [ -n "$duplicates" ]; then
-            echo "duplicate release asset names: $duplicates" >&2
-            exit 1
-          fi
-          find dist -type f | sort | while IFS= read -r asset; do
-            printf '%s  %s\n' "$(sha256sum "$asset" | cut -d' ' -f1)" "$(basename "$asset")"
-          done > SHA256SUMS
-          cat SHA256SUMS
-      - name: Create GitHub Release and tag
+      - name: Push the tested commit and create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ needs.prepare-release.outputs.version }}
         run: |
-          gh release create "v${{ needs.prepare-release.outputs.version }}" \
-            SHA256SUMS \
-            dist/linux-binary/guess-game-sonar-linux \
-            dist/linux-arm64-binary/guess-game-sonar-linux-arm64 \
-            dist/linux-desktop/com.nicomua.guessgamesonar.desktop \
-            dist/linux-desktop/com.nicomua.guessgamesonar.png \
-            dist/macos-app/guess-game-sonar-macos.zip \
-            dist/android-apk/guess-game-sonar-android-arm64.apk \
-            dist/ios-simulator-app/guess-game-sonar-ios-simulator.zip \
-            --target "${{ needs.prepare-release.outputs.sha }}" \
-            --title "v${{ needs.prepare-release.outputs.version }}" \
-            --generate-notes
+          assets=(
+            dist/asset-linux-binary/guess-game-sonar-linux
+            dist/asset-linux-arm64-binary/guess-game-sonar-linux-arm64
+            dist/asset-linux-desktop/com.nicomua.guessgamesonar.desktop
+            dist/asset-linux-desktop/com.nicomua.guessgamesonar.png
+            dist/asset-macos-app/guess-game-sonar-macos.zip
+            dist/asset-android-apk/guess-game-sonar-android-arm64.apk
+            dist/asset-ios-simulator-app/guess-game-sonar-ios-simulator.zip
+          )
+          # These exact filenames are also the installer's checksum lookup keys.
+          for asset in "${assets[@]}"; do
+            checksum=$(sha256sum < "$asset")
+            printf '%s  %s\n' "${checksum%% *}" "${asset##*/}"
+          done > SHA256SUMS
+          # If main advanced, fail rather than rebasing onto untested code.
+          git push origin HEAD:refs/heads/main
+          gh release create "$TAG" SHA256SUMS "${assets[@]}" \
+            --target "$(git rev-parse HEAD)" --title "$TAG" --generate-notes
 
   publish:
     needs: [prepare-release, publish-release]
