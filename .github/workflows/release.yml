@@ -39,9 +39,15 @@ jobs:
           CURRENT=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
           NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-          sed -i "0,/^version = \"$CURRENT\"/s//version = \"$NEW_VERSION\"/" Cargo.toml
+          for manifest in Cargo.toml mobile-rust/Cargo.toml; do
+            sed "1,/^version = /s/^version = .*/version = \"$NEW_VERSION\"/" "$manifest" > "$manifest.tmp"
+            mv "$manifest.tmp" "$manifest"
+            if [[ "$(grep -m1 '^version = ' "$manifest")" != "version = \"$NEW_VERSION\"" ]]; then
+              echo "Failed to set $manifest to $NEW_VERSION" >&2
+              exit 1
+            fi
+          done
           cargo update -p guess-game-sonar --precise "$NEW_VERSION"
-          sed -i "0,/^version = \"$CURRENT\"/s//version = \"$NEW_VERSION\"/" mobile-rust/Cargo.toml
           (cd mobile-rust && cargo update -p guess-game-sonar-android --precise "$NEW_VERSION")
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
