@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents. Keep it short; the code is the source of truth.
+Guidance for AI agents. Existing code is the source of truth for current behavior, not visual acceptance. For UI, the approved НЕБОЩИТ design handoff supersedes old Sonar appearance.
 
 ## Skills
 
@@ -16,9 +16,11 @@ Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching co
 - **CLI** (Ratatui + crossterm) — `--cli`.
 - **Mobile touch UI** — `mobile-rust/`, hosted by Android and iOS.
 
-Levels: Easy 1–10 unlimited, Medium 1–50 / 10 tries, Hard 1–100 / 10 tries, Extreme 1–250 / 5 tries.
+Mission presets in src/game/mission.rs: Easy 1–10 / 1 target / unlimited / no time limit; Medium 1–50 / 3 targets / 20 shared attempts / 120 s; Hard 1–100 / 5 targets / 25 attempts / 150 s; Extreme 1–250 / 10 targets / 35 attempts / 180 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
 
-GUI and mobile show 10 choices per turn, or 20 when the range spans at least 50 (Hard, Extreme). The secret is always included; a wrong guess is removed and the rest reshuffled. The CLI accepts any typed number in range.
+GUI and mobile show a fixed 10 choices per turn, or 20 when the range spans at least 50 (Hard, Extreme), sampled from the original mission range; the secret is always included. Wrong guesses reshuffle the same count instead of narrowing forever. A repeated wrong guess costs an extra attempt on Hard and Extreme. History resets per target. The active-range indicator does not filter choices. The CLI accepts any typed number in range. Preserve existing legacy CLI interface and interactive mission mode.
+
+There is no Mission Intro screen, phase or timer. Selecting a mission enters Playing immediately; the mission clock starts after the first rendered active gameplay frame. Splash appears only on app cold start. Screen transitions last 150–200 ms and must not block interaction.
 
 Rust 2024 edition.
 
@@ -73,7 +75,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 
 ## Style
 
-- Read and follow the [UI style guide](.agents/UI_STYLE_GUIDE.md) when changing or reviewing desktop or mobile UI. It covers layout, action order, typography, themes, and touch targets; it does not apply to the CLI.
+- Read and follow the [UI style guide](.agents/UI_STYLE_GUIDE.md) when changing or reviewing desktop or mobile UI. It is the authoritative visual contract for all eight GUI states. Read docs/design/DESIGN_HANDOFF.md, inspect docs/design/final/*.png, and use assets/neboshchyt/theme/layout_tokens.json. CLI has its own terminal presentation.
 - 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in both crates.
 - Game rules live in `src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
 - Shared state in `src/app.rs` stays platform-agnostic.
@@ -87,8 +89,8 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - OS locale via `sys-locale`; unknown locales fall back to English. `rust_i18n` fallback is also `en`.
 - Persisted keys stay canonical English (`Level::stat_key()`, `"Custom"`); localize display only.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
-- Settings and stats live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
-- All three frontends have a Settings screen; the CLI exposes language only.
+- Settings and new mission statistics (missions.json, separate from old stats.json; do not import historical aggregates) live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
+- All frontends retain their existing settings capabilities; GUI shares the same design. Audio must degrade gracefully on unavailable platforms.
 - UI text always goes through `rust_i18n` keys; no hardcoded strings.
 
 ## Platform notes
@@ -99,7 +101,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 34+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
 - iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
-- Keep the app id `com.nicomua.guessgamesonar` and title `Sonar: Guess the Number` in sync across `src/main.rs`, `packaging/`, and the Android/iOS bundle ids.
+- Preserve app/bundle id `com.nicomua.guessgamesonar` and release compatibility. User-facing game branding is НЕБОЩИТ; do not change package IDs or native release metadata without an explicit request.
 - The in-app version comes from `CARGO_PKG_VERSION` in the Rust crate built for that platform, not from Android or iOS bundle metadata.
 - `release.yml` derives the next patch version from root `Cargo.toml`, sets both crate manifests and lockfiles to that version, then builds, tags, and publishes. Keep the crate versions in sync; do not bump versions by hand on `main`.
 - `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs. Host tests with `test-support` exercise headless mobile UI; they do not replace native platform builds or device checks.

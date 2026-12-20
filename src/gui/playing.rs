@@ -5,234 +5,67 @@ use super::*;
 impl GuessGameSonarApp {
   pub(super) fn render_playing(
     &self,
+    width: f32,
     palette: GuiPalette,
-    level: Level,
-    level_key: &str,
-    state: &GameState,
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> AnyElement {
-    let progress = if cx.reduce_motion() {
+    let Some(mission) = self.app.mission() else {
+      return div().into_any_element();
+    };
+    let state = mission.round();
+    let progress = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
     } else {
       self.app.guess_effect_progress(state)
     };
-    let proximity = state.proximity();
-    let prox_color = palette.proximity_color(proximity);
-    let last_dir = state.last_direction();
-    let is_low_active = last_dir == Some(GuessDirection::Low);
-    let is_high_active = last_dir == Some(GuessDirection::High);
-
-    let mode_label = if level_key == CUSTOM_KEY {
-      t!("play.custom_pill", min = state.min, max = state.max).to_string()
-    } else {
-      level.pill_label()
-    };
-    let hint_chip = if let Some(hint) = &state.hint_text {
-      div()
-        .px(px(10.0))
-        .h(px(MODE_PILL_HEIGHT))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .bg(rgba(accent_soft(palette.accent)))
-        .border_1()
-        .border_color(rgb(palette.accent))
-        .font_family(MONO_FONT)
-        .text_xs()
-        .text_color(rgb(palette.accent))
-        .child(hint.clone())
-        .into_any_element()
-    } else {
-      div()
-        .id("btn-hint")
-        .cursor_pointer()
-        .px(px(10.0))
-        .h(px(MODE_PILL_HEIGHT))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .bg(rgb(palette.surface))
-        .border_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .hover(|s| s.border_color(rgb(palette.accent)))
-        .font_family(MONO_FONT)
-        .text_xs()
-        .text_color(rgb(palette.muted))
-        .child(t!("play.hint_button").to_string())
-        .on_click(cx.listener(|this, _, _, cx| {
-          this.trigger_hint(cx);
-        }))
-        .into_any_element()
-    };
-
     let mode_pill = div()
       .w_full()
       .flex()
-      .justify_center()
       .items_center()
+      .justify_between()
       .gap(px(8.0))
+      .pb(px(5.0))
+      .border_b_1()
+      .border_color(rgb(palette.accent))
+      .child(
+        settings::panel_back("game-back", palette)
+          .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx))),
+      )
       .child(
         div()
-          .px(px(12.0))
-          .h(px(MODE_PILL_HEIGHT))
-          .flex()
-          .items_center()
-          .rounded_full()
-          .bg(rgba(accent_soft(palette.accent)))
-          .border_1()
-          .border_color(rgba(border_subtle(palette.accent)))
-          .font_family(MONO_FONT)
-          .text_xs()
+          .min_w_0()
+          .flex_1()
+          .child(mission_assets::mission_heading(mission, palette)),
+      )
+      .child(
+        div()
+          .flex_none()
+          .text_sm()
           .text_color(rgb(palette.accent))
-          .child(mode_label),
-      )
-      .child(hint_chip);
-
-    let dir_low = div()
-      .w(px(64.0))
-      .flex()
-      .flex_col()
-      .items_center()
-      .gap(px(4.0))
-      .opacity(if is_low_active { 1.0 } else { 0.3 })
-      .text_color(rgb(if is_low_active {
-        palette.accent
-      } else {
-        palette.muted
-      }))
-      .child(div().text_lg().font_weight(FontWeight::BOLD).child("▲"))
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_xs()
-          .font_weight(FontWeight::BOLD)
-          .whitespace_nowrap()
-          .child(t!("play.too_low").to_string()),
+          .child(mission_hits(mission)),
       );
 
-    let dir_high = div()
-      .w(px(64.0))
-      .flex()
-      .flex_col()
-      .items_center()
-      .gap(px(4.0))
-      .opacity(if is_high_active { 1.0 } else { 0.3 })
-      .text_color(rgb(if is_high_active {
-        palette.accent
-      } else {
-        palette.muted
-      }))
-      .child(div().text_lg().font_weight(FontWeight::BOLD).child("▼"))
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_xs()
-          .font_weight(FontWeight::BOLD)
-          .whitespace_nowrap()
-          .child(t!("play.too_high").to_string()),
-      );
-
-    let mut pulse_ring = div()
-      .w(px(GAME_RING_SIZE))
-      .h(px(GAME_RING_SIZE))
-      .rounded_full()
-      .border_3()
-      .border_color(rgb(prox_color))
-      .bg(rgb(palette.surface_elevated))
-      .flex()
-      .flex_col()
-      .items_center()
-      .justify_center()
-      .relative()
-      .child(
-        div()
-          .absolute()
-          .top(px(7.0))
-          .right(px(7.0))
-          .bottom(px(7.0))
-          .left(px(7.0))
-          .rounded_full()
-          .border_1()
-          .border_color(rgba(border_strong(palette.accent))),
-      )
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_size(px(10.0))
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.muted))
-          .child(t!("play.guesses").to_string()),
-      )
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_size(px(28.0))
-          .line_height(px(34.0))
-          .font_weight(FontWeight::EXTRA_BOLD)
-          .text_color(rgb(palette.foreground))
-          .child(format!(
-            "{} / {}",
-            state.attempts,
-            match state.max_attempts {
-              Some(m) => m.to_string(),
-              None => "∞".to_string(),
-            }
-          )),
-      )
-      .child(
-        div()
-          .w_2_3()
-          .h(px(1.0))
-          .my(px(6.0))
-          .bg(rgba(border_strong(palette.accent))),
-      )
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_size(px(10.0))
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.muted))
-          .child(t!("play.range").to_string()),
-      )
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_base()
-          .font_weight(FontWeight::EXTRA_BOLD)
-          .text_color(rgb(palette.accent))
-          .child(format!("{} – {}", state.min_bound, state.max_bound)),
-      )
-      .child(
-        div()
-          .mt(px(6.0))
-          .px(px(9.0))
-          .py(px(2.0))
-          .rounded_full()
-          .bg(rgba(with_alpha(prox_color, 0x29)))
-          .font_family(MONO_FONT)
-          .text_size(px(10.0))
-          .font_weight(FontWeight::EXTRA_BOLD)
-          .text_color(rgb(prox_color))
-          .child(proximity.label()),
-      );
-
-    if let Some(progress) = progress
-      && !state.won()
-      && !state.lost()
-    {
-      pulse_ring = pulse_ring.child(guess_echo(palette, proximity, progress));
-    }
-
-    let proximity_zone = div()
-      .w_full()
-      .flex()
-      .items_center()
-      .justify_center()
-      .gap(px(20.0))
-      .child(dir_low)
-      .child(pulse_ring)
-      .child(dir_high);
+    let fx = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
+      .then(|| self.app.hit_progress())
+      .flatten();
+    let movement_time = if cx.reduce_motion() || self.app.settings.reduced_motion {
+      None
+    } else {
+      Some(mission.elapsed(Instant::now()).as_secs_f32())
+    };
+    let radar = mission_assets::radar(
+      mission,
+      mission_assets::radar_size(width),
+      palette,
+      movement_time,
+      fx,
+      progress,
+    );
+    let attempts = mission_assets::attempt_meter(mission, palette);
+    let clock = mission
+      .time_remaining(Instant::now())
+      .map(|time| mission_assets::clock(time, palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
@@ -252,30 +85,48 @@ impl GuessGameSonarApp {
           .flex()
           .flex_col()
           .items_center()
-          .px(px(20.0))
+          .px(px(mission_assets::page_padding(width)))
           .pt(px(PLAY_TOP_PAD))
           .pb(px(28.0))
           .child(
             div()
               .w_full()
-              .max_w(px(660.0))
+              .max_w(px(398.0))
               .flex_none()
               .flex()
               .flex_col()
               .gap(px(CONTENT_GAP))
               .child(mode_pill)
-              .child(proximity_zone)
+              .child(radar)
+              .child(attempts)
+              .children(clock)
+              .child(
+                div()
+                  .text_center()
+                  .font_family(MONO_FONT)
+                  .text_xs()
+                  .text_color(rgb(palette.muted))
+                  .child(crate::app::mission_feedback(mission)),
+              )
               .child(numberline_card)
               .child(candidates_panel),
           ),
       )
       .child(Scrollbar::vertical(&self.playing_scroll).mode(ScrollbarMode::Always));
 
-    if state.won() {
-      page = page.child(self.render_win_modal(palette, state, progress, cx));
-    }
-    if state.lost() {
-      page = page.child(self.render_loss_modal(palette, state, progress, cx));
+    if fade == ScreenFade::None {
+      let result_progress = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
+        .then(|| self.app.result_progress())
+        .flatten();
+      match mission.phase() {
+        Phase::Finished(Outcome::Won) => {
+          page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
+        }
+        Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
+          page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
+        }
+        _ => {}
+      }
     }
 
     match fade {
@@ -429,12 +280,12 @@ impl GuessGameSonarApp {
 
     div()
       .w_full()
-      .rounded(px(16.0))
+      .rounded(px(8.0))
       .bg(rgb(palette.surface_elevated))
       .border_1()
       .border_color(rgba(border_subtle(palette.accent)))
-      .px(px(15.0))
-      .py(px(12.0))
+      .px(px(12.0))
+      .py(px(8.0))
       .flex()
       .flex_col()
       .gap(px(9.0))
@@ -505,30 +356,29 @@ impl GuessGameSonarApp {
     cx: &mut Context<Self>,
   ) -> AnyElement {
     let buttons = state.current_buttons();
-    let label = if state.max <= 10 {
-      t!("candidates.options").to_string()
-    } else {
-      t!("candidates.random", count = buttons.len(), max = state.max).to_string()
-    };
-
     let won = state.won();
-    let lost = state.lost();
-    let over = won || lost;
+    let lost = matches!(
+      self.app.outcome(),
+      Some(Outcome::AttemptsExhausted | Outcome::TimeExpired)
+    );
+    let over = !self.app.accepts_guesses();
     *self.candidate_numbers.borrow_mut() = buttons.to_vec();
     let mut grid = div().w_full().grid().grid_cols(5).gap(px(8.0));
-    for &number in buttons {
+    for (index, &number) in buttons.iter().enumerate() {
       let is_winner = won && number == state.secret;
       let is_revealed = lost && number == state.secret;
-      let disabled = over || (state.max <= 10 && state.guesses.contains(&number));
+      let disabled = over || false;
       let btn = div()
         .id(("cand", usize::from(number)))
-        .h(px(46.0))
+        .h(px(52.0))
         .rounded(px(12.0))
         .border_1()
         .border_color(if is_winner {
           rgb(palette.win)
         } else if is_revealed {
           rgb(palette.hot)
+        } else if !disabled && self.candidate_selected == Some(index) {
+          rgb(palette.foreground)
         } else {
           rgba(border_strong(palette.accent))
         })
@@ -542,8 +392,7 @@ impl GuessGameSonarApp {
         .flex()
         .items_center()
         .justify_center()
-        .font_family(MONO_FONT)
-        .text_base()
+        .text_size(px(22.0))
         .font_weight(FontWeight::EXTRA_BOLD)
         .text_color(rgb(if is_winner {
           palette.win
@@ -557,7 +406,7 @@ impl GuessGameSonarApp {
       let btn = if is_winner || is_revealed {
         btn
       } else if disabled {
-        btn.opacity(0.22).line_through()
+        btn.opacity(0.55)
       } else {
         btn
           .cursor_pointer()
@@ -575,16 +424,11 @@ impl GuessGameSonarApp {
                 .position(|n| *n == number)
                 .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
             };
-            let was_transitioning = this.app.transition.is_some();
-            this.guess(number, window, cx);
-            let still_playing = matches!(
-              &this.app.screen,
-              Screen::Playing { state, .. } if !state.won() && !state.lost()
-            );
+            let accepted = this.guess(number, window, cx);
             if let Some(from) = from
-              && still_playing
-              && !was_transitioning
-              && !cx.reduce_motion()
+              && accepted
+              && this.app.accepts_guesses()
+              && !(cx.reduce_motion() || this.app.settings.reduced_motion)
             {
               this.flight = Some(GuessFlight {
                 number,
@@ -604,28 +448,7 @@ impl GuessGameSonarApp {
       *candidate_bounds.borrow_mut() = children;
     });
 
-    div()
-      .w_full()
-      .rounded(px(18.0))
-      .bg(rgb(palette.surface_elevated))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.accent)))
-      .p(px(14.0))
-      .flex()
-      .flex_col()
-      .gap(px(10.0))
-      .child(
-        div()
-          .w_full()
-          .text_center()
-          .font_family(MONO_FONT)
-          .text_xs()
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.muted))
-          .child(label),
-      )
-      .child(grid)
-      .into_any_element()
+    grid.into_any_element()
   }
 
   pub(super) fn render_guess_flight(

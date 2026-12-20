@@ -1,0 +1,488 @@
+use gpui_kit::{Image, ImageFormat, Img, RenderImage, Styled, SvgRenderer, img, px};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+pub(super) const TARGET_SIZE: f32 = 32.0;
+
+macro_rules! frames {
+  ($prefix:literal, $($index:literal),+ $(,)?) => {
+    [$(include_bytes!(concat!("../../assets/neboshchyt/", $prefix, $index, ".png"))),+]
+  };
+}
+
+const DAMAGE: [&[u8]; 48] = frames!(
+  "sprites/target_hit_",
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08",
+  "09",
+  "10",
+  "11",
+  "12",
+  "13",
+  "14",
+  "15",
+  "16",
+  "17",
+  "18",
+  "19",
+  "20",
+  "21",
+  "22",
+  "23",
+  "24",
+  "25",
+  "26",
+  "27",
+  "28",
+  "29",
+  "30",
+  "31",
+  "32",
+  "33",
+  "34",
+  "35",
+  "36",
+  "37",
+  "38",
+  "39",
+  "40",
+  "41",
+  "42",
+  "43",
+  "44",
+  "45",
+  "46",
+  "47",
+  "48",
+);
+const HIT: [&[u8]; 12] = frames!(
+  "fx/hit_", "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11",
+);
+
+type Sprite = OnceLock<Option<Arc<RenderImage>>>;
+
+fn sprite(cache: &Sprite, bytes: &[u8]) -> Option<Img> {
+  let image = cache.get_or_init(|| {
+    Image::from_bytes(ImageFormat::Png, bytes.to_vec())
+      .to_image_data(SvgRenderer::new(Arc::new(())))
+      .ok()
+  });
+  image
+    .as_ref()
+    .map(|image| img(image.clone()).size(px(TARGET_SIZE)))
+}
+
+pub(super) fn target(damage: Option<usize>, active: bool) -> Option<Img> {
+  static DAMAGED: [Sprite; DAMAGE.len()] = [const { OnceLock::new() }; DAMAGE.len()];
+  static ACTIVE: Sprite = OnceLock::new();
+  static DIM: Sprite = OnceLock::new();
+
+  if let Some(index) = damage
+    && let Some(bytes) = DAMAGE.get(index)
+  {
+    sprite(&DAMAGED[index], bytes)
+  } else if active {
+    sprite(
+      &ACTIVE,
+      include_bytes!("../../assets/neboshchyt/sprites/target_active.png"),
+    )
+  } else {
+    sprite(
+      &DIM,
+      include_bytes!("../../assets/neboshchyt/sprites/target_dim.png"),
+    )
+  }
+}
+
+pub(super) fn hit_frame(progress: f32) -> Option<Img> {
+  static HIT_FRAMES: [Sprite; HIT.len()] = [const { OnceLock::new() }; HIT.len()];
+  let index = ((progress * HIT.len() as f32) as usize).min(HIT.len() - 1);
+  sprite(&HIT_FRAMES[index], HIT[index]).map(|frame| frame.absolute().top_0().left_0())
+}
+
+use super::{GuiPalette, guess_echo};
+use crate::game::{
+  GuessDirection,
+  mission::{MissionState, Movement, Phase},
+};
+use gpui_kit::{AnyElement, IntoElement, ParentElement, PathBuilder, div, point, rgb};
+use rust_i18n::t;
+
+pub(super) fn page_padding(width: f32) -> f32 {
+  if width < 360.0 { 12.0 } else { 16.0 }
+}
+
+pub(super) fn radar_size(width: f32) -> f32 {
+  (width - 2.0 * page_padding(width)).clamp(1.0, 340.0)
+}
+
+fn mission_title(mission: &MissionState) -> String {
+  mission
+    .config()
+    .level
+    .map_or_else(|| t!("custom.title").to_string(), crate::game::Level::label)
+}
+
+pub(super) fn clock(time: Duration, palette: GuiPalette) -> AnyElement {
+  let seconds = time.as_secs() + u64::from(time.subsec_nanos() > 0);
+  div()
+    .text_center()
+    .text_sm()
+    .text_color(rgb(palette.muted))
+    .child(
+      t!(
+        "mission.time_remaining",
+        time = format!("{}:{:02}", seconds / 60, seconds % 60)
+      )
+      .to_string(),
+    )
+    .into_any_element()
+}
+
+pub(super) fn mission_heading(mission: &MissionState, palette: GuiPalette) -> impl IntoElement {
+  div()
+    .font_family("Neboshchyt Pixel")
+    .text_size(px(23.0))
+    .text_center()
+    .text_color(rgb(palette.foreground))
+    .child(mission_title(mission))
+}
+
+pub(super) fn radar(
+  mission: &MissionState,
+  size: f32,
+  palette: GuiPalette,
+  movement_time: Option<f32>,
+  hit_progress: Option<f32>,
+  guess_progress: Option<f32>,
+) -> AnyElement {
+  let center = size / 2.0;
+  let count = mission.config().target_count;
+  let sprite_size = if count <= 12 {
+    40.0_f32.min(size * 0.14)
+  } else {
+    20.0_f32.min(size * 0.056)
+  };
+  let motion = movement_time.unwrap_or(0.0) * 0.8;
+  let sweep = gpui_kit::canvas(
+    |_, _, _| (),
+    move |bounds, _, window, _| {
+      let center = bounds.center();
+      let radius = size * 0.48;
+      let mut path = PathBuilder::fill();
+      path.move_to(center);
+      for step in 0..=12 {
+        let angle = motion + step as f32 * 0.04;
+        path.line_to(center + point(px(radius * angle.cos()), px(radius * angle.sin())));
+      }
+      path.close();
+      if let Ok(path) = path.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.12));
+      }
+      let mut ticks = PathBuilder::stroke(px(1.0));
+      for index in 0..32 {
+        let angle = index as f32 * std::f32::consts::TAU / 32.0;
+        let outer = size * 0.495;
+        let inner = outer - if index % 8 == 0 { 9.0 } else { 5.0 };
+        ticks.move_to(center + point(px(inner * angle.cos()), px(inner * angle.sin())));
+        ticks.line_to(center + point(px(outer * angle.cos()), px(outer * angle.sin())));
+      }
+      if let Ok(path) = ticks.build() {
+        window.paint_path(path, rgb(palette.accent));
+      }
+    },
+  )
+  .absolute()
+  .size_full();
+  static UP: Sprite = OnceLock::new();
+  static DOWN: Sprite = OnceLock::new();
+  let direction = match mission.round().last_direction() {
+    Some(GuessDirection::Low) => {
+      sprite(&UP, include_bytes!("../../assets/neboshchyt/icons/up.png"))
+    }
+    Some(GuessDirection::High) => sprite(
+      &DOWN,
+      include_bytes!("../../assets/neboshchyt/icons/down.png"),
+    ),
+    _ => None,
+  };
+  div()
+    .relative()
+    .mx_auto()
+    .size(px(size))
+    .flex_none()
+    .rounded_full()
+    .border_1()
+    .border_color(rgb(palette.accent))
+    .bg(rgb(palette.surface_elevated))
+    .flex()
+    .items_center()
+    .justify_center()
+    .children([0.25, 0.50, 0.75].map(|fraction| {
+      let diameter = size * fraction;
+      div()
+        .absolute()
+        .top(px(center - diameter / 2.0))
+        .left(px(center - diameter / 2.0))
+        .size(px(diameter))
+        .rounded_full()
+        .border_1()
+        .border_color(rgb(palette.accent).opacity(0.30))
+    }))
+    .child(
+      div()
+        .absolute()
+        .top(px(center))
+        .w_full()
+        .h(px(1.0))
+        .bg(rgb(palette.accent).opacity(0.25)),
+    )
+    .child(
+      div()
+        .absolute()
+        .left(px(center))
+        .h_full()
+        .w(px(1.0))
+        .bg(rgb(palette.accent).opacity(0.25)),
+    )
+    .child(sweep)
+    .children(
+      guess_progress.map(|progress| guess_echo(palette, mission.round().proximity(), progress)),
+    )
+    .children(
+      mission
+        .damage_ids()
+        .enumerate()
+        .filter_map(|(index, damage)| {
+          let active = index == mission.target_index();
+          if damage.is_some() && !(active && mission.phase() == Phase::HitFeedback) {
+            return None;
+          }
+          let ring = index / 16;
+          let ring_count = (count - ring * 16).min(16);
+          let angle = std::f32::consts::TAU * (index % 16) as f32 / ring_count as f32
+            + ring as f32 * 0.31
+            - 0.85
+            + match mission.config().movement {
+              Movement::Slow => motion * 0.15,
+              Movement::Continuous => motion * 0.50,
+              _ => 0.0,
+            };
+          let approach =
+            if active && movement_time.is_some() && mission.config().movement == Movement::OnMiss {
+              mission.round().attempts.min(8) as f32 * size * 0.004
+            } else {
+              0.0
+            };
+          let radius =
+            size * (if count <= 8 { 0.31 } else { 0.39 } - ring as f32 * 0.108) - approach;
+          let origin = center - sprite_size / 2.0;
+          Some(
+            div()
+              .absolute()
+              .left(px(origin + radius * angle.cos()))
+              .top(px(origin + radius * angle.sin()))
+              .size(px(sprite_size))
+              .children(target(damage, active).map(|img| img.size(px(sprite_size))))
+              .children(
+                hit_progress
+                  .filter(|_| active)
+                  .and_then(hit_frame)
+                  .map(|img| img.size(px(sprite_size))),
+              ),
+          )
+        }),
+    )
+    .child(
+      div()
+        .absolute()
+        .size(px(6.0))
+        .rounded_full()
+        .bg(rgb(palette.accent)),
+    )
+    .children(direction.map(|arrow| {
+      div()
+        .absolute()
+        .top(px(center - 43.0))
+        .child(arrow.size(px(28.0)))
+    }))
+    .into_any_element()
+}
+
+pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement {
+  let label = crate::app::mission_attempts(mission);
+  let segments = mission.config().attempt_budget.map(|budget| {
+    let count = budget.min(20);
+    let remaining = mission.attempts_remaining().unwrap_or(0);
+    let filled = remaining.saturating_mul(count).div_ceil(budget);
+    div()
+      .flex()
+      .flex_1()
+      .gap(px(2.0))
+      .children((0..count).map(|index| {
+        div()
+          .flex_1()
+          .h(px(8.0))
+          .rounded(px(2.0))
+          .bg(if index < filled {
+            rgb(palette.accent)
+          } else {
+            rgb(palette.muted).opacity(0.35)
+          })
+      }))
+  });
+  div()
+    .w_full()
+    .flex()
+    .items_center()
+    .justify_between()
+    .gap(px(8.0))
+    .font_family(super::MONO_FONT)
+    .text_sm()
+    .text_color(rgb(palette.foreground))
+    .child(t!("play.guesses").to_string())
+    .children(segments)
+    .child(label)
+    .into_any_element()
+}
+
+pub(super) fn register_font(cx: &mut gpui_kit::App) {
+  let _ = cx
+    .text_system()
+    .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
+      "../../assets/neboshchyt/fonts/NeboshchytPixel-Regular.ttf"
+    ))]);
+}
+
+pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
+  static DARK: Sprite = OnceLock::new();
+  static LIGHT: Sprite = OnceLock::new();
+  let mark = if palette.background < 0x808080 {
+    sprite(
+      &DARK,
+      include_bytes!("../../assets/neboshchyt/branding/radar_dark.png"),
+    )
+  } else {
+    sprite(
+      &LIGHT,
+      include_bytes!("../../assets/neboshchyt/branding/radar_light.png"),
+    )
+  };
+  let logo_size = if splash { 142.0 } else { 94.0 };
+  div()
+    .flex()
+    .flex_col()
+    .items_center()
+    .justify_center()
+    .gap(px(12.0))
+    .children(mark.map(|image| image.size(px(logo_size))))
+    .child(
+      div()
+        .font_family("Neboshchyt Pixel")
+        .text_size(px(36.0))
+        .text_color(rgb(palette.foreground))
+        .child(t!("menu.brand").to_string()),
+    )
+    .into_any_element()
+}
+
+fn skyline(palette: GuiPalette) -> Option<Img> {
+  static DARK: Sprite = OnceLock::new();
+  static LIGHT: Sprite = OnceLock::new();
+  if palette.background < 0x808080 {
+    sprite(
+      &DARK,
+      include_bytes!("../../assets/neboshchyt/branding/skyline_dark.png"),
+    )
+  } else {
+    sprite(
+      &LIGHT,
+      include_bytes!("../../assets/neboshchyt/branding/skyline_light.png"),
+    )
+  }
+}
+
+pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32) -> AnyElement {
+  let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
+  let sweep = elapsed.map(|time| {
+    gpui_kit::canvas(
+      |_, _, _| (),
+      move |bounds, _, window, _| {
+        let center = bounds.center();
+        let angle = time.as_secs_f32() * std::f32::consts::TAU / 0.7;
+        let mut path = PathBuilder::fill();
+        path.move_to(center);
+        for i in 0..=8 {
+          let a = angle - i as f32 * 0.05;
+          path.line_to(center + point(px(65.0 * a.cos()), px(65.0 * a.sin())));
+        }
+        path.close();
+        if let Ok(path) = path.build() {
+          window.paint_path(path, rgb(palette.accent).opacity(0.25));
+        }
+      },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .w_full()
+    .h(px(142.0))
+  });
+  div()
+    .relative()
+    .flex_1()
+    .min_h_0()
+    .w_full()
+    .overflow_hidden()
+    .flex()
+    .items_center()
+    .justify_center()
+    .children(skyline(palette).map(|image| {
+      image
+        .absolute()
+        .bottom(px(bottom))
+        .left_0()
+        .right_0()
+        .mx_auto()
+        .w_full()
+        .max_w(px(430.0))
+        .h(px(108.0))
+        .opacity(0.48)
+    }))
+    .child(
+      div()
+        .relative()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap(px(18.0))
+        .child(
+          div()
+            .opacity(elapsed.map_or(1.0, |time| {
+              0.85 + 0.15 * (time.as_secs_f32() / 0.2).min(1.0)
+            }))
+            .child(brand(palette, true)),
+        )
+        .children(sweep)
+        .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
+          let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
+            0 => 1.0,
+            1 => 0.7,
+            2 => 0.45,
+            _ => 0.22,
+          });
+          div()
+            .w(px(12.0))
+            .h(px(7.0))
+            .rounded(px(2.0))
+            .bg(rgb(palette.accent).opacity(opacity))
+        }))),
+    )
+    .into_any_element()
+}

@@ -1,11 +1,15 @@
 use crate::app::VERSION_LABEL;
+use crate::audio::{Audio, Cue};
 use crate::game::{
-  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, CUSTOM_KEY, GameState,
-  GuessResult, Level, PlayerStats, Step, default_stats_path, step_attempts, step_max, step_min,
+  CUSTOM_KEY, Level,
+  mission::{MissionConfig, MissionStats, Outcome, Phase, mission_stats_path},
 };
 use crate::i18n::{self, Lang};
 use crate::settings::{Settings, default_settings_path};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::{
+  event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
+  execute,
+};
 use ratatui::{
   Frame,
   layout::{Alignment, Constraint, Layout, Rect},
@@ -14,48 +18,55 @@ use ratatui::{
   widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
 };
 use rust_i18n::t;
-use std::time::Duration;
+use std::{
+  io::IsTerminal,
+  time::{Duration, Instant},
+};
 
-const TITLE_ART: &str = include_str!("splash_title.txt");
+mod custom;
+mod mission;
+mod sprites;
+
+use self::{custom::CustomSetup, mission::Mission, sprites::DisplayMode};
+
+const EFFECTS_SETTING: usize = Lang::ALL.len() + 1;
+const AMBIENT_SETTING: usize = EFFECTS_SETTING + 1;
+
+enum KeyAction {
+  Continue,
+  Play(Cue),
+  Quit,
+}
 
 enum Screen {
-  Splash {
-    selected: usize,
-  },
-  Playing {
-    level_key: String,
-    state: GameState,
-    input: String,
-    message: String,
-  },
+  Splash { selected: usize },
+  Mission(Box<Mission>),
   Stats,
-  CustomSetup {
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
-    field: usize,
-  },
-  Won {
-    attempts: usize,
-  },
-  Lost {
-    level_key: String,
-    // Finished state kept so a replay restarts the same bounds and attempt limit.
-    finished: GameState,
-    secret: u8,
-    attempts: usize,
-  },
-  Settings {
-    selected: usize,
-  },
+  CustomSetup(CustomSetup),
+  Settings { selected: usize },
 }
 
 pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
-  let mut terminal = ratatui::init();
-  let stats_path = default_stats_path();
+  if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+    return Err(std::io::ErrorKind::NotConnected.into());
+  }
+  let mut terminal = ratatui::try_init().inspect_err(|_| ratatui::restore())?;
+  let _ = execute!(terminal.backend_mut(), EnableFocusChange);
+  let result = run_interactive(&mut terminal, initial_level);
+  let _ = execute!(terminal.backend_mut(), DisableFocusChange);
+  ratatui::restore();
+  result
+}
+
+fn run_interactive(
+  terminal: &mut ratatui::DefaultTerminal,
+  initial_level: Option<Level>,
+) -> std::io::Result<()> {
+  let mode = DisplayMode::detect();
+  let stats_path = mission_stats_path();
   let mut stats = stats_path
     .as_deref()
-    .map(PlayerStats::load)
+    .map(MissionStats::load)
     .unwrap_or_default();
   let settings_path = default_settings_path();
   let mut settings = settings_path
@@ -63,40 +74,78 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
     .map(Settings::load)
     .unwrap_or_default();
   i18n::apply(settings.language);
-  let mut screen = match initial_level {
-    Some(level) => {
-      let level_key = level.stat_key().to_string();
-      Screen::Playing {
-        level_key,
-        state: GameState::new(level),
-        input: String::new(),
-        message: t!("cli.prompt").to_string(),
-      }
-    }
-    None => Screen::Splash { selected: 0 },
-  };
-  let mut tick = 0u64;
+  let mut screen = initial_level.map_or(Screen::Splash { selected: 0 }, |level| {
+    mission_screen(MissionConfig::preset(level))
+  });
   let mut confirm_quit = false;
+  let mut focused = true;
+  let mut audio = Audio::default();
 
   loop {
-    terminal.draw(|frame| draw(frame, &screen, &stats, &settings, tick, confirm_quit))?;
-    if event::poll(Duration::from_millis(80))?
-      && let Event::Key(key) = event::read()?
-      && key.kind == KeyEventKind::Press
-    {
-      if confirm_quit {
-        match key.code {
-          KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => break,
-          _ => confirm_quit = false,
-        }
-      } else if key.code == KeyCode::Esc {
-        match screen {
-          Screen::Stats | Screen::CustomSetup { .. } | Screen::Settings { .. } => {
-            screen = Screen::Splash { selected: 0 };
+    audio.set_enabled(focused && (settings.audio_enabled || settings.ambient_sound));
+    audio.set_ambient(focused && settings.ambient_sound);
+    if let Screen::Mission(mission) = &mut screen {
+      let previous = mission.state.phase();
+      mission.state.tick(Instant::now());
+      mission.record(&mut stats, stats_path.as_deref());
+      if settings.audio_enabled
+        && let Some(cue) = mission.result_cue(previous)
+      {
+        audio.play(cue);
+      }
+    }
+    terminal.draw(|frame| draw(frame, &screen, &stats, &settings, mode, confirm_quit))?;
+
+    if !event::poll(Duration::from_millis(80))? {
+      continue;
+    }
+    let key = match event::read()? {
+      Event::FocusLost => {
+        focused = false;
+        continue;
+      }
+      Event::FocusGained => {
+        focused = true;
+        continue;
+      }
+      Event::Key(key) if key.kind == KeyEventKind::Press => key,
+      _ => continue,
+    };
+    if confirm_quit {
+      match key.code {
+        KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+          if let Screen::Mission(mission) = &mut screen {
+            mission.state.abandon(Instant::now());
+            mission.record(&mut stats, stats_path.as_deref());
           }
-          _ => confirm_quit = true,
+          break;
         }
-      } else if handle_key(
+        _ => {
+          confirm_quit = false;
+          if let Screen::Mission(mission) = &mut screen {
+            mission.state.resume(Instant::now());
+          }
+        }
+      }
+    } else if key.code == KeyCode::Esc {
+      match &mut screen {
+        Screen::Stats | Screen::CustomSetup(_) | Screen::Settings { .. } => {
+          screen = Screen::Splash { selected: 0 };
+        }
+        Screen::Mission(mission) => {
+          let previous = mission.state.phase();
+          mission.state.pause(Instant::now());
+          if settings.audio_enabled
+            && let Some(cue) = mission.result_cue(previous)
+          {
+            audio.play(cue);
+          }
+          confirm_quit = true;
+        }
+        Screen::Splash { .. } => confirm_quit = true,
+      }
+    } else {
+      match handle_key(
         &mut screen,
         &mut stats,
         &mut settings,
@@ -104,52 +153,28 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
         settings_path.as_deref(),
         key.code,
       ) {
-        break;
+        KeyAction::Quit => break,
+        KeyAction::Play(cue) if settings.audio_enabled => audio.play(cue),
+        _ => {}
       }
     }
-    tick = tick.wrapping_add(1);
   }
-
-  ratatui::restore();
   Ok(())
 }
 
 fn draw(
   frame: &mut Frame,
   screen: &Screen,
-  stats: &PlayerStats,
+  stats: &MissionStats,
   settings: &Settings,
-  tick: u64,
+  mode: DisplayMode,
   confirm_quit: bool,
 ) {
   let area = frame.area();
   match screen {
     Screen::Splash { selected } => {
-      let title_lines: Vec<Line> = TITLE_ART
-        .lines()
-        .map(|row| {
-          let spans = row
-            .chars()
-            .enumerate()
-            .map(|(col, ch)| {
-              let wave = ((col as u64 + tick) % 24) as i16;
-              let b = if wave < 12 {
-                70 + wave * 15
-              } else {
-                250 - (wave - 12) * 15
-              } as u8;
-              Span::styled(ch.to_string(), Style::default().fg(Color::Rgb(b, b, 255)))
-            })
-            .collect::<Vec<_>>();
-          Line::from(spans)
-        })
-        .collect();
+      let title_lines = vec![Line::from(t!("menu.brand").to_string())];
 
-      let width = TITLE_ART
-        .lines()
-        .map(|line| line.chars().count())
-        .max()
-        .unwrap_or(0) as u16;
       let title_height = title_lines.len() as u16;
       let chunks = Layout::vertical([
         Constraint::Fill(1),
@@ -161,16 +186,18 @@ fn draw(
         Constraint::Fill(1),
       ])
       .split(area);
-      let title_columns = Layout::horizontal([
-        Constraint::Fill(1),
-        Constraint::Length(width),
-        Constraint::Fill(1),
-      ])
-      .split(chunks[1]);
-      frame.render_widget(Paragraph::new(title_lines), title_columns[1]);
+      frame.render_widget(
+        Paragraph::new(title_lines).alignment(Alignment::Center),
+        chunks[1],
+      );
       frame.render_widget(
         Paragraph::new(Span::styled(
-          t!("cli.difficulty_header").to_string(),
+          if mode.unicode {
+            t!("cli.difficulty_header")
+          } else {
+            t!("nav.difficulty")
+          }
+          .to_string(),
           Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
         ))
         .alignment(Alignment::Center),
@@ -198,7 +225,7 @@ fn draw(
       );
       items.push(ListItem::new(""));
       items.push(
-        ListItem::new(t!("cli.stats_item", count = stats.current_streak).to_string())
+        ListItem::new(t!("cli.stats_item", count = stats.totals(None).completed()).to_string())
           .style(Style::default().fg(Color::Green)),
       );
       items.push(
@@ -207,109 +234,31 @@ fn draw(
       let mut state = ListState::default().with_selected(Some(*selected));
       frame.render_stateful_widget(
         List::new(items)
-          .highlight_symbol("▶ ")
+          .highlight_symbol(if mode.unicode { "▶ " } else { "> " })
           .highlight_style(Style::default().add_modifier(Modifier::BOLD)),
         menu_columns[1],
         &mut state,
       );
     }
-    Screen::Playing {
-      state,
-      input,
-      message,
-      ..
-    } => {
-      let limit = match state.max_attempts {
-        Some(m) => m.to_string(),
-        None => "∞".to_string(),
-      };
-      let guesses = format!("{:?}", state.guesses);
-      let text = format!(
-        "{message}\n\n{}\n{}\n{}\n\n{}",
-        t!("cli.range", min = state.min, max = state.max),
-        t!("cli.attempts", attempts = state.attempts, limit = limit),
-        t!("cli.guessed", guesses = guesses),
-        t!("cli.your_guess", input = input),
-      );
-      frame.render_widget(
-        Paragraph::new(text).block(
-          Block::default()
-            .title(t!("cli.playing_title").to_string())
-            .borders(Borders::ALL),
-        ),
-        area,
-      );
-    }
-    Screen::Won { attempts } => {
-      let text = format!(
-        "{}\n\n{}",
-        t!("cli.won_detail", attempts = attempts),
-        t!("cli.play_again_yn"),
-      );
-      frame.render_widget(
-        Paragraph::new(text).block(
-          Block::default()
-            .title(t!("cli.victory").to_string())
-            .borders(Borders::ALL),
-        ),
-        area,
-      );
-    }
-    Screen::Lost {
-      secret, attempts, ..
-    } => {
-      let text = format!(
-        "{}\n\n{}",
-        t!("cli.lost_detail", secret = secret, attempts = attempts),
-        t!("cli.lost_restart"),
-      );
-      frame.render_widget(
-        Paragraph::new(text).block(
-          Block::default()
-            .title(t!("cli.lost_title").to_string())
-            .borders(Borders::ALL),
-        ),
-        area,
-      );
-    }
+    Screen::Mission(mission) => mission.draw(frame, area, mode),
     Screen::Stats => {
-      let mut lines = vec![
-        Line::from(Span::styled(
-          t!(
-            "cli.stats_streak",
-            current = stats.current_streak,
-            best = stats.best_streak
-          )
-          .to_string(),
-          Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD),
-        )),
-        Line::from(""),
-      ];
-      let mut entries: Vec<(String, String)> = Level::ALL
-        .iter()
-        .map(|level| (level.stat_key().to_string(), level.label()))
-        .collect();
-      entries.push(("Custom".to_string(), t!("level.custom").to_string()));
-      for (name, label) in &entries {
-        let s = stats.by_level.get(name).cloned().unwrap_or_default();
-        let best = s
-          .best_attempts
-          .map(|b| b.to_string())
-          .unwrap_or_else(|| "—".to_string());
-        lines.push(Line::from(
-          t!(
-            "cli.stats_row",
-            name = label.as_str(),
-            won = s.games_won,
-            played = s.games_played,
-            rate = s.win_rate_pct(),
-            best = best.as_str()
-          )
-          .to_string(),
+      let mut lines = vec![stats_row(
+        t!("stats.title").as_ref(),
+        stats.totals(None),
+        mode,
+      )];
+      for level in Level::ALL {
+        lines.push(stats_row(
+          &level.label(),
+          stats.totals(Some(level.stat_key())),
+          mode,
         ));
       }
+      lines.push(stats_row(
+        t!("level.custom").as_ref(),
+        stats.totals(Some(CUSTOM_KEY)),
+        mode,
+      ));
       lines.push(Line::from(""));
       lines.push(Line::from(t!("cli.stats_help").to_string()));
       let popup = popup_rect(area, 64, 12);
@@ -318,50 +267,24 @@ fn draw(
         Paragraph::new(lines).alignment(Alignment::Center).block(
           Block::default()
             .title(t!("stats.title").to_string())
-            .borders(Borders::ALL),
+            .borders(Borders::ALL)
+            .border_set(mode.border_set()),
         ),
         popup,
       );
     }
-    Screen::CustomSetup {
-      min,
-      max,
-      max_attempts,
-      field,
-    } => {
-      let tries_str = max_attempts
-        .map(|a| a.to_string())
-        .unwrap_or_else(|| t!("cli.custom_unlimited").to_string());
-      let row = |idx: usize, label: String, val: String| {
-        let style = if *field == idx {
-          Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD)
-        } else {
-          Style::default()
-        };
-        Line::from(Span::styled(format!("{label:<8}{val:>8}"), style))
-      };
-      let lines = vec![
-        row(0, t!("cli.custom_min").to_string(), min.to_string()),
-        row(1, t!("cli.custom_max").to_string(), max.to_string()),
-        row(2, t!("cli.custom_tries").to_string(), tries_str),
-        Line::from(""),
-        Line::from(t!("cli.custom_help").to_string()),
-      ];
-      frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center).block(
-          Block::default()
-            .title(t!("cli.custom_title").to_string())
-            .borders(Borders::ALL),
-        ),
-        area,
-      );
-    }
+    Screen::CustomSetup(setup) => setup.draw(frame, area, mode),
     Screen::Settings { selected } => {
-      let options: Vec<String> = std::iter::once(t!("cli.language_follow").to_string())
+      let mut options: Vec<String> = std::iter::once(t!("cli.language_follow").to_string())
         .chain(Lang::ALL.iter().map(|lang| cli_language_label(*lang)))
         .collect();
+      for (label, enabled) in [
+        (t!("settings.sound_effects"), settings.audio_enabled),
+        (t!("settings.ambient_sound"), settings.ambient_sound),
+      ] {
+        let mark = if enabled { "[x]" } else { "[ ]" };
+        options.push(format!("{mark} {label}"));
+      }
       let current = settings
         .language
         .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
@@ -379,27 +302,42 @@ fn draw(
         } else {
           Style::default()
         };
-        let mark = if index == current { "●" } else { " " };
+        let mark = if index == *selected {
+          ">"
+        } else if index == current {
+          "*"
+        } else {
+          " "
+        };
         lines.push(Line::from(Span::styled(format!("{mark} {label}"), style)));
       }
       lines.push(Line::from(""));
       lines.push(Line::from(t!("cli.settings_help").to_string()));
-      let popup = popup_rect(area, 54, 10);
+      let popup = popup_rect(area, 54, 13);
       frame.render_widget(Clear, popup);
       frame.render_widget(
         Paragraph::new(lines).alignment(Alignment::Center).block(
           Block::default()
             .title(t!("cli.settings_title").to_string())
-            .borders(Borders::ALL),
+            .borders(Borders::ALL)
+            .border_set(mode.border_set()),
         ),
         popup,
       );
     }
   }
   if confirm_quit {
-    draw_confirm(frame, area);
+    draw_confirm(frame, area, mode);
   }
-  draw_version(frame, area);
+  if !matches!(screen, Screen::Mission(_)) {
+    draw_version(frame, area);
+  }
+  if !mode.color {
+    for cell in &mut frame.buffer_mut().content {
+      cell.fg = Color::Reset;
+      cell.bg = Color::Reset;
+    }
+  }
 }
 
 // One row above the bottom border, so the badge does not overwrite the frame.
@@ -426,7 +364,7 @@ fn popup_rect(area: Rect, width: u16, height: u16) -> Rect {
   }
 }
 
-fn draw_confirm(frame: &mut Frame, area: Rect) {
+fn draw_confirm(frame: &mut Frame, area: Rect, mode: DisplayMode) {
   let popup = popup_rect(area, 34, 5);
   frame.render_widget(Clear, popup);
   frame.render_widget(
@@ -435,7 +373,8 @@ fn draw_confirm(frame: &mut Frame, area: Rect) {
       .block(
         Block::default()
           .title(t!("cli.confirm_title").to_string())
-          .borders(Borders::ALL),
+          .borders(Borders::ALL)
+          .border_set(mode.border_set()),
       ),
     popup,
   );
@@ -443,12 +382,12 @@ fn draw_confirm(frame: &mut Frame, area: Rect) {
 
 fn handle_key(
   screen: &mut Screen,
-  stats: &mut PlayerStats,
+  stats: &mut MissionStats,
   settings: &mut Settings,
   stats_path: Option<&std::path::Path>,
   settings_path: Option<&std::path::Path>,
   code: KeyCode,
-) -> bool {
+) -> KeyAction {
   let mut next_screen = None;
   match screen {
     Screen::Splash { selected } => match code {
@@ -468,20 +407,9 @@ fn handle_key(
       }
       KeyCode::Enter => {
         if *selected < Level::ALL.len() {
-          let level = Level::ALL[*selected];
-          next_screen = Some(Screen::Playing {
-            level_key: level.stat_key().to_string(),
-            state: GameState::new(level),
-            input: String::new(),
-            message: t!("cli.prompt").to_string(),
-          });
+          next_screen = Some(mission_screen(MissionConfig::preset(Level::ALL[*selected])));
         } else if *selected == Level::ALL.len() {
-          next_screen = Some(Screen::CustomSetup {
-            min: CUSTOM_DEFAULT_MIN,
-            max: CUSTOM_DEFAULT_MAX,
-            max_attempts: CUSTOM_DEFAULT_ATTEMPTS,
-            field: 0,
-          });
+          next_screen = Some(Screen::CustomSetup(CustomSetup::default()));
         } else if *selected == Level::ALL.len() + 2 {
           next_screen = Some(Screen::Stats);
         } else if *selected == Level::ALL.len() + 3 {
@@ -497,140 +425,47 @@ fn handle_key(
     },
     Screen::Stats => {
       if matches!(code, KeyCode::Char('r') | KeyCode::Char('R')) {
-        *stats = PlayerStats::default();
+        *stats = MissionStats::default();
         if let Some(path) = stats_path {
           stats.save(path);
         }
       }
     }
-    Screen::CustomSetup {
-      min,
-      max,
-      max_attempts,
-      field,
-    } => match code {
-      KeyCode::Up | KeyCode::Char('k') => *field = field.saturating_sub(1),
-      KeyCode::Down | KeyCode::Char('j') => *field = (*field + 1).min(2),
-      KeyCode::Left | KeyCode::Char('h') => match *field {
-        0 => *min = step_min(*min, *max, Step::Down),
-        1 => *max = step_max(*min, *max, Step::Down),
-        _ => *max_attempts = step_attempts(*max_attempts, Step::Down),
-      },
-      KeyCode::Right | KeyCode::Char('l') => match *field {
-        0 => *min = step_min(*min, *max, Step::Up),
-        1 => *max = step_max(*min, *max, Step::Up),
-        _ => *max_attempts = step_attempts(*max_attempts, Step::Up),
-      },
-      KeyCode::Enter => {
-        let state = GameState::new_custom(*min, *max, *max_attempts);
-        next_screen = Some(Screen::Playing {
-          level_key: CUSTOM_KEY.to_string(),
-          state,
-          input: String::new(),
-          message: format!(
-            "{} {}",
-            t!("cli.range", min = min, max = max),
-            t!("cli.prompt")
-          ),
-        });
+    Screen::CustomSetup(setup) => next_screen = setup.handle_key(code).map(mission_screen),
+    Screen::Mission(mission) => match (mission.state.phase(), code) {
+      (Phase::Finished(_), KeyCode::Char('y') | KeyCode::Enter) => {
+        next_screen = Some(mission_screen(mission.state.config()));
       }
-      _ => {}
-    },
-    Screen::Playing {
-      level_key,
-      state,
-      input,
-      message,
-    } => match code {
-      KeyCode::Char('h') | KeyCode::Char('H') => {
-        if let Some(hint) = state.use_hint() {
-          *message = hint.to_string();
-        } else {
-          *message = t!("cli.hint_used").to_string();
-        }
+      (Phase::Finished(Outcome::Won), KeyCode::Char('n')) => return KeyAction::Quit,
+      (Phase::Finished(_), KeyCode::Char('n')) => {
+        next_screen = Some(Screen::Splash { selected: 0 });
       }
-      KeyCode::Char(ch) if ch.is_ascii_digit() => input.push(ch),
-      KeyCode::Backspace => {
-        input.pop();
+      (Phase::Playing, _) => {
+        let cue = mission.handle_key(code, Instant::now());
+        mission.record(stats, stats_path);
+        return cue.map_or(KeyAction::Continue, KeyAction::Play);
       }
-      KeyCode::Enter => {
-        match input.trim().parse::<u32>() {
-          Ok(n) if n > u8::MAX as u32 => *message = t!("cli.out_of_range").to_string(),
-          Ok(n) => {
-            let n = n as u8;
-            if state.guesses.contains(&n) {
-              *message = t!("cli.already_guessed", number = n).to_string()
-            } else {
-              match state.guess(n) {
-                GuessResult::OutOfRange => *message = t!("cli.out_of_range").to_string(),
-                GuessResult::TooHigh => *message = t!("cli.too_high").to_string(),
-                GuessResult::TooLow => *message = t!("cli.too_low").to_string(),
-                GuessResult::Won { attempts } => {
-                  stats.record_win(level_key, attempts);
-                  if let Some(path) = stats_path {
-                    stats.save(path);
-                  }
-                  next_screen = Some(Screen::Won { attempts });
-                }
-                GuessResult::Lost { secret, attempts } => {
-                  stats.record_loss(level_key);
-                  if let Some(path) = stats_path {
-                    stats.save(path);
-                  }
-                  next_screen = Some(Screen::Lost {
-                    level_key: level_key.clone(),
-                    finished: state.clone(),
-                    secret,
-                    attempts,
-                  })
-                }
-              }
-            }
-          }
-          Err(_) => *message = t!("cli.enter_number").to_string(),
-        }
-        input.clear();
-      }
-      _ => {}
-    },
-    Screen::Won { .. } => match code {
-      KeyCode::Char('y') | KeyCode::Enter => {
-        *screen = Screen::Splash { selected: 0 };
-      }
-      KeyCode::Char('n') => return true,
-      _ => {}
-    },
-    Screen::Lost {
-      level_key,
-      finished,
-      ..
-    } => match code {
-      KeyCode::Char('y') | KeyCode::Enter => {
-        next_screen = Some(Screen::Playing {
-          level_key: level_key.clone(),
-          state: finished.restart(),
-          input: String::new(),
-          message: t!("cli.prompt").to_string(),
-        });
-      }
-      KeyCode::Char('n') => next_screen = Some(Screen::Splash { selected: 0 }),
       _ => {}
     },
     Screen::Settings { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
-      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(Lang::ALL.len()),
+      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(AMBIENT_SETTING),
       KeyCode::Enter => {
-        let choice = if *selected == 0 {
-          None
-        } else {
-          Lang::ALL.get(*selected - 1).copied()
-        };
-        settings.language = choice;
+        match *selected {
+          EFFECTS_SETTING => settings.audio_enabled = !settings.audio_enabled,
+          AMBIENT_SETTING => settings.ambient_sound = !settings.ambient_sound,
+          index => {
+            settings.language = index
+              .checked_sub(1)
+              .and_then(|index| Lang::ALL.get(index))
+              .copied();
+            i18n::apply(settings.language);
+            next_screen = Some(Screen::Splash { selected: 0 });
+          }
+        }
         if let Some(path) = settings_path {
           settings.save(path);
         }
-        i18n::apply(choice);
-        next_screen = Some(Screen::Splash { selected: 0 });
       }
       _ => {}
     },
@@ -638,7 +473,37 @@ fn handle_key(
   if let Some(next) = next_screen {
     *screen = next;
   }
-  false
+  KeyAction::Continue
+}
+
+fn mission_screen(config: MissionConfig) -> Screen {
+  let mut mission = Mission::new(config);
+  mission.state.start(Instant::now());
+  Screen::Mission(Box::new(mission))
+}
+
+fn stats_row(
+  label: &str,
+  totals: crate::game::mission::MissionTotals,
+  mode: DisplayMode,
+) -> Line<'static> {
+  let best = totals
+    .best_attempts
+    .map_or_else(|| "-".to_string(), |n| n.to_string());
+  let row = t!(
+    "cli.stats_row",
+    name = label,
+    won = totals.won,
+    played = totals.completed(),
+    rate = format!("{:.1}", totals.win_rate()),
+    best = best
+  );
+  let mark = mode.target_symbol(mission::TargetStatus::Hit(0));
+  let best_hits = totals.best_hits.map_or_else(
+    || "-".to_string(),
+    |(hits, targets)| format!("{hits}/{targets}"),
+  );
+  Line::from(format!("{row}  {mark} {} ({best_hits})", totals.hits))
 }
 
 fn language_label(settings: &Settings) -> String {

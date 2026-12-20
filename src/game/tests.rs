@@ -10,8 +10,6 @@ fn state_with(secret: u8, min: u8, max: u8) -> GameState {
     attempts: 0,
     guesses: Vec::new(),
     max_attempts: None,
-    hint_used: false,
-    hint_text: None,
     buttons: Vec::new(),
   };
   state.buttons = state.build_buttons();
@@ -191,50 +189,25 @@ fn wide_buttons_are_ten_unique_in_range_with_secret() {
 }
 
 #[test]
-fn wide_buttons_exclude_guessed_numbers() {
-  let mut state = state_with(25, 1, 50);
-  let victim = *state
-    .current_buttons()
-    .iter()
-    .find(|n| **n != state.secret)
-    .unwrap();
-  state.guess(victim);
-  assert!(!state.current_buttons().contains(&victim));
-}
-
-#[test]
-fn easy_buttons_stay_fixed_after_guesses() {
-  let mut state = state_with(5, 1, 10);
-  state.guess(3);
-  state.guess(7);
-  assert_eq!(state.current_buttons(), (1..=10).collect::<Vec<_>>());
-}
-
-#[test]
-fn wide_buttons_stay_valid_after_many_wrong_guesses() {
-  let mut state = state_with(50, 1, 100);
-  for n in 1..=40u8 {
-    state.guess(n);
-  }
-  let buttons = state.current_buttons();
-  assert_eq!(buttons.len(), 20);
-  assert!(buttons.contains(&state.secret));
-  for n in &state.guesses {
-    assert!(!buttons.contains(n), "{n} must not be offered again");
-  }
-  let mut sorted = buttons.to_vec();
-  sorted.sort_unstable();
-  sorted.dedup();
-  assert_eq!(sorted.len(), buttons.len());
-}
-
-#[test]
-fn buttons_shrink_when_few_candidates_remain() {
+fn choices_keep_fixed_size_and_can_repeat_wrong_guesses() {
   let mut state = state_with(20, 1, 20);
-  for n in 1..=15u8 {
-    state.guess(n);
+  let mut saw_repeat = false;
+  for _ in 0..100 {
+    state.guess(1);
+    let buttons = state.current_buttons();
+    assert_eq!(buttons.len(), 10);
+    assert!(buttons.contains(&20));
+    assert!(buttons.windows(2).all(|pair| pair[0] < pair[1]));
+    saw_repeat |= buttons.contains(&1);
   }
-  assert_eq!(state.current_buttons(), vec![16, 17, 18, 19, 20]);
+  assert!(saw_repeat);
+}
+
+#[test]
+fn small_initial_range_keeps_all_choices() {
+  let mut state = state_with(5, 1, 7);
+  state.guess(3);
+  assert_eq!(state.current_buttons(), (1..=7).collect::<Vec<_>>());
 }
 
 #[test]
@@ -329,36 +302,4 @@ fn custom_range_narrowing_uses_range_size() {
   assert_eq!(state.narrowed_pct(), 0);
   state.guess(54);
   assert_eq!(state.narrowed_pct(), 50);
-}
-
-#[test]
-fn hint_is_free_and_single_use() {
-  let mut state = GameState::new(Level::Easy);
-  state.secret = 4;
-  assert!(!state.hint_used);
-  let hint = state.use_hint().unwrap().to_string();
-  assert!(hint.contains("EVEN") || hint.contains("парне"));
-  assert!(state.hint_used);
-  assert_eq!(state.attempts, 0);
-  assert_eq!(state.use_hint(), None);
-}
-
-#[test]
-fn stats_track_streaks_and_roundtrip() {
-  let mut stats = PlayerStats::default();
-  stats.record_win("Easy", 3);
-  stats.record_win("Easy", 2);
-  assert_eq!(stats.current_streak, 2);
-  assert_eq!(stats.best_streak, 2);
-  assert_eq!(stats.by_level["Easy"].best_attempts, Some(2));
-  stats.record_loss("Easy");
-  assert_eq!(stats.current_streak, 0);
-  assert_eq!(stats.best_streak, 2);
-  assert_eq!(stats.by_level["Easy"].win_rate_pct(), 66);
-
-  let tmp = std::env::temp_dir().join("guess_game_sonar_test_stats.json");
-  stats.save(&tmp);
-  let loaded = PlayerStats::load(&tmp);
-  assert_eq!(stats, loaded);
-  let _ = std::fs::remove_file(tmp);
 }

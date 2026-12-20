@@ -36,27 +36,20 @@ Other ways in: Android goes with `adb uninstall com.nicomua.guessgamesonar`, iOS
 
 ![Desktop GUI and terminal CLI](assets/game.png)
 
-## Game
+## Game: Neboshchyt
 
-| Level   | Range | Tries             |
-| ------- | ----- | ----------------- |
-| Easy    | 1–10  | unlimited         |
-| Medium  | 1–50  | 10                |
-| Hard    | 1–100 | 10                |
-| Extreme | 1–250 | 5                 |
-| Custom  | 1–255 | 1–50 or unlimited |
+| Mission | Range | Targets | Shared attempts | `--level` |
+| --- | --- | ---: | ---: | --- |
+| Training | 1–10 | 1 | Unlimited | `easy` |
+| Patrol | 1–50 | 3 | 30 | `medium` |
+| Night Watch | 1–100 | 5 | 50 | `hard` |
+| Last Line | 1–250 | 10 | 75 | `extreme` |
 
-Each turn shows 10 choices, or 20 when the range spans at least 50 (Hard, Extreme, and wide custom ranges). The CLI accepts any typed number in range:
+Every accepted guess spends one attempt. A miss narrows the active range; a hit starts the next target with the original range. All three interfaces show up to 20 candidates, including the secret. The interactive CLI also accepts typed numbers elsewhere within the active range. A custom mission can set bounds, target count, shared budget, decorative movement and a time limit.
 
-- **Easy** always shows 1–10.
-- **Medium** shows 10 random numbers from the range; **Hard** and **Extreme** show 20. The secret is always included. A wrong guess removes that number and reshuffles the choices.
-- **Custom** lets you set the bounds (up to 255) and the tries (1–50, or unlimited) before the round starts.
+Mission statistics start fresh in `missions.json`; legacy `stats.json` is not imported or changed. Ambient sound and effects are off by default. Audio plays only when enabled and an output is available. Linux uses PulseAudio or PipeWire’s PulseAudio compatibility layer.
 
-Win by picking the secret. Wrong picks report too high or too low. Fewer attempts is better.
-
-Menu: arrow keys or `j`/`k`, then `Enter`. In game: click/tap a choice, or type one of the shown numbers in the CLI and press `Enter`. `Esc` quits.
-
-Skip the difficulty menu with `--level` (`-l`):
+Skip the mission menu with `--level` (`-l`):
 
 ```bash
 cargo run -- --level hard
