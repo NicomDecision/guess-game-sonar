@@ -34,6 +34,12 @@ pub struct Settings {
   pub theme: Option<ThemePref>,
   #[serde(default)]
   pub appearance: AppearancePref,
+  #[serde(default)]
+  pub audio_enabled: bool,
+  #[serde(default)]
+  pub ambient_sound: bool,
+  #[serde(default)]
+  pub reduced_motion: bool,
 }
 
 impl Settings {
@@ -144,6 +150,9 @@ mod tests {
       language: Some(Lang::Uk),
       theme: Some(ThemePref::AbyssArctic),
       appearance: AppearancePref::Dark,
+      audio_enabled: true,
+      ambient_sound: true,
+      reduced_motion: true,
     };
     settings.save(&path);
     assert_eq!(Settings::load(&path), settings);
@@ -152,6 +161,13 @@ mod tests {
     follow_system.save(&path);
     assert_eq!(Settings::load(&path), follow_system);
     let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn audio_requires_opt_in_for_new_and_existing_settings() {
+    assert!(!Settings::default().audio_enabled);
+    let existing: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
+    assert!(!existing.audio_enabled);
   }
 
   #[test]

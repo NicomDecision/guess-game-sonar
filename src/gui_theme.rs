@@ -3,8 +3,8 @@ use crate::settings::{AppearancePref, ThemePref};
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
   Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, ParentElement,
-  PathBuilder, Pixels, RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, div, fill,
-  img, point, px, rgb, rgba, size,
+  PathBuilder, Pixels, RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, div, img,
+  point, px, rgb, rgba,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -57,6 +57,43 @@ pub fn stat_emoji(kind: StatEmoji, size: f32) -> Img {
     .h(px(size))
 }
 
+#[derive(Clone, Copy)]
+pub enum MissionIcon {
+  Back,
+  Training,
+  Patrol,
+  Night,
+  LastLine,
+  Trophy,
+  Check,
+  Close,
+}
+
+pub fn mission_icon(kind: MissionIcon, size: f32) -> Option<Img> {
+  static ICONS: [OnceLock<Option<Arc<RenderImage>>>; 8] = [const { OnceLock::new() }; 8];
+  let image = ICONS[kind as usize].get_or_init(|| {
+    let bytes: &[u8] = match kind {
+      MissionIcon::Back => include_bytes!("../assets/neboshchyt/icons/back.png"),
+      MissionIcon::Training => include_bytes!("../assets/neboshchyt/icons/training.png"),
+      MissionIcon::Patrol => include_bytes!("../assets/neboshchyt/icons/patrol.png"),
+      MissionIcon::Night => include_bytes!("../assets/neboshchyt/icons/night.png"),
+      MissionIcon::LastLine => include_bytes!("../assets/neboshchyt/icons/radar.png"),
+      MissionIcon::Trophy => include_bytes!("../assets/neboshchyt/icons/trophy.png"),
+      MissionIcon::Check => include_bytes!("../assets/neboshchyt/icons/check.png"),
+      MissionIcon::Close => include_bytes!("../assets/neboshchyt/icons/close.png"),
+    };
+    Image::from_bytes(ImageFormat::Png, bytes.to_vec())
+      .to_image_data(SvgRenderer::new(Arc::new(())))
+      .ok()
+  });
+  image.as_ref().map(|image| {
+    img(ImageSource::Render(image.clone()))
+      .object_fit(ObjectFit::Contain)
+      .flex_shrink_0()
+      .size(px(size))
+  })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiPalette {
   pub background: u32,
@@ -92,8 +129,8 @@ pub const THEME_OPTIONS: [(ThemePref, &str); 4] = [
   (ThemePref::CypressGlacier, "settings.theme_cypress_glacier"),
 ];
 
-pub const THEME_PREVIEW_MAX_WIDTH: f32 = 240.0;
-pub const THEME_PREVIEW_RATIO: f32 = 240.0 / 112.0;
+pub const THEME_PREVIEW_MAX_WIDTH: f32 = 56.0;
+pub const THEME_PREVIEW_RATIO: f32 = 56.0 / 24.0;
 
 impl GuiPalette {
   /// Blends toward `target`, falling back to an endpoint when contrast would drop below 4.5:1.
@@ -165,114 +202,106 @@ impl GuiPalette {
     match (theme, system_dark) {
       (ThemePref::AbyssArctic, dark) => Self::new(dark),
       (ThemePref::MagmaSolstice, true) => Self {
-        // Magma: charred brown-black, orange accent.
-        background: 0x150E0A,
-        surface: 0x211512,
-        surface_elevated: 0x2F1D18,
-        foreground: 0xFFF1E8,
-        muted: 0xB59A8C,
-        accent: 0xFF7A33,
-        cold: 0x58A6FF,
-        warm: 0xFFC53D,
-        hot: 0xFF4D6A,
-        win: 0x3DDC84,
+        background: 0x160F0C,
+        surface: 0x2B1B16,
+        surface_elevated: 0x2B1B16,
+        foreground: 0xF9F1E8,
+        muted: 0xC7AFA4,
+        accent: 0xFFAA6A,
+        cold: 0x7DD3FC,
+        warm: 0xF5BC64,
+        hot: 0xF36C71,
+        win: 0x76E6A7,
       },
       (ThemePref::MagmaSolstice, false) => Self {
-        // Solstice: warm paper, terracotta accent.
-        background: 0xF7F1E7,
-        surface: 0xFFFCF6,
-        surface_elevated: 0xF1E7D6,
-        foreground: 0x241C13,
-        muted: 0x6B5E4B,
-        accent: 0xA0481F,
-        cold: 0x16648F,
-        warm: 0x845600,
-        hot: 0xB32221,
-        win: 0x1A6B43,
+        background: 0xFFF4E5,
+        surface: 0xFFFFFF,
+        surface_elevated: 0xFFF4E5,
+        foreground: 0x39251C,
+        muted: 0x695347,
+        accent: 0x9D4B16,
+        cold: 0x14619F,
+        warm: 0x925500,
+        hot: 0xA82337,
+        win: 0x127B50,
       },
       (ThemePref::VoltaicBlossom, true) => Self {
-        // Voltaic: plum-black, violet accent.
-        background: 0x100A1A,
-        surface: 0x1A1027,
-        surface_elevated: 0x261737,
-        foreground: 0xF2E9FF,
-        muted: 0x9A87B8,
-        accent: 0xC77DFF,
+        background: 0x151022,
+        surface: 0x261D39,
+        surface_elevated: 0x261D39,
+        foreground: 0xF6F0FF,
+        muted: 0xBEB0D2,
+        accent: 0xB98BF0,
         cold: 0x7DD3FC,
-        warm: 0xFFA94D,
-        hot: 0xFF3D8B,
-        win: 0x7BF1A8,
-      },
-      (ThemePref::CypressGlacier, true) => Self {
-        // Cypress: deep forest green, emerald accent.
-        background: 0x06120C,
-        surface: 0x0D1E15,
-        surface_elevated: 0x142A1E,
-        foreground: 0xE8F7EE,
-        muted: 0x86A894,
-        accent: 0x34D399,
-        cold: 0x60A5FA,
-        warm: 0xFBBF24,
-        hot: 0xFB7185,
-        win: 0xC7F464,
+        warm: 0xF5BC64,
+        hot: 0xF36C71,
+        win: 0x76E6A7,
       },
       (ThemePref::VoltaicBlossom, false) => Self {
-        // Blossom: rose-tinted paper, deep teal accent.
-        background: 0xFBEEF2,
-        surface: 0xFFF9FB,
-        surface_elevated: 0xF6E1E9,
-        foreground: 0x2A1620,
-        muted: 0x75525F,
-        accent: 0x0B5F59,
+        background: 0xF8F0F4,
+        surface: 0xFFFFFF,
+        surface_elevated: 0xF8F0F4,
+        foreground: 0x36283E,
+        muted: 0x69566D,
+        accent: 0x8051A4,
         cold: 0x14619F,
-        warm: 0x8A5A00,
-        hot: 0xBE123C,
-        win: 0x0F6B46,
+        warm: 0x925500,
+        hot: 0xA82337,
+        win: 0x127B50,
+      },
+      (ThemePref::CypressGlacier, true) => Self {
+        background: 0x0B1714,
+        surface: 0x132A23,
+        surface_elevated: 0x132A23,
+        foreground: 0xE8F7F0,
+        muted: 0xA4C3B5,
+        accent: 0x6CDAA7,
+        cold: 0x7DD3FC,
+        warm: 0xF5BC64,
+        hot: 0xF36C71,
+        win: 0x76E6A7,
       },
       (ThemePref::CypressGlacier, false) => Self {
-        background: 0xE7F5F0,
-        surface: 0xF5FCF9,
-        surface_elevated: 0xD6EDE5,
-        foreground: 0x102B35,
-        muted: 0x45606A,
-        accent: 0x124E78,
-        cold: 0x245C82,
-        warm: 0x795100,
-        hot: 0xAD2929,
-        win: 0x155F49,
+        background: 0xEFF8F6,
+        surface: 0xFFFFFF,
+        surface_elevated: 0xEFF8F6,
+        foreground: 0x193B34,
+        muted: 0x45645C,
+        accent: 0x087257,
+        cold: 0x14619F,
+        warm: 0x925500,
+        hot: 0xA82337,
+        win: 0x127B50,
       },
     }
   }
 
   pub fn new(dark: bool) -> Self {
-    if dark {
-      // Deep Abyss
-      Self {
-        background: 0x060B14,
-        surface: 0x0C1526,
-        surface_elevated: 0x121F38,
-        foreground: 0xE6F4FF,
-        muted: 0x7A98B8,
-        accent: 0x00E5FF,
-        cold: 0x38BDF8,
-        warm: 0xFFB300,
-        hot: 0xFF2A6D,
-        win: 0x00F59B,
-      }
-    } else {
-      // Arctic Sonar
-      Self {
-        background: 0xEEF5FC,
+    match dark {
+      true => Self {
+        background: 0x09111D,
+        surface: 0x142234,
+        surface_elevated: 0x142234,
+        foreground: 0xF0F5F8,
+        muted: 0xA5B6C8,
+        accent: 0x49D9D1,
+        cold: 0x7DD3FC,
+        warm: 0xF5BC64,
+        hot: 0xF36C71,
+        win: 0x76E6A7,
+      },
+      false => Self {
+        background: 0xF2F7FA,
         surface: 0xFFFFFF,
-        surface_elevated: 0xF4F9FF,
-        foreground: 0x0D1F33,
-        muted: 0x526D8A,
-        accent: 0x0066CC,
-        cold: 0x0369A1,
-        warm: 0x9A5A00,
-        hot: 0xC11F1F,
-        win: 0x067A55,
-      }
+        surface_elevated: 0xF2F7FA,
+        foreground: 0x122D3C,
+        muted: 0x405769,
+        accent: 0x096D83,
+        cold: 0x14619F,
+        warm: 0x925500,
+        hot: 0xA82337,
+        win: 0x127B50,
+      },
     }
   }
 
@@ -325,80 +354,24 @@ pub const fn accent_soft(accent: u32) -> u32 {
 }
 
 pub fn theme_preview(theme: ThemePref) -> impl IntoElement {
-  let image = theme_preview_image(theme);
-  // Paint into the card's actual bounds instead of letting Img set an intrinsic aspect ratio.
-  canvas(
-    |_, _, _| (),
-    move |bounds, _, window, _| {
-      let fitted = ObjectFit::Contain.get_bounds(bounds, image.size(0));
-      let _ = window.paint_image(bounds, fitted, px(7.0).into(), image.clone(), 0, false);
-    },
-  )
-  .size_full()
-}
-
-fn theme_preview_image(theme: ThemePref) -> Arc<RenderImage> {
-  static PREVIEWS: [OnceLock<Arc<RenderImage>>; 4] = [const { OnceLock::new() }; 4];
-  PREVIEWS[theme as usize]
-    .get_or_init(|| {
-      let light = preview_scene(GuiPalette::for_theme(theme, false));
-      let dark = preview_scene(GuiPalette::for_theme(theme, true));
-      let svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="224" viewBox="0 0 240 112">
-          <defs><clipPath id="dark"><path d="M144 0H240V112H96Z"/></clipPath></defs>
-          {light}<g clip-path="url(#dark)">{dark}</g>
-        </svg>"#,
-      );
-      Image::from_bytes(ImageFormat::Svg, svg.into_bytes())
-        .to_image_data(SvgRenderer::new(Arc::new(())))
-        .expect("theme preview SVG must rasterize")
-    })
-    .clone()
-}
-
-fn preview_scene(p: GuiPalette) -> String {
-  format!(
-    r##"<rect width="240" height="112" fill="#{background:06x}"/>
-      <path fill="#{header:06x}" d="M0 0h240v18H0z"/>
-      <rect x="10" y="7" width="28" height="4" rx="2" fill="#{accent:06x}"/>
-      <path fill="#{muted:06x}" opacity=".5" d="M201 7h12v4h-12z M221 7h9v4h-9z"/>
-      <path fill="#{surface:06x}" d="M0 18h57v94H0z"/>
-      <path fill="#{muted:06x}" opacity=".45" d="M11 33h30v4H11z M11 45h22v4H11z M11 57h26v4H11z"/>
-      <g fill="none" stroke="#{accent:06x}" opacity=".6">
-        <circle cx="120" cy="55" r="25"/><circle cx="120" cy="55" r="16"/>
-        <path d="M90 55h60 M120 25v60"/>
-      </g>
-      <circle cx="120" cy="55" r="4" fill="#{accent:06x}"/>
-      <circle cx="106" cy="94" r="3" fill="#{cold:06x}"/>
-      <circle cx="120" cy="94" r="3" fill="#{warm:06x}"/>
-      <circle cx="134" cy="94" r="3" fill="#{hot:06x}"/>
-      <rect x="197" y="88" width="29" height="10" rx="3" fill="#{accent:06x}"/>"##,
-    background = p.background,
-    header = p.surface_elevated,
-    surface = p.surface,
-    muted = p.muted,
-    accent = p.accent,
-    cold = p.cold,
-    warm = p.warm,
-    hot = p.hot,
-  )
-}
-
-pub fn theme_radio(selected: bool, palette: GuiPalette) -> impl IntoElement {
   div()
-    .flex_none()
-    .size(px(16.0))
-    .rounded_full()
-    .border_1()
-    .border_color(if selected {
-      rgb(palette.accent)
-    } else {
-      rgba(border_strong(palette.muted))
-    })
+    .size_full()
     .flex()
-    .items_center()
-    .justify_center()
-    .children(selected.then(|| div().size(px(8.0)).rounded_full().bg(rgb(palette.accent))))
+    .gap(px(8.0))
+    .children([true, false].map(|dark| {
+      div()
+        .size(px(24.0))
+        .rounded(px(5.0))
+        .bg(rgb(GuiPalette::for_theme(theme, dark).accent))
+    }))
+}
+
+pub fn theme_radio(selected: bool, _palette: GuiPalette) -> impl IntoElement {
+  div().flex_none().size(px(20.0)).children(
+    selected
+      .then(|| mission_icon(MissionIcon::Check, 20.0))
+      .flatten(),
+  )
 }
 
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
@@ -436,60 +409,6 @@ pub fn guess_echo(palette: GuiPalette, proximity: Proximity, progress: f32) -> i
         width,
         rgba(with_alpha(color, alpha)).into(),
       );
-    },
-  )
-  .absolute()
-  .top_0()
-  .left_0()
-  .size_full()
-}
-
-pub fn result_target(color: u32, won: bool, progress: Option<f32>) -> impl IntoElement {
-  let remaining = 1.0 - progress.unwrap_or(1.0);
-  canvas(
-    |_, _, _| {},
-    move |bounds, _, window, _| {
-      let (cx, cy, radius) = circle_geometry(bounds);
-      let r = radius - 9.0;
-      if r <= 0.0 {
-        return;
-      }
-      if !won {
-        paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
-        if remaining > 0.0 {
-          let alpha = (remaining * 150.0) as u8;
-          paint_circle_stroke(
-            window,
-            cx,
-            cy,
-            r + (1.0 - remaining) * 12.0,
-            2.0,
-            rgba(with_alpha(color, alpha)).into(),
-          );
-        }
-        return;
-      }
-      let r = r + 6.0 * remaining.powi(3);
-
-      // Subtle halo
-      let halo_bounds = Bounds {
-        origin: point(px(cx - r), px(cy - r)),
-        size: size(px(r * 2.0), px(r * 2.0)),
-      };
-      window.paint_quad(fill(halo_bounds, rgba(with_alpha(color, 0x16))).corner_radii(px(r)));
-
-      // Thin precision ring
-      paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
-
-      // 4 subtle cardinal reticle ticks
-      let mut ticks = PathBuilder::stroke(px(1.2));
-      for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-        ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
-        ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
-      }
-      if let Ok(path) = ticks.build() {
-        window.paint_path(path, rgba(with_alpha(color, 0x70)));
-      }
     },
   )
   .absolute()

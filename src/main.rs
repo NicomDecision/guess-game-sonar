@@ -4,7 +4,7 @@ use guess_game_sonar::game::Level;
 use guess_game_sonar::{cli, gui};
 
 const APP_ID: &str = "com.nicomua.guessgamesonar";
-const APP_NAME: &str = "Sonar: Guess the Number";
+const APP_NAME: &str = "НЕБОЩИТ";
 
 #[derive(Parser)]
 #[command(version, about = "A number-guessing game")]
@@ -61,14 +61,14 @@ fn main() {
       cx.set_app_identity(APP_ID, APP_NAME);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
-      let bounds = Bounds::centered(None, size(px(480.0), px(750.0)), cx);
+      let bounds = Bounds::centered(None, size(px(466.0), px(912.0)), cx);
       #[cfg(target_os = "linux")]
       let window_icon = window_icon();
       #[cfg(not(target_os = "linux"))]
       let window_icon = None;
       let mut window_options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(440.0), px(600.0))),
+        window_min_size: Some(size(px(320.0), px(480.0))),
         show: true,
         app_id: Some(APP_ID.to_string()),
         icon: window_icon,
