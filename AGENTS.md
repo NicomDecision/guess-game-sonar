@@ -87,7 +87,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - OS locale via `sys-locale`; unknown locales fall back to English. `rust_i18n` fallback is also `en`.
 - Persisted keys stay canonical English (`Level::stat_key()`, `"Custom"`); localize display only.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
-- Settings and stats live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language` and `theme` set to `null` mean "follow system".
+- Settings and stats live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
 - All three frontends have a Settings screen; the CLI exposes language only.
 - UI text always goes through `rust_i18n` keys; no hardcoded strings.
 
