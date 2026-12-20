@@ -6,7 +6,7 @@ use crate::game::{
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::i18n::Lang;
-use crate::settings::ThemePref;
+use crate::settings::{AppearancePref, ThemePref};
 use rust_i18n::t;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,8 +25,9 @@ use gpui_kit::{
   *,
 };
 use gui_theme::{
-  GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, border_strong, border_subtle, guess_echo,
-  paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
+  THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
+  paint_circle_stroke, result_target, stat_emoji, theme_preview, theme_radio, with_alpha,
 };
 
 const MONO_FONT: &str = if cfg!(target_os = "macos") {
@@ -75,6 +76,7 @@ pub struct GuessGameSonarApp {
   win_selected: usize,
   confirm_quit: bool,
   flight: Option<GuessFlight>,
+  playing_scroll: ScrollHandle,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
@@ -84,14 +86,12 @@ pub struct GuessGameSonarApp {
 impl GuessGameSonarApp {
   pub fn new(initial_level: Option<Level>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     cx.bind_keys(key_bindings());
-    // Follow the OS appearance from the first frame. Without this the palette
-    // stays on the default light theme until the user picks a theme manually.
-    Theme::sync_system_appearance(Some(window), cx);
     let start = match initial_level {
       Some(level) => playing_screen(level),
       None => Screen::Menu { selected: 0 },
     };
     let app = AppState::load(start);
+    Self::sync_appearance(app.settings.appearance, window, cx);
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
       app,
@@ -101,16 +101,14 @@ impl GuessGameSonarApp {
       win_selected: 0,
       confirm_quit: false,
       flight: None,
+      playing_scroll: ScrollHandle::new(),
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
     };
-    if let Some(theme) = this.app.settings.theme {
-      Theme::change(theme_mode(theme), None, cx);
-    }
     cx.observe_window_appearance(window, |this, window, cx| {
-      if this.app.settings.theme.is_none() {
+      if this.app.settings.appearance == AppearancePref::Auto {
         Theme::sync_system_appearance(Some(window), cx);
         cx.notify();
       }
@@ -126,6 +124,7 @@ impl GuessGameSonarApp {
       return;
     }
     let target = playing_screen(level);
+    self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.win_selected = 0;
     // Replaying from the win/loss modal refreshes the play screen in place;
     // only moving from the menu runs the radar morph.
@@ -228,12 +227,30 @@ impl GuessGameSonarApp {
     cx.notify();
   }
 
-  fn set_theme(&mut self, theme: Option<ThemePref>, window: &mut Window, cx: &mut Context<Self>) {
-    self.app.set_theme(theme);
-    match theme {
-      Some(theme) => Theme::change(theme_mode(theme), None, cx),
-      None => Theme::sync_system_appearance(Some(window), cx),
+  fn set_appearance(
+    &mut self,
+    appearance: AppearancePref,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    if self.app.settings.appearance == appearance {
+      return;
     }
+    self.app.set_appearance(appearance);
+    Self::sync_appearance(appearance, window, cx);
+    cx.notify();
+  }
+
+  fn sync_appearance(appearance: AppearancePref, window: &mut Window, cx: &mut Context<Self>) {
+    if let Some(mode) = appearance_override(appearance) {
+      Theme::change(mode, None, cx);
+    } else {
+      Theme::sync_system_appearance(Some(window), cx);
+    }
+  }
+
+  fn set_theme(&mut self, theme: ThemePref, cx: &mut Context<Self>) {
+    self.app.set_theme(theme);
     cx.notify();
   }
 
@@ -385,7 +402,7 @@ impl Render for GuessGameSonarApp {
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
+    let palette = GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark);
 
     if let Some(flight) = &mut self.flight
       && flight.to.is_none()

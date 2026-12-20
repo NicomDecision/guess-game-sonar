@@ -1,6 +1,7 @@
 use gpui::{App, Image, ImageFormat, ImageSource, RenderImage, SharedString, SvgRenderer, img};
 use gpui_kit::component::{
   FocusableExt, IndexPath, Sizable, Size,
+  button::{Button, ButtonVariants},
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 use std::sync::{Arc, OnceLock};
@@ -136,6 +137,7 @@ impl MobileGuessGameSonar {
         .text_color(rgb(palette.foreground))
         .child(label)
     };
+    let control_height = MIN_TOUCH_SIZE + 4.0;
     let language_label = t!("settings.language").to_string();
     let language_row = div()
       .flex()
@@ -147,8 +149,8 @@ impl MobileGuessGameSonar {
         div()
           .flex_1()
           .min_w(px(0.0))
-          .max_w(px(256.0))
-          .h(px(MIN_TOUCH_SIZE))
+          .max_w(px(180.0))
+          .h(px(control_height))
           .child(
             Select::new(&self.language_picker)
               .id("m-language-picker")
@@ -156,95 +158,150 @@ impl MobileGuessGameSonar {
               .icon(mobile_icon(IconName::ChevronDown))
               .with_size(Size::Large)
               .focus_ring(false)
-              .h(px(MIN_TOUCH_SIZE))
+              .h(px(control_height))
               .text_sm()
+              .rounded(px(8.0))
               .text_color(rgb(palette.foreground))
               .bg(rgb(palette.surface))
               .border_color(rgba(border_subtle(palette.muted))),
           ),
       );
 
-    let preview_panel = |preview: GuiPalette| {
-      div()
-        .flex()
-        .flex_1()
-        .min_w(px(0.0))
-        .items_center()
-        .justify_center()
-        .child(
-          div()
-            .size(px(26.0))
-            .rounded_full()
-            .border_1()
-            .border_color(rgb(preview.accent))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(div().size(px(5.0)).rounded_full().bg(rgb(preview.accent))),
-        )
-    };
-    let theme_tile = |(theme, key): (Option<ThemePref>, &str)| {
-      let selected = self.app.settings.theme == theme;
-      let preview_palette = GuiPalette::for_theme(theme, false);
-      let preview = div()
-        .relative()
-        .flex()
-        .h(px(52.0))
-        .rounded(px(5.0))
-        .overflow_hidden()
-        .bg(rgb(preview_palette.background))
-        .when(theme.is_none(), |preview| {
-          preview.child(crate::gui_theme::system_preview_split())
-        })
-        .child(preview_panel(preview_palette))
-        .when(theme.is_none(), |preview| {
-          preview.child(preview_panel(GuiPalette::new(true)))
-        });
+    let theme_tile = |(theme, key): (ThemePref, &str)| {
+      let selected = self.app.settings.theme.unwrap_or_default() == theme;
       div()
         .id(key.to_owned())
         .flex()
         .flex_col()
         .flex_1()
         .min_w(px(0.0))
+        .max_w(px(THEME_PREVIEW_MAX_WIDTH))
         .gap(px(6.0))
-        .p(px(6.0))
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(if selected {
-          rgb(palette.accent)
-        } else {
-          rgba(border_subtle(palette.muted))
-        })
-        .bg(rgb(palette.surface))
-        .child(preview)
+        .on_click(cx.listener(move |this, _, _, cx| this.set_theme(theme, cx)))
         .child(
           div()
             .flex()
-            .items_start()
-            .justify_between()
-            .gap(px(2.0))
-            .child(section_label(t!(key).to_string()).min_w(px(0.0)))
-            .when(selected, |label| {
-              label.child(
-                div()
-                  .flex_none()
-                  .text_xs()
-                  .text_color(rgb(palette.accent))
-                  .child("✓"),
-              )
-            }),
+            .items_center()
+            .min_h(px(36.0))
+            .gap(px(6.0))
+            .child(theme_radio(selected, palette))
+            .child(
+              div()
+                .min_w(px(0.0))
+                .font_family(MONO_FONT)
+                .text_xs()
+                .font_weight(FontWeight::BOLD)
+                .text_color(rgb(if selected {
+                  palette.foreground
+                } else {
+                  palette.muted
+                }))
+                .child(t!(key).to_string()),
+            ),
         )
-        .on_click(cx.listener(move |this, _, window, cx| this.set_theme(theme, window, cx)))
+        .child(
+          div()
+            .relative()
+            .w_full()
+            .aspect_ratio(THEME_PREVIEW_RATIO)
+            .rounded(px(8.0))
+            .overflow_hidden()
+            .border_1()
+            .border_color(if selected {
+              rgb(palette.accent)
+            } else {
+              rgba(border_subtle(palette.muted))
+            })
+            .child(theme_preview(theme)),
+        )
     };
+    let selected_index = APPEARANCE_OPTIONS
+      .iter()
+      .position(|(appearance, _)| *appearance == self.app.settings.appearance)
+      .unwrap_or(0);
+    let indicator = div()
+      .absolute()
+      .top(px(1.0))
+      .w(px(57.0))
+      .h(px(control_height - 4.0))
+      .rounded(px(6.0))
+      .border_1()
+      .border_color(rgba(with_alpha(palette.foreground, 0x30)))
+      .bg(rgba(with_alpha(palette.foreground, 0x20)));
+    let indicator = if cx.reduce_motion() {
+      indicator
+        .left(px(1.0 + selected_index as f32 * 59.0))
+        .into_any_element()
+    } else {
+      indicator
+        .with_spring(
+          "appearance-indicator",
+          gpui::SpringAnimation::new(gpui::SpringConfig::new(320.0, 34.0, 1.0))
+            .to(1.0 + selected_index as f32 * 59.0),
+          |indicator, left| indicator.left(px(left)),
+        )
+        .into_any_element()
+    };
+    let appearance_switcher = div()
+      .relative()
+      .flex()
+      .items_center()
+      .gap(px(2.0))
+      .p(px(1.0))
+      .rounded(px(8.0))
+      .border_1()
+      .border_color(rgba(border_subtle(palette.muted)))
+      .bg(rgb(palette.surface))
+      .child(indicator)
+      .children(
+        APPEARANCE_OPTIONS
+          .iter()
+          .enumerate()
+          .map(|(index, (appearance, key))| {
+            let appearance = *appearance;
+            let key = *key;
+            let selected = selected_index == index;
+            Button::new(key)
+              .ghost()
+              .toggled(selected)
+              .label(t!(key).to_string())
+              .h(px(control_height - 4.0))
+              .w(px(57.0))
+              .px(px(4.0))
+              .rounded(px(6.0))
+              .border_1()
+              .border_color(rgba(0))
+              .bg(rgba(0))
+              .text_xs()
+              .font_weight(FontWeight::SEMIBOLD)
+              .text_color(rgb(if selected {
+                palette.foreground
+              } else {
+                palette.muted
+              }))
+              .on_click(
+                cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
+              )
+          }),
+      );
     let theme_grid = div()
       .flex()
       .flex_col()
-      .gap(px(8.0))
+      .gap(px(10.0))
       .pt(px(12.0))
       .border_t_1()
       .border_color(rgba(border_subtle(palette.muted)))
-      .child(section_label(t!("settings.theme").to_string()))
-      .children(THEME_OPTIONS.chunks(3).map(|row| {
+      .child(
+        div()
+          .flex()
+          .flex_wrap()
+          .items_center()
+          .justify_between()
+          .gap(px(8.0))
+          .child(section_label(t!("settings.theme").to_string()))
+          .child(appearance_switcher),
+      )
+      .children(THEME_OPTIONS.chunks(2).map(|row| {
         div()
           .flex()
           .gap(px(8.0))

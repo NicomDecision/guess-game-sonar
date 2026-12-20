@@ -38,7 +38,7 @@ Data directory: `$XDG_DATA_HOME/guess-game-sonar`, else `~/.guess-game-sonar`.
 
 | File | Content |
 | --- | --- |
-| `settings.json` | language, theme; `null` follows the system |
+| `settings.json` | language (`null` follows the system), theme pair (`null` uses Abyss / Arctic) |
 | `stats.json` | streaks, per-level played/won/best attempts |
 
 - Only `src/settings.rs` writes them: temp file, then rename.
@@ -54,7 +54,7 @@ Data directory: `$XDG_DATA_HOME/guess-game-sonar`, else `~/.guess-game-sonar`.
 
 ## Themes
 
-Seven `ThemePref` values; `None` follows the system. Colours come from `GuiPalette`, raw hex only for text on an accent fill. A test checks 4.5:1 contrast on every surface of every theme.
+Four `ThemePref` pairs reuse the eight palettes in `GuiPalette`. Auto follows the OS appearance; Dark and Light override it independently of the selected pair. Legacy palette ids still load as their corresponding pair. Contrast tests cover both appearances.
 
 ## Version badge
 

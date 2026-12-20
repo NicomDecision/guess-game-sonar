@@ -4,11 +4,12 @@ use crate::game::{
   GuessDirection, Level, Step, step_attempts, step_max, step_min,
 };
 use crate::gui_theme::{
-  GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, border_strong, border_subtle, guess_echo,
-  paint_circle_stroke, result_target, stat_emoji, theme_mode, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
+  THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
+  paint_circle_stroke, result_target, stat_emoji, theme_preview, theme_radio, with_alpha,
 };
 use crate::i18n::Lang;
-use crate::settings::ThemePref;
+use crate::settings::{AppearancePref, ThemePref};
 use gpui::{
   AnimationExt, AssetSource, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla,
   PathBuilder, Pixels, Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba,
@@ -94,10 +95,9 @@ impl MobileGuessGameSonar {
 
   // Entry point for tests: run against an `AppState` built on explicit paths.
   fn with_app(app: AppState, window: &mut Window, cx: &mut Context<Self>) -> Self {
-    if let Some(theme) = app.settings.theme {
-      Theme::change(theme_mode(theme), None, cx);
+    if let Some(mode) = appearance_override(app.settings.appearance) {
+      Theme::change(mode, None, cx);
     }
-
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
       app,
@@ -121,13 +121,15 @@ impl MobileGuessGameSonar {
     );
     #[cfg(any(target_os = "ios", feature = "test-support"))]
     cx.observe_global::<crate::IosPreferences>(|this, cx| {
-      let preferences = *cx.global::<crate::IosPreferences>();
-      this.sync_ios_appearance(preferences.dark, cx);
+      if this.app.settings.appearance == AppearancePref::Auto {
+        let preferences = *cx.global::<crate::IosPreferences>();
+        Self::sync_ios_appearance(preferences.dark, cx);
+      }
     })
     .detach();
     #[cfg(not(target_os = "ios"))]
     cx.observe_window_appearance(window, |this, window, cx| {
-      if this.app.settings.theme.is_none() {
+      if this.app.settings.appearance == AppearancePref::Auto {
         Theme::sync_system_appearance(Some(window), cx);
         cx.notify();
       }
@@ -137,19 +139,17 @@ impl MobileGuessGameSonar {
   }
 
   #[cfg(any(target_os = "ios", feature = "test-support"))]
-  fn sync_ios_appearance(&self, dark: bool, cx: &mut Context<Self>) {
-    if self.app.settings.theme.is_none() {
-      Theme::change(
-        if dark {
-          ThemeMode::Dark
-        } else {
-          ThemeMode::Light
-        },
-        None,
-        cx,
-      );
-      cx.notify();
-    }
+  fn sync_ios_appearance(dark: bool, cx: &mut Context<Self>) {
+    Theme::change(
+      if dark {
+        ThemeMode::Dark
+      } else {
+        ThemeMode::Light
+      },
+      None,
+      cx,
+    );
+    cx.notify();
   }
 
   fn start_game(&mut self, level: Level, cx: &mut Context<Self>) {
@@ -268,19 +268,31 @@ impl MobileGuessGameSonar {
     cx.notify();
   }
 
-  fn set_theme(&mut self, theme: Option<ThemePref>, window: &mut Window, cx: &mut Context<Self>) {
-    self.app.set_theme(theme);
-    match theme {
-      Some(theme) => Theme::change(theme_mode(theme), None, cx),
-      None => {
-        #[cfg(any(target_os = "ios", feature = "test-support"))]
-        if let Some(preferences) = cx.try_global::<crate::IosPreferences>().copied() {
-          self.sync_ios_appearance(preferences.dark, cx);
-          return;
-        }
-        Theme::sync_system_appearance(Some(window), cx);
-      }
+  fn set_appearance(
+    &mut self,
+    appearance: AppearancePref,
+    window: &mut Window,
+    cx: &mut Context<Self>,
+  ) {
+    if self.app.settings.appearance == appearance {
+      return;
     }
+    self.app.set_appearance(appearance);
+    if let Some(mode) = appearance_override(appearance) {
+      Theme::change(mode, None, cx);
+    } else {
+      #[cfg(any(target_os = "ios", feature = "test-support"))]
+      if let Some(preferences) = cx.try_global::<crate::IosPreferences>().copied() {
+        Self::sync_ios_appearance(preferences.dark, cx);
+        return;
+      }
+      Theme::sync_system_appearance(Some(window), cx);
+    }
+    cx.notify();
+  }
+
+  fn set_theme(&mut self, theme: ThemePref, cx: &mut Context<Self>) {
+    self.app.set_theme(theme);
     cx.notify();
   }
 
@@ -402,7 +414,7 @@ impl Render for MobileGuessGameSonar {
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.app.settings.theme, dark);
+    let palette = GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark);
 
     if let Some(flight) = &mut self.flight
       && flight.to.is_none()

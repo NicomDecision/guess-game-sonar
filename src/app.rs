@@ -3,7 +3,7 @@
 
 use crate::game::{CUSTOM_KEY, GameState, GuessResult, Level, PlayerStats, default_stats_path};
 use crate::i18n::{self, Lang};
-use crate::settings::{Settings, ThemePref, default_settings_path};
+use crate::settings::{AppearancePref, Settings, ThemePref, default_settings_path};
 use rust_i18n::t;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -329,8 +329,13 @@ impl AppState {
     i18n::apply(language);
   }
 
-  pub fn set_theme(&mut self, theme: Option<ThemePref>) {
-    self.settings.theme = theme;
+  pub fn set_theme(&mut self, theme: ThemePref) {
+    self.settings.theme = Some(theme);
+    self.persist_settings();
+  }
+
+  pub fn set_appearance(&mut self, appearance: AppearancePref) {
+    self.settings.appearance = appearance;
     self.persist_settings();
   }
 
