@@ -1,9 +1,8 @@
 use rand::RngExt;
 use rand::seq::SliceRandom;
 use rust_i18n::t;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+
+pub mod mission;
 
 // Custom-range setup: every frontend steps through these so they cannot drift.
 pub const CUSTOM_DEFAULT_MIN: u8 = 1;
@@ -166,8 +165,6 @@ pub struct GameState {
   pub attempts: usize,
   pub guesses: Vec<u8>,
   pub max_attempts: Option<usize>,
-  pub hint_used: bool,
-  pub hint_text: Option<String>,
   buttons: Vec<u8>,
 }
 
@@ -181,7 +178,13 @@ impl GameState {
     let max = max.max(min.saturating_add(1));
     let max_attempts = max_attempts.map(|a| a.max(1));
     let secret = rand::rng().random_range(min..=max);
-    let mut state = Self {
+    let mut state = Self::with_secret(min, max, secret, max_attempts);
+    state.buttons = state.build_buttons();
+    state
+  }
+
+  fn with_secret(min: u8, max: u8, secret: u8, max_attempts: Option<usize>) -> Self {
+    Self {
       secret,
       min,
       max,
@@ -190,31 +193,13 @@ impl GameState {
       attempts: 0,
       guesses: Vec::new(),
       max_attempts,
-      hint_used: false,
-      hint_text: None,
       buttons: Vec::new(),
-    };
-    state.buttons = state.build_buttons();
-    state
+    }
   }
 
   // Fresh game with the same bounds and attempt limit (used for replay).
   pub fn restart(&self) -> Self {
     Self::new_custom(self.min, self.max, self.max_attempts)
-  }
-
-  pub fn use_hint(&mut self) -> Option<&str> {
-    if self.hint_used {
-      return None;
-    }
-    self.hint_used = true;
-    let parity = if self.secret.is_multiple_of(2) {
-      t!("hint.even").to_string()
-    } else {
-      t!("hint.odd").to_string()
-    };
-    self.hint_text = Some(t!("hint.text", parity = parity).to_string());
-    self.hint_text.as_deref()
   }
 
   // Hard (max > 50) offers 20 choices per turn, other wide levels 10.
@@ -226,17 +211,17 @@ impl GameState {
     }
   }
 
-  // Buttons the player may pick this turn. Small ranges (<= 10) show all
-  // numbers; wider levels show a random subset with the secret always included.
+  // Sample from the original range, always including the secret.
   fn build_buttons(&self) -> Vec<u8> {
-    if self.max.saturating_sub(self.min) < 10 {
-      return (self.min..=self.max).collect();
-    }
+    self.build_buttons_with(&mut rand::rng())
+  }
+
+  fn build_buttons_with(&self, rng: &mut impl rand::Rng) -> Vec<u8> {
     let count = self.button_count();
     let mut candidates: Vec<u8> = (self.min..=self.max)
-      .filter(|n| *n != self.secret && !self.guesses.contains(n))
+      .filter(|n| *n != self.secret)
       .collect();
-    candidates.shuffle(&mut rand::rng());
+    candidates.shuffle(rng);
     let mut buttons = Vec::with_capacity(count);
     buttons.push(self.secret);
     buttons.extend(candidates.into_iter().take(count - 1));
@@ -249,6 +234,14 @@ impl GameState {
   }
 
   pub fn guess(&mut self, n: u8) -> GuessResult {
+    let result = self.record_guess(n);
+    if !matches!(result, GuessResult::OutOfRange | GuessResult::Won { .. }) && !self.won() {
+      self.buttons = self.build_buttons();
+    }
+    result
+  }
+
+  fn record_guess(&mut self, n: u8) -> GuessResult {
     if n < self.min || n > self.max {
       return GuessResult::OutOfRange;
     }
@@ -277,7 +270,6 @@ impl GameState {
       } else {
         self.max_bound = self.max_bound.min(n.saturating_sub(1));
       }
-      self.buttons = self.build_buttons();
       if self
         .max_attempts
         .is_some_and(|limit| self.attempts >= limit)
@@ -359,63 +351,6 @@ impl GameState {
     let span = f32::from(self.max.saturating_sub(self.min).max(1));
     f32::from(value.saturating_sub(self.min)) / span
   }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct LevelStats {
-  pub games_played: u32,
-  pub games_won: u32,
-  pub best_attempts: Option<usize>,
-}
-
-impl LevelStats {
-  pub fn win_rate_pct(&self) -> u32 {
-    if self.games_played == 0 {
-      return 0;
-    }
-    (u64::from(self.games_won) * 100 / u64::from(self.games_played)) as u32
-  }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct PlayerStats {
-  pub current_streak: u32,
-  pub best_streak: u32,
-  pub by_level: HashMap<String, LevelStats>,
-}
-
-impl PlayerStats {
-  pub fn record_win(&mut self, level_key: &str, attempts: usize) {
-    self.current_streak += 1;
-    self.best_streak = self.best_streak.max(self.current_streak);
-    let entry = self.by_level.entry(level_key.to_string()).or_default();
-    entry.games_played += 1;
-    entry.games_won += 1;
-    entry.best_attempts = Some(match entry.best_attempts {
-      Some(best) => best.min(attempts),
-      None => attempts,
-    });
-  }
-
-  pub fn record_loss(&mut self, level_key: &str) {
-    self.current_streak = 0;
-    let entry = self.by_level.entry(level_key.to_string()).or_default();
-    entry.games_played += 1;
-  }
-
-  pub fn load(path: &Path) -> Self {
-    crate::settings::read_json(path)
-  }
-
-  pub fn save(&self, path: &Path) {
-    crate::settings::write_json(path, self);
-  }
-}
-
-pub fn default_stats_path() -> Option<PathBuf> {
-  let dir = crate::settings::data_dir("guess-game-sonar")?;
-  crate::settings::migrate_legacy_file("stats.json");
-  Some(dir.join("stats.json"))
 }
 
 #[cfg(test)]

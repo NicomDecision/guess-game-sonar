@@ -1,10 +1,16 @@
+use gpui_kit::prelude::FluentBuilder;
+
 use gpui_kit::component::{
-  FocusableExt, IndexPath, Sizable, Size,
+  Disableable, FocusableExt, IndexPath, Sizable, Size,
   button::{Button, ButtonCustomVariant, ButtonVariants},
+  menu::{DropdownMenu, PopupMenuItem},
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 
+use super::gui_theme::on_fill_color;
+use super::gui_theme::{MissionIcon, mission_icon};
 use super::*;
+use crate::game::mission::Movement;
 use crate::i18n::{language_option_icon, language_option_label};
 
 #[derive(Clone)]
@@ -77,39 +83,32 @@ impl GuessGameSonarApp {
   pub(super) fn render_settings(&self, palette: GuiPalette, cx: &mut Context<Self>) -> AnyElement {
     let section_label = |label: String| {
       div()
-        .font_family(MONO_FONT)
-        .text_xs()
+        .text_size(px(15.0))
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(palette.foreground))
         .child(label)
     };
-    let control_height = 32.0;
+    let control_height = 46.0;
     let language_label = t!("settings.language").to_string();
     let language_row = div()
       .flex()
-      .items_center()
-      .justify_between()
-      .gap(px(12.0))
-      .child(section_label(language_label.clone()).flex_none())
+      .flex_col()
+      .gap(px(6.0))
+      .child(section_label(language_label.clone()))
       .child(
-        div()
-          .flex_1()
-          .min_w(px(0.0))
-          .max_w(px(180.0))
-          .h(px(control_height))
-          .child(
-            Select::new(&self.language_picker)
-              .id("language-picker")
-              .accessibility_label(language_label)
-              .with_size(Size::Medium)
-              .focus_ring(false)
-              .h(px(control_height))
-              .text_sm()
-              .rounded(px(8.0))
-              .text_color(rgb(palette.foreground))
-              .bg(rgb(palette.surface))
-              .border_color(rgba(border_subtle(palette.muted))),
-          ),
+        div().w_full().min_w(px(0.0)).h(px(control_height)).child(
+          Select::new(&self.language_picker)
+            .id("language-picker")
+            .accessibility_label(language_label)
+            .with_size(Size::Medium)
+            .focus_ring(false)
+            .h(px(control_height))
+            .text_sm()
+            .rounded(px(8.0))
+            .text_color(rgb(palette.foreground))
+            .bg(rgb(palette.surface))
+            .border_color(rgba(border_subtle(palette.muted))),
+        ),
       );
 
     let theme_tile = |(theme, key): (ThemePref, &str)| {
@@ -121,7 +120,15 @@ impl GuessGameSonarApp {
         .flex_col()
         .flex_1()
         .min_w(px(0.0))
-        .max_w(px(THEME_PREVIEW_MAX_WIDTH))
+        .p(px(10.0))
+        .min_h(px(82.0))
+        .bg(rgb(palette.surface))
+        .border_1()
+        .border_color(if selected {
+          rgb(palette.accent)
+        } else {
+          rgba(border_subtle(palette.muted))
+        })
         .rounded(px(8.0))
         .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
         .gap(px(6.0))
@@ -130,113 +137,58 @@ impl GuessGameSonarApp {
           div()
             .flex()
             .items_center()
-            .min_h(px(36.0))
-            .gap(px(6.0))
-            .child(theme_radio(selected, palette))
+            .justify_between()
             .child(
               div()
-                .min_w(px(0.0))
-                .font_family(MONO_FONT)
-                .text_xs()
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(if selected {
-                  palette.foreground
-                } else {
-                  palette.muted
-                }))
-                .child(t!(key).to_string()),
-            ),
+                .w(px(THEME_PREVIEW_MAX_WIDTH))
+                .aspect_ratio(THEME_PREVIEW_RATIO)
+                .child(theme_preview(theme)),
+            )
+            .child(theme_radio(selected, palette)),
         )
         .child(
           div()
-            .relative()
-            .w_full()
-            .aspect_ratio(THEME_PREVIEW_RATIO)
-            .rounded(px(8.0))
-            .overflow_hidden()
-            .border_1()
-            .border_color(if selected {
-              rgb(palette.accent)
-            } else {
-              rgba(border_subtle(palette.muted))
-            })
-            .child(theme_preview(theme)),
+            .min_w(px(0.0))
+            .text_sm()
+            .text_color(rgb(palette.foreground))
+            .child(t!(key).to_string()),
         )
-    };
-    // The indicator and buttons must use the same segment width.
-    const SEGMENT_WIDTH: f32 = 72.0;
-    const SEGMENT_GAP: f32 = 2.0;
-    let selected_index = APPEARANCE_OPTIONS
-      .iter()
-      .position(|(appearance, _)| *appearance == self.app.settings.appearance)
-      .unwrap_or(0);
-    let indicator = div()
-      .absolute()
-      .top(px(1.0))
-      .w(px(SEGMENT_WIDTH))
-      .h(px(control_height - 4.0))
-      .rounded(px(6.0))
-      .border_1()
-      .border_color(rgba(with_alpha(palette.foreground, 0x30)))
-      .bg(rgba(with_alpha(palette.foreground, 0x20)));
-    let indicator = if cx.reduce_motion() {
-      indicator
-        .left(px(
-          1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP),
-        ))
-        .into_any_element()
-    } else {
-      indicator
-        .with_spring(
-          "appearance-indicator",
-          gpui::SpringAnimation::new(gpui::SpringConfig::new(320.0, 34.0, 1.0))
-            .to(1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP)),
-          |indicator, left| indicator.left(px(left)),
-        )
-        .into_any_element()
     };
     let appearance_switcher = div()
-      .relative()
+      .w_full()
       .flex()
       .items_center()
-      .gap(px(SEGMENT_GAP))
-      .p(px(1.0))
-      .rounded(px(8.0))
+      .p(px(2.0))
+      .rounded(px(12.0))
       .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
+      .border_color(rgba(border_strong(palette.muted)))
       .bg(rgb(palette.surface))
-      .child(indicator)
-      .children(
-        APPEARANCE_OPTIONS
-          .iter()
-          .enumerate()
-          .map(|(index, (appearance, key))| {
-            let appearance = *appearance;
-            let key = *key;
-            let selected = selected_index == index;
-            Button::new(key)
-              .custom(ButtonCustomVariant::new(cx).hover(rgba(accent_soft(palette.accent)).into()))
-              .toggled(selected)
-              .label(t!(key).to_string())
-              .h(px(control_height - 4.0))
-              .w(px(SEGMENT_WIDTH))
-              .px(px(4.0))
-              .rounded(px(6.0))
-              .border_1()
-              .border_color(rgba(0))
-              .bg(rgba(0))
-              .text_xs()
-              .font_weight(FontWeight::SEMIBOLD)
-              .text_color(rgb(if selected {
-                palette.foreground
-              } else {
-                palette.muted
-              }))
-              .on_click(
-                cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
-              )
-          }),
-      );
+      .children(APPEARANCE_OPTIONS.map(|(appearance, key)| {
+        let selected = self.app.settings.appearance == appearance;
+        Button::new(key)
+          .ghost()
+          .toggled(selected)
+          .label(t!(key).to_string())
+          .h(px(44.0))
+          .flex_1()
+          .min_w(px(0.0))
+          .px(px(2.0))
+          .rounded(px(10.0))
+          .text_sm()
+          .bg(if selected {
+            rgba(with_alpha(palette.accent, 0xff))
+          } else {
+            rgba(0)
+          })
+          .text_color(rgb(if selected {
+            on_fill_color(palette.accent)
+          } else {
+            palette.foreground
+          }))
+          .on_click(
+            cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
+          )
+      }));
     let theme_grid = div()
       .flex()
       .flex_col()
@@ -244,16 +196,7 @@ impl GuessGameSonarApp {
       .pt(px(12.0))
       .border_t_1()
       .border_color(rgba(border_subtle(palette.muted)))
-      .child(
-        div()
-          .flex()
-          .flex_wrap()
-          .items_center()
-          .justify_between()
-          .gap(px(8.0))
-          .child(section_label(t!("settings.theme").to_string()))
-          .child(appearance_switcher),
-      )
+      .child(section_label(t!("settings.theme").to_string()))
       .children(THEME_OPTIONS.chunks(2).map(|row| {
         div()
           .flex()
@@ -261,39 +204,56 @@ impl GuessGameSonarApp {
           .children(row.iter().copied().map(theme_tile))
       }));
 
-    let back =
-      shell::back_button("settings-back", palette).on_click(cx.listener(|this, _, window, cx| {
-        this.close_settings(window, cx);
-      }));
+    let back = panel_back("settings-back", palette).on_click(cx.listener(|this, _, window, cx| {
+      this.close_settings(window, cx);
+    }));
 
-    div()
-      .id("settings-scroll")
-      .size_full()
-      .min_h(px(0.0))
-      .overflow_y_scroll()
-      .flex()
-      .flex_col()
-      .items_center()
-      .py(px(16.0))
-      .px(px(20.0))
+    panel_scroll("settings-scroll")
       .child(
-        div()
-          .w_full()
-          .flex()
-          .flex_col()
-          .flex_none()
-          .gap(px(14.0))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_lg()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.accent))
-              .child(t!("settings.title").to_string()),
-          )
+        panel_column()
+          .child(panel_heading(
+            palette,
+            t!("settings.title").to_string(),
+            back,
+          ))
           .child(language_row)
+          .child(appearance_switcher)
           .child(theme_grid)
-          .child(div().flex().child(back)),
+          .child(
+            div().flex().flex_col().children(
+              [
+                ("settings.ambient_sound", self.app.settings.ambient_sound),
+                ("settings.sound_effects", self.app.settings.audio_enabled),
+                ("settings.reduced_motion", self.app.settings.reduced_motion),
+              ]
+              .map(|(id, enabled)| {
+                use crate::audio::Availability;
+
+                let audio = id != "settings.reduced_motion";
+                let label = t!(id).to_string();
+                let status = self.app.audio_availability();
+                let suffix = match status {
+                  Availability::Checking if audio => Some("settings.audio_checking"),
+                  Availability::Unavailable if audio => Some("settings.audio_unavailable"),
+                  _ => None,
+                };
+                let label = suffix.map_or(label.clone(), |key| format!("{label} · {}", t!(key)));
+                switch_row(id, label, enabled && suffix.is_none(), palette, cx)
+                  .disabled(suffix.is_some())
+                  .on_click(cx.listener(move |this, _, _, cx| {
+                    if audio {
+                      this
+                        .app
+                        .toggle_audio_setting(id == "settings.ambient_sound");
+                    } else {
+                      this.app.settings.reduced_motion = !enabled;
+                      this.app.persist_settings();
+                    }
+                    cx.notify();
+                  }))
+              }),
+            ),
+          ),
       )
       .into_any_element()
   }
@@ -301,188 +261,306 @@ impl GuessGameSonarApp {
   pub(super) fn render_custom_setup(
     &self,
     palette: GuiPalette,
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
+    config: MissionConfig,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    type StepperAction = Box<dyn Fn(&mut GuessGameSonarApp, &mut Context<GuessGameSonarApp>)>;
-    let stepper = |id_dec: &'static str,
-                   id_inc: &'static str,
-                   label: String,
-                   val: String,
-                   on_dec: StepperAction,
-                   on_inc: StepperAction| {
+    let back = panel_back("custom-back", palette)
+      .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
+    let fill = rgb(palette.accent).into();
+    let start = Button::new("custom-start")
+      .custom(
+        ButtonCustomVariant::new(cx)
+          .color(fill)
+          .hover(fill)
+          .active(fill)
+          .foreground(rgb(on_fill_color(palette.accent)).into()),
+      )
+      .w_full()
+      .h(px(52.0))
+      .rounded(px(12.0))
+      .bg(rgb(palette.accent))
+      .text_color(rgb(on_fill_color(palette.accent)))
+      .font_weight(FontWeight::BOLD)
+      .text_lg()
+      .label(t!("custom.start").to_string())
+      .on_click(cx.listener(|this, _, window, cx| this.start_custom_game(window, cx)));
+
+    let step_button = |id, symbol| {
       div()
+        .id(id)
+        .size(px(44.0))
+        .flex_none()
         .flex()
-        .justify_between()
         .items_center()
-        .py(px(10.0))
-        .border_t_1()
-        .border_color(rgba(border_subtle(palette.muted)))
-        .font_family(MONO_FONT)
-        .text_xs()
-        .child(div().text_color(rgb(palette.muted)).child(label))
-        .child(
-          div()
-            .flex()
-            .items_center()
-            .gap(px(10.0))
-            .child(
-              div()
-                .id(id_dec)
-                .cursor_pointer()
-                .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(6.0))
-                .bg(rgb(palette.background))
-                .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
-                .text_color(rgb(palette.foreground))
-                .child("-")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  on_dec(this, cx);
-                })),
-            )
-            .child(
-              div()
-                .min_w(px(56.0))
-                .flex()
-                .justify_center()
-                .font_weight(FontWeight::BOLD)
-                .text_color(rgb(palette.accent))
-                .child(val),
-            )
-            .child(
-              div()
-                .id(id_inc)
-                .cursor_pointer()
-                .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(6.0))
-                .bg(rgb(palette.background))
-                .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
-                .text_color(rgb(palette.foreground))
-                .child("+")
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  on_inc(this, cx);
-                })),
-            ),
-        )
+        .justify_center()
+        .cursor_pointer()
+        .rounded(px(10.0))
+        .bg(rgb(palette.surface))
+        .text_size(px(22.0))
+        .text_color(rgb(palette.accent))
+        .hover(|style| style.bg(rgba(accent_soft(palette.accent))))
+        .child(symbol)
     };
 
-    let tries_label = max_attempts
-      .map(|a| a.to_string())
-      .unwrap_or_else(|| t!("common.unlimited").to_string());
+    let movement_picker = {
+      let app = cx.weak_entity();
+      let choices = [
+        Movement::Still,
+        Movement::Slow,
+        Movement::OnMiss,
+        Movement::Continuous,
+      ];
+      Button::new("custom-movement")
+        .ghost()
+        .h(px(44.0))
+        .flex_1()
+        .min_w(px(0.0))
+        .px(px(2.0))
+        .text_sm()
+        .accessibility_label(CustomField::Movement.label())
+        .label(CustomField::Movement.value(config))
+        .dropdown_menu(move |menu, _, _| choices.into_iter().fold(menu, |menu, movement| {
+          let app = app.clone();
+          let label = CustomField::Movement.value(MissionConfig { movement, ..config });
+          menu.item(PopupMenuItem::new(label).checked(movement == config.movement)
+            .on_click(move |_, _, cx| {
+              let _ = app.update(cx, |this, cx| {
+                for _ in 0..choices.len() {
+                  if !matches!(this.app.screen, Screen::CustomSetup(current) if current.movement != movement) {
+                    break;
+                  }
+                  this.app.step_custom(CustomField::Movement, Step::Up);
+                }
+                cx.notify();
+              });
+            }))
+        }))
+    };
+    let timer_switch = switch_row(
+      "custom-time-limit",
+      CustomField::TimeLimit.label(),
+      config.time_limit.is_some(),
+      palette,
+      cx,
+    )
+    .on_click(cx.listener(|this, _, _, cx| {
+      let Screen::CustomSetup(config) = this.app.screen else {
+        return;
+      };
+      if let Some(mut previous) = config.time_limit {
+        loop {
+          this.app.step_custom(CustomField::TimeLimit, Step::Down);
+          let Screen::CustomSetup(current) = this.app.screen else {
+            break;
+          };
+          let Some(next) = current.time_limit.filter(|next| *next < previous) else {
+            break;
+          };
+          previous = next;
+        }
+      } else {
+        this.app.step_custom(CustomField::TimeLimit, Step::Up);
+      }
+      cx.notify();
+    }));
+    let mut movement_picker = Some(movement_picker);
+    let mut timer_switch = Some(timer_switch);
 
-    let back =
-      shell::back_button("custom-back", palette).on_click(cx.listener(|this, _, window, cx| {
-        this.show_menu(window, cx);
-      }));
-    let start = div()
-      .id("custom-start")
-      .cursor_pointer()
-      .px(px(16.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .bg(rgb(palette.accent))
-      .hover(|s| s.underline())
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.background))
-      .child(t!("custom.start").to_string())
-      .on_click(cx.listener(move |this, _, window, cx| {
-        this.start_custom_game(min, max, max_attempts, window, cx);
-      }));
-
-    div()
-      .id("custom-scroll")
-      .size_full()
-      .min_h(px(0.0))
-      .overflow_y_scroll()
-      .flex()
-      .flex_col()
-      .items_center()
-      .py(px(16.0))
-      .px(px(20.0))
+    panel_scroll("custom-scroll")
       .child(
-        div()
-          .w_full()
-          .flex()
-          .flex_col()
-          .flex_none()
-          .gap(px(12.0))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_lg()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.accent))
-              .child(t!("custom.title").to_string()),
+        panel_column()
+          .child(panel_heading(palette, t!("custom.title").to_string(), back))
+          .children(
+            CustomField::ALL
+              .into_iter()
+              .enumerate()
+              .map(|(index, field)| {
+                let step = |direction, id, symbol| {
+                  step_button((id, index), symbol).on_click(cx.listener(move |this, _, _, cx| {
+                    this.app.step_custom(field, direction);
+                    cx.notify();
+                  }))
+                };
+                let wide = matches!(field, CustomField::Movement | CustomField::TimeLimit);
+                div()
+                  .flex()
+                  .items_center()
+                  .justify_between()
+                  .gap(px(8.0))
+                  .min_h(px(58.0))
+                  .when(wide, |row| row.flex_col().items_start())
+                  .children(match field {
+                    CustomField::TimeLimit => {
+                      timer_switch.take().map(IntoElement::into_any_element)
+                    }
+                    _ => Some(
+                      div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_sm()
+                        .child(field.label())
+                        .into_any_element(),
+                    ),
+                  })
+                  .child(
+                    div()
+                      .flex()
+                      .items_center()
+                      .justify_between()
+                      .min_w(px(146.0))
+                      .when(wide, |input| input.w_full())
+                      .rounded(px(12.0))
+                      .bg(rgb(palette.surface))
+                      .border_1()
+                      .border_color(rgba(border_strong(palette.muted)))
+                      .child(step(Step::Down, "custom-step-down", "−"))
+                      .child(
+                        if let Some(picker) = matches!(field, CustomField::Movement)
+                          .then(|| movement_picker.take())
+                          .flatten()
+                        {
+                          picker.into_any_element()
+                        } else {
+                          div()
+                            .min_w(px(56.0))
+                            .flex_1()
+                            .text_center()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(if wide { 15.0 } else { 22.0 }))
+                            .child(field.value(config))
+                            .into_any_element()
+                        },
+                      )
+                      .child(step(Step::Up, "custom-step-up", "+")),
+                  )
+              }),
           )
-          .child(stepper(
-            "min-dec",
-            "min-inc",
-            t!("custom.min").to_string(),
-            min.to_string(),
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *min = step_min(*min, *max, Step::Down);
-                cx.notify();
-              }
-            }),
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *min = step_min(*min, *max, Step::Up);
-                cx.notify();
-              }
-            }),
-          ))
-          .child(stepper(
-            "max-dec",
-            "max-inc",
-            t!("custom.max").to_string(),
-            max.to_string(),
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *max = step_max(*min, *max, Step::Down);
-                cx.notify();
-              }
-            }),
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *max = step_max(*min, *max, Step::Up);
-                cx.notify();
-              }
-            }),
-          ))
-          .child(stepper(
-            "tries-dec",
-            "tries-inc",
-            t!("custom.tries").to_string(),
-            tries_label,
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                *max_attempts = step_attempts(*max_attempts, Step::Down);
-                cx.notify();
-              }
-            }),
-            Box::new(|this, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                *max_attempts = step_attempts(*max_attempts, Step::Up);
-                cx.notify();
-              }
-            }),
-          ))
-          .child(
-            div()
-              .flex()
-              .flex_wrap()
-              .gap(px(8.0))
-              .child(start)
-              .child(back),
-          ),
+          .child(start),
       )
       .into_any_element()
   }
+}
+
+pub(super) fn panel_back(id: &'static str, palette: GuiPalette) -> Button {
+  Button::new(id)
+    .outline()
+    .size(px(44.0))
+    .flex_none()
+    .p(px(0.0))
+    .rounded(px(12.0))
+    .bg(rgb(palette.background))
+    .border_color(rgba(border_strong(palette.muted)))
+    .text_color(rgb(palette.foreground))
+    .accessibility_label(t!("common.back").to_string())
+    .child(mission_icon(MissionIcon::Back, 20.0).map_or_else(
+      || div().child("←").into_any_element(),
+      IntoElement::into_any_element,
+    ))
+}
+
+pub(super) fn panel_scroll(id: &'static str) -> gpui::Stateful<gpui::Div> {
+  div()
+    .id(id)
+    .size_full()
+    .min_h(px(0.0))
+    .overflow_y_scroll()
+    .flex()
+    .flex_col()
+    .items_center()
+    .px(px(12.0))
+    .pt(px(16.0))
+    .pb(px(16.0))
+}
+
+pub(super) fn panel_column() -> gpui::Div {
+  div()
+    .w_full()
+    .max_w(px(430.0))
+    .flex()
+    .flex_col()
+    .flex_none()
+    .gap(px(12.0))
+}
+
+pub(super) fn panel_heading(
+  palette: GuiPalette,
+  title: String,
+  back: impl IntoElement,
+) -> gpui::Div {
+  div()
+    .flex()
+    .min_h(px(50.0))
+    .items_center()
+    .gap(px(8.0))
+    .child(back)
+    .child(
+      div()
+        .flex_1()
+        .min_w(px(0.0))
+        .pb(px(8.0))
+        .border_b_1()
+        .border_color(rgb(palette.accent))
+        .text_color(rgb(palette.foreground))
+        .text_center()
+        .font_family("Neboshchyt Pixel")
+        .text_size(px(23.0))
+        .child(title),
+    )
+}
+
+fn switch_row(
+  id: &'static str,
+  label: String,
+  enabled: bool,
+  palette: GuiPalette,
+  cx: &App,
+) -> Button {
+  let track = div()
+    .flex()
+    .flex_none()
+    .items_center()
+    .w(px(48.0))
+    .h(px(26.0))
+    .px(px(3.0))
+    .rounded_full()
+    .border_1()
+    .border_color(rgb(if enabled {
+      palette.accent
+    } else {
+      palette.muted
+    }))
+    .bg(rgb(if enabled {
+      palette.accent
+    } else {
+      palette.surface
+    }))
+    .when(enabled, |track| track.justify_end())
+    .child(div().size(px(18.0)).rounded_full().bg(rgb(if enabled {
+      on_fill_color(palette.accent)
+    } else {
+      palette.muted
+    })));
+  Button::new(id)
+    .custom(ButtonCustomVariant::new(cx).foreground(rgb(palette.foreground).into()))
+    .accessibility_label(label.clone())
+    .toggled(enabled)
+    .w_full()
+    .min_h(px(44.0))
+    .h_auto()
+    .px(px(0.0))
+    .py(px(6.0))
+    .rounded_none()
+    .border_b_1()
+    .border_color(rgba(border_strong(palette.muted)))
+    .child(
+      div()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(8.0))
+        .text_size(px(15.0))
+        .child(div().min_w(px(0.0)).child(label))
+        .child(track),
+    )
 }

@@ -126,7 +126,7 @@ fn filled_modal_buttons_are_readable_in_every_theme() {
   for (theme, _) in THEME_OPTIONS {
     for system_dark in [false, true] {
       let p = GuiPalette::for_theme(theme, system_dark);
-      for fill in [p.hot, p.win] {
+      for fill in [p.accent, p.hot, p.win] {
         let ratio = contrast(on_fill_color(fill), fill);
         assert!(
           ratio >= 4.5,
@@ -134,22 +134,6 @@ fn filled_modal_buttons_are_readable_in_every_theme() {
         );
       }
     }
-  }
-}
-
-#[test]
-fn previews_rasterize_both_palettes_with_a_diagonal_split() {
-  for (theme, _) in THEME_OPTIONS {
-    let light = GuiPalette::for_theme(theme, false);
-    let dark = GuiPalette::for_theme(theme, true);
-    let image = theme_preview_image(theme);
-    let size = image.size(0);
-    let (width, height) = (size.width.0 as usize, size.height.0 as usize);
-    let pixels = image.as_bytes(0).unwrap().as_chunks::<4>().0;
-    let pixel = |y| pixels[(height * y / 112) * width + width * 115 / 240];
-    let bgra = |color: u32| [color as u8, (color >> 8) as u8, (color >> 16) as u8, 255];
-    assert_eq!(pixel(25), bgra(light.background), "{theme:?}");
-    assert_eq!(pixel(85), bgra(dark.background), "{theme:?}");
   }
 }
 
@@ -192,5 +176,50 @@ fn stat_emoji_rasterizes_in_color() {
       }
     }
     assert!(distinct.len() > 1, "emoji rasterized as a flat/blank frame");
+  }
+}
+
+#[test]
+fn every_theme_matches_bundled_design_tokens() {
+  let tokens: serde_json::Value =
+    serde_json::from_str(include_str!("../../assets/neboshchyt/theme/tokens.json")).unwrap();
+  for ((theme, _), (dark, light)) in THEME_OPTIONS.into_iter().zip([
+    ("abyss", "arctic"),
+    ("magma", "solstice"),
+    ("voltaic", "bloom"),
+    ("cypress", "glacier"),
+  ]) {
+    for (dark, name) in [(true, dark), (false, light)] {
+      let palette = GuiPalette::for_theme(theme, dark);
+      for (name_of_role, actual) in [
+        ("background", palette.background),
+        ("panel", palette.surface),
+        ("text", palette.foreground),
+        ("muted", palette.muted),
+        ("accent", palette.accent),
+        ("warning", palette.warm),
+        ("failure", palette.hot),
+        ("success", palette.win),
+      ] {
+        let expected = tokens[name][name_of_role].as_str().unwrap();
+        assert_eq!(format!("#{actual:06X}"), expected, "{name} {name_of_role}");
+      }
+    }
+  }
+}
+
+#[test]
+fn mission_panel_icons_are_available() {
+  for icon in [
+    MissionIcon::Back,
+    MissionIcon::Training,
+    MissionIcon::Patrol,
+    MissionIcon::Night,
+    MissionIcon::LastLine,
+    MissionIcon::Trophy,
+    MissionIcon::Check,
+    MissionIcon::Close,
+  ] {
+    assert!(mission_icon(icon, 24.0).is_some());
   }
 }

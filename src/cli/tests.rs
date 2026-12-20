@@ -1,234 +1,306 @@
 use super::*;
+use crate::game::mission::{Feedback, MissionLimits, MissionState, Movement};
 use ratatui::{Terminal, backend::TestBackend};
 
-fn playing(level: Level) -> Screen {
-  Screen::Playing {
-    level_key: level.stat_key().to_string(),
-    state: GameState::new(level),
-    input: String::new(),
-    message: String::new(),
-  }
+fn playing(config: MissionConfig) -> Screen {
+  let mut state = MissionState::seeded(config, MissionLimits::bundled(), 45, 1).unwrap();
+  state.start(Instant::now());
+  Screen::Mission(Box::new(Mission::from_state(state)))
 }
 
-fn test_key(screen: &mut Screen, code: KeyCode) -> bool {
-  rust_i18n::set_locale("en");
-  let mut stats = PlayerStats::default();
-  let mut settings = Settings::default();
-  handle_key(screen, &mut stats, &mut settings, None, None, code)
-}
-
-#[test]
-fn typed_guess_outside_choices_is_accepted() {
-  let mut screen = playing(Level::Medium);
-  let secret = match &screen {
-    Screen::Playing { state, .. } => state.secret,
-    _ => unreachable!(),
+fn state(screen: &Screen) -> &MissionState {
+  let Screen::Mission(mission) = screen else {
+    unreachable!()
   };
-  let guess = if secret == 1 { 2 } else { 1 };
-  for ch in guess.to_string().chars() {
-    test_key(&mut screen, KeyCode::Char(ch));
-  }
-  test_key(&mut screen, KeyCode::Enter);
-
-  match &screen {
-    Screen::Playing { state, message, .. } => {
-      assert_eq!(state.attempts, 1);
-      assert!(
-        message.as_str() == "Too high!" || message.as_str() == "Too low!",
-        "{message}"
-      );
-    }
-    _ => panic!("game should still be in progress"),
-  }
+  &mission.state
 }
 
-#[test]
-fn out_of_range_input_is_rejected() {
-  let mut screen = playing(Level::Medium);
-  for ch in "100".chars() {
-    test_key(&mut screen, KeyCode::Char(ch));
-  }
-  test_key(&mut screen, KeyCode::Enter);
-
-  match &screen {
-    Screen::Playing { state, message, .. } => {
-      assert_eq!(state.attempts, 0);
-      assert_eq!(message.as_str(), "Enter a number in range!");
-    }
-    _ => panic!("game should still be in progress"),
-  }
+fn test_key(screen: &mut Screen, stats: &mut MissionStats, code: KeyCode) -> KeyAction {
+  handle_key(screen, stats, &mut Settings::default(), None, None, code)
 }
 
-#[test]
-fn non_numeric_input_is_rejected() {
-  let mut screen = playing(Level::Easy);
-  test_key(&mut screen, KeyCode::Char('x'));
-  test_key(&mut screen, KeyCode::Enter);
-
-  match &screen {
-    Screen::Playing { state, message, .. } => {
-      assert_eq!(state.attempts, 0);
-      assert_eq!(message.as_str(), "Enter a number.");
-    }
-    _ => panic!("game should still be in progress"),
-  }
-}
-
-#[test]
-fn repeated_guess_shows_already_guessed() {
-  let mut screen = playing(Level::Easy);
-  let secret = match &screen {
-    Screen::Playing { state, .. } => state.secret,
-    _ => unreachable!(),
-  };
-  let n = if secret == 1 { 2 } else { 1 };
-  for _ in 0..2 {
-    for ch in n.to_string().chars() {
-      test_key(&mut screen, KeyCode::Char(ch));
-    }
-    test_key(&mut screen, KeyCode::Enter);
-  }
-
-  match &screen {
-    Screen::Playing { state, message, .. } => {
-      assert_eq!(state.attempts, 1);
-      assert_eq!(message.as_str(), format!("Already guessed {n}!").as_str());
-    }
-    _ => panic!("game should still be in progress"),
-  }
-}
-
-fn type_and_enter(screen: &mut Screen, n: u8) {
+fn type_and_enter(screen: &mut Screen, stats: &mut MissionStats, n: u8) -> KeyAction {
   for ch in n.to_string().chars() {
-    test_key(screen, KeyCode::Char(ch));
+    test_key(screen, stats, KeyCode::Char(ch));
   }
-  test_key(screen, KeyCode::Enter);
+  test_key(screen, stats, KeyCode::Enter)
 }
 
-// Guess distinct wrong numbers until the Medium limit of 10 is reached.
-fn exhaust_medium() -> Screen {
-  let mut screen = playing(Level::Medium);
-  let secret = match &screen {
-    Screen::Playing { state, .. } => state.secret,
-    _ => unreachable!(),
-  };
-  let wrong = (1..=50u8).filter(|n| *n != secret).take(10);
-  for n in wrong {
-    type_and_enter(&mut screen, n);
-  }
-  screen
-}
-
-#[test]
-fn exhausting_attempts_enters_lost_screen() {
-  let screen = exhaust_medium();
-  match screen {
-    Screen::Lost {
-      level_key,
-      secret,
-      attempts,
-      ..
-    } => {
-      assert_eq!(level_key, "Medium");
-      assert_eq!(attempts, 10);
-      assert!((1..=50).contains(&secret));
-    }
-    _ => panic!("game should be lost after 10 wrong guesses"),
-  }
-}
-
-#[test]
-fn lost_y_restarts_same_level() {
-  let mut screen = exhaust_medium();
-  test_key(&mut screen, KeyCode::Char('y'));
-  match screen {
-    Screen::Playing {
-      level_key, state, ..
-    } => {
-      assert_eq!(level_key, "Medium");
-      assert_eq!((state.min, state.max), (1, 50));
-      assert_eq!(state.max_attempts, Some(10));
-      assert_eq!(state.attempts, 0);
-    }
-    _ => panic!("y should restart the game"),
-  }
-}
-
-#[test]
-fn lost_custom_y_restarts_the_same_custom_range() {
-  let mut screen = Screen::CustomSetup {
-    min: 10,
-    max: 20,
-    max_attempts: Some(3),
-    field: 0,
-  };
-  test_key(&mut screen, KeyCode::Enter);
-  let secret = match &screen {
-    Screen::Playing { state, .. } => state.secret,
-    _ => panic!("Enter should start the custom round"),
-  };
-  let wrong = (10..=20u8).filter(|n| *n != secret).take(3);
-  for n in wrong {
-    type_and_enter(&mut screen, n);
-  }
-  assert!(
-    matches!(screen, Screen::Lost { .. }),
-    "three wrong guesses should end the custom round"
-  );
-
-  test_key(&mut screen, KeyCode::Char('y'));
-  match screen {
-    Screen::Playing {
-      level_key, state, ..
-    } => {
-      assert_eq!((state.min, state.max), (10, 20));
-      assert_eq!(level_key, CUSTOM_KEY);
-      assert_eq!(state.max_attempts, Some(3));
-      assert_eq!(state.attempts, 0);
-      assert_ne!(
-        (state.min, state.max),
-        (Level::Hard.min(), Level::Hard.max())
-      );
-    }
-    _ => panic!("y should restart the custom round"),
-  }
-}
-
-#[test]
-fn lost_n_returns_to_menu() {
-  let mut screen = exhaust_medium();
-  test_key(&mut screen, KeyCode::Char('n'));
-  assert!(matches!(screen, Screen::Splash { selected: 0 }));
-}
-
-#[test]
-fn version_badge_sits_in_the_bottom_right_corner() {
-  let screen = Screen::Splash { selected: 0 };
-  let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("test terminal");
+fn draw_screen(screen: &Screen, mode: DisplayMode, width: u16, height: u16) -> TestBackend {
+  let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
   terminal
     .draw(|frame| {
       draw(
         frame,
-        &screen,
-        &PlayerStats::default(),
+        screen,
+        &MissionStats::default(),
         &Settings::default(),
-        0,
+        mode,
         false,
       )
     })
-    .expect("draw the splash screen");
-  let buffer = terminal.backend().buffer();
-  let rows: Vec<String> = (0..buffer.area.height)
+    .unwrap();
+  terminal.backend().clone()
+}
+
+fn rows(backend: &TestBackend) -> Vec<String> {
+  let buffer = backend.buffer();
+  (0..buffer.area.height)
     .map(|y| {
       (0..buffer.area.width)
         .map(|x| buffer[(x, y)].symbol())
         .collect()
     })
-    .collect();
-  let row = rows
-    .iter()
-    .position(|row| row.contains(VERSION_LABEL))
-    .expect("version badge is missing");
-  assert_eq!(row as u16, buffer.area.height - 2);
-  assert!(rows[row].trim_end().ends_with(VERSION_LABEL));
+    .collect()
+}
+
+#[test]
+fn typed_guess_outside_choices_is_accepted() {
+  let mut screen = playing(MissionConfig::preset(Level::Medium));
+  let mut stats = MissionStats::default();
+  let round = state(&screen).round();
+  let guess = (round.min_bound..=round.max_bound)
+    .find(|n| !round.current_buttons().contains(n))
+    .unwrap();
+  type_and_enter(&mut screen, &mut stats, guess);
+  assert_eq!(state(&screen).history()[0].number, guess);
+  assert_eq!(state(&screen).attempts_remaining(), Some(19));
+}
+
+#[test]
+fn invalid_input_and_hint_key_do_not_consume_attempts() {
+  let mut screen = playing(MissionConfig::preset(Level::Medium));
+  let mut stats = MissionStats::default();
+  test_key(&mut screen, &mut stats, KeyCode::Char('x'));
+  test_key(&mut screen, &mut stats, KeyCode::Enter);
+  test_key(&mut screen, &mut stats, KeyCode::Char('h'));
+  type_and_enter(&mut screen, &mut stats, 100);
+  assert!(state(&screen).history().is_empty());
+  let round = state(&screen).round();
+  let guess = if round.secret > round.min {
+    round.min
+  } else {
+    round.max
+  };
+  let miss = if guess < round.secret {
+    Cue::Low
+  } else {
+    Cue::High
+  };
+  assert!(
+    matches!(type_and_enter(&mut screen, &mut stats, guess), KeyAction::Play(cue) if cue == miss)
+  );
+  assert!(matches!(
+    type_and_enter(&mut screen, &mut stats, guess),
+    KeyAction::Play(cue) if cue == miss
+  ));
+  assert_eq!(state(&screen).history().len(), 2);
+  assert_eq!(state(&screen).attempts_remaining(), Some(18));
+}
+
+#[test]
+fn hits_advance_immediately_and_share_the_attempt_budget() {
+  let mut screen = playing(MissionConfig::preset(Level::Medium));
+  let mut stats = MissionStats::default();
+  let first = state(&screen).round().secret;
+  assert!(matches!(
+    type_and_enter(&mut screen, &mut stats, first),
+    KeyAction::Play(Cue::Hit)
+  ));
+  assert_eq!(state(&screen).phase(), Phase::Playing);
+  assert_eq!(state(&screen).target_index(), 1);
+  assert_eq!(state(&screen).hits(), 1);
+  assert_eq!(state(&screen).attempts_remaining(), Some(19));
+  assert_eq!(state(&screen).history()[0].feedback, Feedback::Hit);
+  assert_eq!(stats.totals(None).completed(), 0);
+  for cue in [Cue::Hit, Cue::Win] {
+    let secret = state(&screen).round().secret;
+    assert!(
+      matches!(type_and_enter(&mut screen, &mut stats, secret), KeyAction::Play(actual) if actual == cue)
+    );
+  }
+  assert_eq!(state(&screen).phase(), Phase::Finished(Outcome::Won));
+  assert_eq!(stats.totals(Some("Medium")).won, 1);
+  assert!(!stats.record(state(&screen)));
+  test_key(&mut screen, &mut stats, KeyCode::Enter);
+  assert_eq!(state(&screen).phase(), Phase::Playing);
+  assert_eq!(state(&screen).config().stat_key(), "Medium");
+  assert_eq!(state(&screen).attempts_remaining(), Some(20));
+}
+
+#[test]
+fn partial_loss_is_rendered_recorded_once_and_retries_same_config() {
+  let config = MissionConfig {
+    level: None,
+    min: 17,
+    max: 19,
+    target_count: 2,
+    attempt_budget: Some(1),
+    time_limit: Some(Duration::from_secs(60)),
+    movement: Movement::OnMiss,
+  };
+  let mut screen = playing(config);
+  let mut stats = MissionStats::default();
+  let secret = state(&screen).round().secret;
+  type_and_enter(&mut screen, &mut stats, secret);
+  assert_eq!(
+    state(&screen).phase(),
+    Phase::Finished(Outcome::AttemptsExhausted)
+  );
+  assert_eq!(stats.totals(Some(CUSTOM_KEY)).best_hits, Some((1, 2)));
+  assert_eq!(stats.totals(None).lost, 1);
+  assert!(!stats.record(state(&screen)));
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("mission.targets_hit", hits = 1, total = 2).as_ref()));
+  assert!(rendered.contains("[X] [.]"));
+  assert!(!rendered.contains("[>]"));
+
+  test_key(&mut screen, &mut stats, KeyCode::Char('y'));
+  let retry = state(&screen).config();
+  assert_eq!(retry.stat_key(), CUSTOM_KEY);
+  assert_eq!((retry.min, retry.max), (config.min, config.max));
+  assert_eq!(retry.target_count, config.target_count);
+  assert_eq!(retry.attempt_budget, config.attempt_budget);
+  assert_eq!(retry.time_limit, config.time_limit);
+  assert_eq!(retry.movement, config.movement);
+  assert!(state(&screen).history().is_empty());
+}
+
+#[test]
+fn expired_timer_does_not_accept_a_typed_hit() {
+  let mut config = MissionConfig::preset(Level::Medium);
+  config.time_limit = Some(Duration::from_secs(1));
+  let start = Instant::now() - Duration::from_secs(2);
+  let mut mission = Mission::new(config);
+  mission.state.start(start);
+  let mut screen = Screen::Mission(Box::new(mission));
+  let mut stats = MissionStats::default();
+  let secret = state(&screen).round().secret;
+  assert!(matches!(
+    type_and_enter(&mut screen, &mut stats, secret),
+    KeyAction::Play(Cue::Fail)
+  ));
+  assert_eq!(
+    state(&screen).phase(),
+    Phase::Finished(Outcome::TimeExpired)
+  );
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("mission.time_expired").as_ref()));
+  assert!(rendered.contains(t!("mission.time_remaining", time = "00:00").as_ref()));
+  assert_eq!(stats.totals(None).lost, 1);
+  assert!(state(&screen).history().is_empty());
+}
+
+#[test]
+fn choices_render_in_five_columns_with_sprite_badges() {
+  let screen = playing(MissionConfig::preset(Level::Hard));
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
+  for group in state(&screen).round().current_buttons().chunks(5) {
+    let expected = group
+      .iter()
+      .map(|n| format!("{n:>3}"))
+      .collect::<Vec<_>>()
+      .join(" ");
+    assert!(rendered.iter().any(|row| row.contains(&expected)));
+  }
+  assert!(rendered.iter().any(|row| row.contains(['▀', '▄'])));
+}
+
+#[test]
+fn narrow_ascii_layout_keeps_choices_and_input_without_color() {
+  let mut screen = playing(MissionConfig::preset(Level::Medium));
+  test_key(
+    &mut screen,
+    &mut MissionStats::default(),
+    KeyCode::Char('7'),
+  );
+  let backend = draw_screen(&screen, DisplayMode::for_test(false), 18, 20);
+  let rendered = rows(&backend);
+  assert!(rendered.iter().any(|row| row.contains("[>]")));
+  assert!(rendered[18].contains("> 7_"));
+  for group in state(&screen).round().current_buttons().chunks(4) {
+    let expected = group
+      .iter()
+      .map(|n| format!("{n:>3}"))
+      .collect::<Vec<_>>()
+      .join(" ");
+    assert!(rendered.iter().any(|row| row.contains(&expected)));
+  }
+  assert!(
+    backend
+      .buffer()
+      .content
+      .iter()
+      .all(|cell| cell.fg == Color::Reset && cell.bg == Color::Reset)
+  );
+}
+
+#[test]
+fn custom_fields_start_a_timed_multi_target_mission_with_equal_bounds_and_no_budget() {
+  let mut screen = Screen::Splash {
+    selected: Level::ALL.len(),
+  };
+  let mut stats = MissionStats::default();
+  test_key(&mut screen, &mut stats, KeyCode::Enter);
+  for _ in 0..100 {
+    test_key(&mut screen, &mut stats, KeyCode::Right);
+  }
+  for (direction, count) in [
+    (KeyCode::Left, 1),
+    (KeyCode::Right, MissionLimits::bundled().target_capacity()),
+    (KeyCode::Left, 10),
+    (KeyCode::Right, 2),
+    (KeyCode::Right, 1),
+  ] {
+    test_key(&mut screen, &mut stats, KeyCode::Down);
+    for _ in 0..count {
+      test_key(&mut screen, &mut stats, direction);
+    }
+  }
+  test_key(&mut screen, &mut stats, KeyCode::Enter);
+  let mission = state(&screen);
+  let config = mission.config();
+  assert_eq!((config.min, config.max), (100, 100));
+  assert_eq!(
+    config.target_count,
+    MissionLimits::bundled().target_capacity()
+  );
+  assert_eq!(config.attempt_budget, None);
+  assert_eq!(config.movement, Movement::OnMiss);
+  assert_eq!(config.time_limit, Some(Duration::from_secs(5)));
+  assert_eq!(mission.round().current_buttons(), &[100]);
+}
+
+#[test]
+fn interactive_audio_preferences_start_disabled_and_toggle_independently() {
+  let mut settings = Settings::default();
+  let mut stats = MissionStats::default();
+  let mut screen = Screen::Settings {
+    selected: EFFECTS_SETTING,
+  };
+  assert!(!settings.audio_enabled && !settings.ambient_sound);
+  let mut key = |settings: &mut Settings, code| {
+    handle_key(&mut screen, &mut stats, settings, None, None, code);
+  };
+  key(&mut settings, KeyCode::Enter);
+  assert!(settings.audio_enabled && !settings.ambient_sound);
+  key(&mut settings, KeyCode::Down);
+  key(&mut settings, KeyCode::Enter);
+  assert!(settings.audio_enabled && settings.ambient_sound);
+  key(&mut settings, KeyCode::Up);
+  key(&mut settings, KeyCode::Enter);
+  assert!(!settings.audio_enabled && settings.ambient_sound);
+  assert!(matches!(
+    screen,
+    Screen::Settings {
+      selected: EFFECTS_SETTING
+    }
+  ));
+}
+
+#[test]
+fn version_badge_sits_in_the_bottom_right_corner() {
+  let screen = Screen::Splash { selected: 0 };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
+  assert!(rendered[22].trim_end().ends_with(VERSION_LABEL));
 }
