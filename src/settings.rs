@@ -4,44 +4,36 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::i18n::Lang;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThemePref {
-  // Persisted ids stay "dark"/"light" for existing settings files.
-  #[serde(rename = "dark")]
-  Abyss,
-  #[serde(rename = "light")]
-  Arctic,
-  #[serde(rename = "magma")]
-  Magma,
-  #[serde(rename = "solstice")]
-  Solstice,
-  #[serde(rename = "voltaic")]
-  Voltaic,
-  #[serde(rename = "cypress")]
-  Cypress,
-  #[serde(rename = "blossom")]
-  Blossom,
-  #[serde(rename = "glacier")]
-  Glacier,
+  // Keep the old palette ids readable. The OS now chooses brightness for each pair.
+  #[default]
+  #[serde(rename = "dark", alias = "light")]
+  AbyssArctic,
+  #[serde(rename = "magma", alias = "solstice")]
+  MagmaSolstice,
+  #[serde(rename = "voltaic", alias = "blossom")]
+  VoltaicBlossom,
+  #[serde(rename = "cypress", alias = "glacier")]
+  CypressGlacier,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppearancePref {
+  #[default]
+  Auto,
+  Dark,
+  Light,
 }
 
-impl ThemePref {
-  // Brightness is fixed per theme; GPUI still needs a matching ThemeMode.
-  pub fn is_dark(self) -> bool {
-    matches!(
-      self,
-      ThemePref::Abyss | ThemePref::Magma | ThemePref::Voltaic | ThemePref::Cypress
-    )
-  }
-}
-
-// None = follow system.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
   #[serde(default)]
   pub language: Option<Lang>,
   #[serde(default)]
   pub theme: Option<ThemePref>,
+  #[serde(default)]
+  pub appearance: AppearancePref,
 }
 
 impl Settings {
@@ -150,7 +142,8 @@ mod tests {
     let path = dir.join("settings.json");
     let settings = Settings {
       language: Some(Lang::Uk),
-      theme: Some(ThemePref::Arctic),
+      theme: Some(ThemePref::AbyssArctic),
+      appearance: AppearancePref::Dark,
     };
     settings.save(&path);
     assert_eq!(Settings::load(&path), settings);
@@ -159,6 +152,28 @@ mod tests {
     follow_system.save(&path);
     assert_eq!(Settings::load(&path), follow_system);
     let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn legacy_palette_ids_select_their_theme_pair() {
+    for (ids, pair) in [
+      (["dark", "light"], ThemePref::AbyssArctic),
+      (["magma", "solstice"], ThemePref::MagmaSolstice),
+      (["voltaic", "blossom"], ThemePref::VoltaicBlossom),
+      (["cypress", "glacier"], ThemePref::CypressGlacier),
+    ] {
+      for id in ids {
+        let settings: Settings =
+          serde_json::from_value(serde_json::json!({ "theme": id })).unwrap();
+        assert_eq!(settings.theme, Some(pair));
+        assert_eq!(settings.appearance, AppearancePref::Auto);
+      }
+      assert_eq!(serde_json::to_value(pair).unwrap(), ids[0]);
+    }
+    for json in ["{}", r#"{"theme":null}"#] {
+      let settings: Settings = serde_json::from_str(json).unwrap();
+      assert_eq!(settings.theme.unwrap_or_default(), ThemePref::AbyssArctic);
+    }
   }
 
   #[test]
@@ -187,7 +202,7 @@ mod tests {
     let path = dir.join("settings.json");
     Settings {
       language: Some(Lang::Fr),
-      theme: None,
+      ..Settings::default()
     }
     .save(&path);
 

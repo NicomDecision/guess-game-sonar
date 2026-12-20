@@ -68,6 +68,7 @@ fn main() {
       let window_icon = None;
       let mut window_options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(440.0), px(600.0))),
         show: true,
         app_id: Some(APP_ID.to_string()),
         icon: window_icon,

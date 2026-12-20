@@ -1,9 +1,10 @@
 use crate::game::Proximity;
-use crate::settings::ThemePref;
+use crate::settings::{AppearancePref, ThemePref};
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
-  Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, PathBuilder, Pixels,
-  RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, fill, img, point, px, rgba, size,
+  Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, ParentElement,
+  PathBuilder, Pixels, RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, div, fill,
+  img, point, px, rgb, rgba, size,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -70,26 +71,36 @@ pub struct GuiPalette {
   pub win: u32,
 }
 
-pub const THEME_OPTIONS: [(Option<ThemePref>, &str); 9] = [
-  (None, "settings.theme_system"),
-  (Some(ThemePref::Abyss), "settings.theme_dark"),
-  (Some(ThemePref::Arctic), "settings.theme_light"),
-  (Some(ThemePref::Magma), "settings.theme_magma"),
-  (Some(ThemePref::Solstice), "settings.theme_solstice"),
-  (Some(ThemePref::Voltaic), "settings.theme_voltaic"),
-  (Some(ThemePref::Cypress), "settings.theme_cypress"),
-  (Some(ThemePref::Blossom), "settings.theme_blossom"),
-  (Some(ThemePref::Glacier), "settings.theme_glacier"),
+pub const APPEARANCE_OPTIONS: [(AppearancePref, &str); 3] = [
+  (AppearancePref::Auto, "settings.appearance_auto"),
+  (AppearancePref::Dark, "settings.appearance_dark"),
+  (AppearancePref::Light, "settings.appearance_light"),
 ];
 
+pub fn appearance_override(appearance: AppearancePref) -> Option<ThemeMode> {
+  match appearance {
+    AppearancePref::Auto => None,
+    AppearancePref::Dark => Some(ThemeMode::Dark),
+    AppearancePref::Light => Some(ThemeMode::Light),
+  }
+}
+
+pub const THEME_OPTIONS: [(ThemePref, &str); 4] = [
+  (ThemePref::AbyssArctic, "settings.theme_abyss_arctic"),
+  (ThemePref::MagmaSolstice, "settings.theme_magma_solstice"),
+  (ThemePref::VoltaicBlossom, "settings.theme_voltaic_blossom"),
+  (ThemePref::CypressGlacier, "settings.theme_cypress_glacier"),
+];
+
+pub const THEME_PREVIEW_MAX_WIDTH: f32 = 240.0;
+pub const THEME_PREVIEW_RATIO: f32 = 240.0 / 112.0;
+
 impl GuiPalette {
-  /// Palette for a settings theme; `None` follows the system light/dark.
-  pub fn for_theme(theme: Option<ThemePref>, system_dark: bool) -> Self {
-    match theme {
-      None => Self::new(system_dark),
-      Some(ThemePref::Abyss) => Self::new(true),
-      Some(ThemePref::Arctic) => Self::new(false),
-      Some(ThemePref::Magma) => Self {
+  /// Resolves the selected theme pair to the current light or dark appearance.
+  pub fn for_theme(theme: ThemePref, system_dark: bool) -> Self {
+    match (theme, system_dark) {
+      (ThemePref::AbyssArctic, dark) => Self::new(dark),
+      (ThemePref::MagmaSolstice, true) => Self {
         // Magma: charred brown-black, orange accent.
         background: 0x150E0A,
         surface: 0x211512,
@@ -102,7 +113,7 @@ impl GuiPalette {
         hot: 0xFF4D6A,
         win: 0x3DDC84,
       },
-      Some(ThemePref::Solstice) => Self {
+      (ThemePref::MagmaSolstice, false) => Self {
         // Solstice: warm paper, terracotta accent.
         background: 0xF7F1E7,
         surface: 0xFFFCF6,
@@ -115,7 +126,7 @@ impl GuiPalette {
         hot: 0xB32221,
         win: 0x1A6B43,
       },
-      Some(ThemePref::Voltaic) => Self {
+      (ThemePref::VoltaicBlossom, true) => Self {
         // Voltaic: plum-black, violet accent.
         background: 0x100A1A,
         surface: 0x1A1027,
@@ -128,7 +139,7 @@ impl GuiPalette {
         hot: 0xFF3D8B,
         win: 0x7BF1A8,
       },
-      Some(ThemePref::Cypress) => Self {
+      (ThemePref::CypressGlacier, true) => Self {
         // Cypress: deep forest green, emerald accent.
         background: 0x06120C,
         surface: 0x0D1E15,
@@ -141,7 +152,7 @@ impl GuiPalette {
         hot: 0xFB7185,
         win: 0xC7F464,
       },
-      Some(ThemePref::Blossom) => Self {
+      (ThemePref::VoltaicBlossom, false) => Self {
         // Blossom: rose-tinted paper, deep teal accent.
         background: 0xFBEEF2,
         surface: 0xFFF9FB,
@@ -154,7 +165,7 @@ impl GuiPalette {
         hot: 0xBE123C,
         win: 0x0F6B46,
       },
-      Some(ThemePref::Glacier) => Self {
+      (ThemePref::CypressGlacier, false) => Self {
         background: 0xE7F5F0,
         surface: 0xF5FCF9,
         surface_elevated: 0xD6EDE5,
@@ -249,35 +260,81 @@ pub const fn accent_soft(accent: u32) -> u32 {
   with_alpha(accent, 0x22) // ~0.13
 }
 
-pub fn theme_mode(theme: ThemePref) -> ThemeMode {
-  if theme.is_dark() {
-    ThemeMode::Dark
-  } else {
-    ThemeMode::Light
-  }
-}
-
-pub fn system_preview_split() -> impl IntoElement {
+pub fn theme_preview(theme: ThemePref) -> impl IntoElement {
+  let image = theme_preview_image(theme);
+  // Paint into the card's actual bounds instead of letting Img set an intrinsic aspect ratio.
   canvas(
     |_, _, _| (),
-    |bounds, _, window, _| {
-      let center = bounds.center().x;
-      let slant = bounds.size.width * 0.16;
-      let mut path = PathBuilder::fill();
-      path.move_to(point(center + slant, bounds.top()));
-      path.line_to(bounds.top_right());
-      path.line_to(bounds.bottom_right());
-      path.line_to(point(center - slant, bounds.bottom()));
-      path.close();
-      if let Ok(path) = path.build() {
-        window.paint_path(path, gpui_kit::rgb(GuiPalette::new(true).background));
-      }
+    move |bounds, _, window, _| {
+      let fitted = ObjectFit::Contain.get_bounds(bounds, image.size(0));
+      let _ = window.paint_image(bounds, fitted, px(7.0).into(), image.clone(), 0, false);
     },
   )
-  .absolute()
-  .top_0()
-  .left_0()
   .size_full()
+}
+
+fn theme_preview_image(theme: ThemePref) -> Arc<RenderImage> {
+  static PREVIEWS: [OnceLock<Arc<RenderImage>>; 4] = [const { OnceLock::new() }; 4];
+  PREVIEWS[theme as usize]
+    .get_or_init(|| {
+      let light = preview_scene(GuiPalette::for_theme(theme, false));
+      let dark = preview_scene(GuiPalette::for_theme(theme, true));
+      let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="224" viewBox="0 0 240 112">
+          <defs><clipPath id="dark"><path d="M144 0H240V112H96Z"/></clipPath></defs>
+          {light}<g clip-path="url(#dark)">{dark}</g>
+        </svg>"#,
+      );
+      Image::from_bytes(ImageFormat::Svg, svg.into_bytes())
+        .to_image_data(SvgRenderer::new(Arc::new(())))
+        .expect("theme preview SVG must rasterize")
+    })
+    .clone()
+}
+
+fn preview_scene(p: GuiPalette) -> String {
+  format!(
+    r##"<rect width="240" height="112" fill="#{background:06x}"/>
+      <path fill="#{header:06x}" d="M0 0h240v18H0z"/>
+      <rect x="10" y="7" width="28" height="4" rx="2" fill="#{accent:06x}"/>
+      <path fill="#{muted:06x}" opacity=".5" d="M201 7h12v4h-12z M221 7h9v4h-9z"/>
+      <path fill="#{surface:06x}" d="M0 18h57v94H0z"/>
+      <path fill="#{muted:06x}" opacity=".45" d="M11 33h30v4H11z M11 45h22v4H11z M11 57h26v4H11z"/>
+      <g fill="none" stroke="#{accent:06x}" opacity=".6">
+        <circle cx="120" cy="55" r="25"/><circle cx="120" cy="55" r="16"/>
+        <path d="M90 55h60 M120 25v60"/>
+      </g>
+      <circle cx="120" cy="55" r="4" fill="#{accent:06x}"/>
+      <circle cx="106" cy="94" r="3" fill="#{cold:06x}"/>
+      <circle cx="120" cy="94" r="3" fill="#{warm:06x}"/>
+      <circle cx="134" cy="94" r="3" fill="#{hot:06x}"/>
+      <rect x="197" y="88" width="29" height="10" rx="3" fill="#{accent:06x}"/>"##,
+    background = p.background,
+    header = p.surface_elevated,
+    surface = p.surface,
+    muted = p.muted,
+    accent = p.accent,
+    cold = p.cold,
+    warm = p.warm,
+    hot = p.hot,
+  )
+}
+
+pub fn theme_radio(selected: bool, palette: GuiPalette) -> impl IntoElement {
+  div()
+    .flex_none()
+    .size(px(16.0))
+    .rounded_full()
+    .border_1()
+    .border_color(if selected {
+      rgb(palette.accent)
+    } else {
+      rgba(border_strong(palette.muted))
+    })
+    .flex()
+    .items_center()
+    .justify_center()
+    .children(selected.then(|| div().size(px(8.0)).rounded_full().bg(rgb(palette.accent))))
 }
 
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {

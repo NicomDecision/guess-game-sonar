@@ -1,3 +1,5 @@
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
+
 use super::*;
 
 impl GuessGameSonarApp {
@@ -235,29 +237,39 @@ impl GuessGameSonarApp {
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
 
-    let mut page = div().relative().flex_1().min_h_0().w_full().child(
-      div()
-        .id("playing-scroll")
-        .size_full()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .items_center()
-        .px(px(20.0))
-        .py(px(PLAY_TOP_PAD))
-        .child(
-          div()
-            .w_full()
-            .max_w(px(660.0))
-            .flex()
-            .flex_col()
-            .gap(px(CONTENT_GAP))
-            .child(mode_pill)
-            .child(proximity_zone)
-            .child(numberline_card)
-            .child(candidates_panel),
-        ),
-    );
+    let mut page = div()
+      .relative()
+      .flex_1()
+      .min_h_0()
+      .w_full()
+      .child(
+        div()
+          .id("playing-scroll")
+          .size_full()
+          .min_h_0()
+          .track_scroll(&self.playing_scroll)
+          .overflow_y_scroll()
+          .flex()
+          .flex_col()
+          .items_center()
+          .px(px(20.0))
+          .pt(px(PLAY_TOP_PAD))
+          .pb(px(28.0))
+          .child(
+            div()
+              .w_full()
+              .max_w(px(660.0))
+              .flex_none()
+              .flex()
+              .flex_col()
+              .gap(px(CONTENT_GAP))
+              .child(mode_pill)
+              .child(proximity_zone)
+              .child(numberline_card)
+              .child(candidates_panel),
+          ),
+      )
+      .child(Scrollbar::vertical(&self.playing_scroll).mode(ScrollbarMode::Always));
 
     if state.won() {
       page = page.child(self.render_win_modal(palette, state, progress, cx));
