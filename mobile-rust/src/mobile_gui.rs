@@ -45,6 +45,7 @@ const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(
 // height stays put while playing.
 const RECENT_GUESS_LIMIT: usize = 6;
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
+const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(250);
 const MIN_TOUCH_SIZE: f32 = 44.0;
 // Playing-screen layout metrics (including two MIN_TOUCH_SIZE rows)
 // so the morphing ring lands exactly on the real guess ring.
@@ -61,8 +62,25 @@ struct GuessFlight {
   started: Option<Instant>,
 }
 
+struct PaletteTransition {
+  from: GuiPalette,
+  to: GuiPalette,
+  started: Instant,
+}
+
+impl PaletteTransition {
+  fn palette_at(&self, now: Instant) -> GuiPalette {
+    let progress =
+      now.saturating_duration_since(self.started).as_secs_f32() / PALETTE_DURATION.as_secs_f32();
+    self
+      .from
+      .interpolate(self.to, ease_in_out(progress.clamp(0.0, 1.0)))
+  }
+}
+
 pub struct MobileGuessGameSonar {
   app: AppState,
+  palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
@@ -101,6 +119,7 @@ impl MobileGuessGameSonar {
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let this = Self {
       app,
+      palette_transition: None,
       language_picker,
       confirm_stats_reset: false,
       flight: None,
@@ -123,6 +142,7 @@ impl MobileGuessGameSonar {
     cx.observe_global::<crate::IosPreferences>(|this, cx| {
       if this.app.settings.appearance == AppearancePref::Auto {
         let preferences = *cx.global::<crate::IosPreferences>();
+        this.palette_transition = None;
         Self::sync_ios_appearance(preferences.dark, cx);
       }
     })
@@ -130,6 +150,7 @@ impl MobileGuessGameSonar {
     #[cfg(not(target_os = "ios"))]
     cx.observe_window_appearance(window, |this, window, cx| {
       if this.app.settings.appearance == AppearancePref::Auto {
+        this.palette_transition = None;
         Theme::sync_system_appearance(Some(window), cx);
         cx.notify();
       }
@@ -277,6 +298,9 @@ impl MobileGuessGameSonar {
     if self.app.settings.appearance == appearance {
       return;
     }
+    let now = Instant::now();
+    let old_dark = Theme::global(cx).is_dark();
+    let from = self.current_palette(old_dark, now, cx.reduce_motion());
     self.app.set_appearance(appearance);
     if let Some(mode) = appearance_override(appearance) {
       Theme::change(mode, None, cx);
@@ -284,16 +308,52 @@ impl MobileGuessGameSonar {
       #[cfg(any(target_os = "ios", feature = "test-support"))]
       if let Some(preferences) = cx.try_global::<crate::IosPreferences>().copied() {
         Self::sync_ios_appearance(preferences.dark, cx);
-        return;
+      } else {
+        Theme::sync_system_appearance(Some(window), cx);
       }
+      #[cfg(not(any(target_os = "ios", feature = "test-support")))]
       Theme::sync_system_appearance(Some(window), cx);
+    }
+    let dark = Theme::global(cx).is_dark();
+    if dark != old_dark {
+      self.transition_palette(from, dark, now, cx.reduce_motion());
     }
     cx.notify();
   }
 
   fn set_theme(&mut self, theme: ThemePref, cx: &mut Context<Self>) {
+    if self.app.settings.theme.unwrap_or_default() == theme {
+      self.app.set_theme(theme);
+      cx.notify();
+      return;
+    }
+    let now = Instant::now();
+    let dark = Theme::global(cx).is_dark();
+    let from = self.current_palette(dark, now, cx.reduce_motion());
     self.app.set_theme(theme);
+    self.transition_palette(from, dark, now, cx.reduce_motion());
     cx.notify();
+  }
+
+  fn current_palette(&self, dark: bool, now: Instant, reduce_motion: bool) -> GuiPalette {
+    if !reduce_motion && let Some(transition) = &self.palette_transition {
+      return transition.palette_at(now);
+    }
+    GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark)
+  }
+
+  fn transition_palette(
+    &mut self,
+    from: GuiPalette,
+    dark: bool,
+    now: Instant,
+    reduce_motion: bool,
+  ) {
+    self.palette_transition = (!reduce_motion).then(|| PaletteTransition {
+      from,
+      to: GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark),
+      started: now,
+    });
   }
 
   fn trigger_hint(&mut self, cx: &mut Context<Self>) {
@@ -414,7 +474,18 @@ impl Render for MobileGuessGameSonar {
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark);
+    let now = Instant::now();
+    if cx.reduce_motion()
+      || self.palette_transition.as_ref().is_some_and(|transition| {
+        now.saturating_duration_since(transition.started) >= PALETTE_DURATION
+      })
+    {
+      self.palette_transition = None;
+    }
+    let palette = self.current_palette(dark, now, cx.reduce_motion());
+    if self.palette_transition.is_some() {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
 
     if let Some(flight) = &mut self.flight
       && flight.to.is_none()
