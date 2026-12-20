@@ -219,6 +219,52 @@ fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::Tes
 }
 
 #[gpui::test]
+fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
+  cx: &mut gpui::TestAppContext,
+) {
+  use super::{AppState, MobileGuessGameSonar, PALETTE_DURATION, Screen, ThemePref};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+  use std::time::Instant;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    MobileGuessGameSonar::with_app(
+      AppState::with_paths(Screen::Settings, None, None),
+      window,
+      cx,
+    )
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.set_theme(ThemePref::MagmaSolstice, cx);
+      let transition = game.palette_transition.as_mut().unwrap();
+      transition.started = Instant::now() - PALETTE_DURATION / 2;
+      let previous = super::PaletteTransition {
+        from: transition.from,
+        to: transition.to,
+        started: transition.started,
+      };
+      game.set_theme(ThemePref::CypressGlacier, cx);
+      let retargeted = game.palette_transition.as_ref().unwrap();
+      assert_eq!(
+        retargeted.from.background,
+        previous.palette_at(retargeted.started).background
+      );
+      cx.set_reduce_motion(true);
+    });
+    let _ = window.draw(cx);
+    assert!(game.read(cx).palette_transition.is_none());
+    game.update(cx, |game, cx| {
+      game.set_theme(ThemePref::AbyssArctic, cx);
+      assert!(game.palette_transition.is_none());
+    });
+  });
+}
+
+#[gpui::test]
 fn appearance_override_keeps_the_theme_pair_and_auto_restores_ios_appearance(
   cx: &mut gpui::TestAppContext,
 ) {

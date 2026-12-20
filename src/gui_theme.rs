@@ -57,7 +57,7 @@ pub fn stat_emoji(kind: StatEmoji, size: f32) -> Img {
     .h(px(size))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuiPalette {
   pub background: u32,
   pub surface: u32,
@@ -96,6 +96,70 @@ pub const THEME_PREVIEW_MAX_WIDTH: f32 = 240.0;
 pub const THEME_PREVIEW_RATIO: f32 = 240.0 / 112.0;
 
 impl GuiPalette {
+  /// Blends toward `target`, falling back to an endpoint when contrast would drop below 4.5:1.
+  /// Endpoints must themselves be readable; progress is clamped to 0–1.
+  pub fn interpolate(self, target: Self, progress: f32) -> Self {
+    let progress = if progress.is_nan() {
+      0.0
+    } else {
+      progress.clamp(0.0, 1.0)
+    };
+    let blend = |a: u32, b: u32| {
+      [16, 8, 0].into_iter().fold(0, |color, shift| {
+        let from = ((a >> shift) & 0xff) as f32;
+        let to = ((b >> shift) & 0xff) as f32;
+        color | (((from + (to - from) * progress).round() as u32) << shift)
+      })
+    };
+    if progress == 0.0 {
+      return self;
+    }
+    if progress == 1.0 {
+      return target;
+    }
+    let palette = Self {
+      background: blend(self.background, target.background),
+      surface: blend(self.surface, target.surface),
+      surface_elevated: blend(self.surface_elevated, target.surface_elevated),
+      foreground: blend(self.foreground, target.foreground),
+      muted: blend(self.muted, target.muted),
+      accent: blend(self.accent, target.accent),
+      cold: blend(self.cold, target.cold),
+      warm: blend(self.warm, target.warm),
+      hot: blend(self.hot, target.hot),
+      win: blend(self.win, target.win),
+    };
+    let surfaces = [
+      palette.background,
+      palette.surface,
+      palette.surface_elevated,
+    ]
+    .map(luminance);
+    let readable = [
+      palette.foreground,
+      palette.muted,
+      palette.accent,
+      palette.cold,
+      palette.warm,
+      palette.hot,
+      palette.win,
+    ]
+    .into_iter()
+    .map(luminance)
+    .all(|text| {
+      surfaces
+        .iter()
+        .all(|surface| (text.max(*surface) + 0.05) / (text.min(*surface) + 0.05) >= 4.5)
+    });
+    if readable {
+      palette
+    } else if progress < 0.5 {
+      self
+    } else {
+      target
+    }
+  }
+
   /// Resolves the selected theme pair to the current light or dark appearance.
   pub fn for_theme(theme: ThemePref, system_dark: bool) -> Self {
     match (theme, system_dark) {

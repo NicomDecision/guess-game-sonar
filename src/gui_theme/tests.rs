@@ -7,6 +7,95 @@ fn contrast(a: u32, b: u32) -> f32 {
 }
 
 #[test]
+fn palette_interpolation_blends_every_channel_and_clamps_progress() {
+  let from = GuiPalette {
+    background: 0x001020,
+    surface: 0x001020,
+    surface_elevated: 0x001020,
+    foreground: 0xFFFFFF,
+    muted: 0xFFFFFF,
+    accent: 0xFFFFFF,
+    cold: 0xFFFFFF,
+    warm: 0xFFFFFF,
+    hot: 0xFFFFFF,
+    win: 0xFFFFFF,
+  };
+  let to = GuiPalette {
+    background: 0x204060,
+    surface: 0x204060,
+    surface_elevated: 0x204060,
+    foreground: 0xE0F0FF,
+    muted: 0xE0F0FF,
+    accent: 0xE0F0FF,
+    cold: 0xE0F0FF,
+    warm: 0xE0F0FF,
+    hot: 0xE0F0FF,
+    win: 0xE0F0FF,
+  };
+  let midpoint = GuiPalette {
+    background: 0x102840,
+    surface: 0x102840,
+    surface_elevated: 0x102840,
+    foreground: 0xF0F8FF,
+    muted: 0xF0F8FF,
+    accent: 0xF0F8FF,
+    cold: 0xF0F8FF,
+    warm: 0xF0F8FF,
+    hot: 0xF0F8FF,
+    win: 0xF0F8FF,
+  };
+  assert_eq!(from.interpolate(to, 0.5), midpoint);
+  assert_eq!(from.interpolate(to, -1.0), from);
+  assert_eq!(from.interpolate(to, 2.0), to);
+  assert_eq!(from.interpolate(to, f32::NAN), from);
+  assert_eq!(to.interpolate(from, 0.5), midpoint);
+}
+
+#[test]
+fn transitions_and_retargeting_keep_palette_text_readable() {
+  let palettes: Vec<_> = THEME_OPTIONS
+    .into_iter()
+    .flat_map(|(theme, _)| [false, true].map(move |dark| GuiPalette::for_theme(theme, dark)))
+    .collect();
+  let assert_readable = |palette: GuiPalette| {
+    for surface in [
+      palette.background,
+      palette.surface,
+      palette.surface_elevated,
+    ] {
+      for text in [
+        palette.foreground,
+        palette.muted,
+        palette.accent,
+        palette.cold,
+        palette.warm,
+        palette.hot,
+        palette.win,
+      ] {
+        assert!(
+          contrast(text, surface) >= 4.5,
+          "{text:#08X} on {surface:#08X}: {:.2}",
+          contrast(text, surface)
+        );
+      }
+    }
+  };
+  for &from in &palettes {
+    for &to in &palettes {
+      for step in 0..=100 {
+        let palette = from.interpolate(to, step as f32 / 100.0);
+        assert_readable(palette);
+        for &next in &palettes {
+          for progress in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            assert_readable(palette.interpolate(next, progress));
+          }
+        }
+      }
+    }
+  }
+}
+
+#[test]
 fn every_theme_is_readable() {
   for (theme, _) in THEME_OPTIONS {
     for dark in [false, true] {

@@ -36,6 +36,7 @@ const MONO_FONT: &str = if cfg!(target_os = "macos") {
   "monospace"
 };
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
+const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
 // Matches gpui_component::TITLE_BAR_HEIGHT and render_playing layout metrics
 // so the morphing ring lands directly on the guess ring.
 const TITLE_BAR_HEIGHT: f32 = 34.0;
@@ -68,8 +69,26 @@ struct GuessFlight {
   started: Option<Instant>,
 }
 
+struct PaletteTransition {
+  from: GuiPalette,
+  target: GuiPalette,
+  started: Instant,
+}
+
+impl PaletteTransition {
+  fn current(&self, now: Instant) -> GuiPalette {
+    let progress =
+      now.saturating_duration_since(self.started).as_secs_f32() / PALETTE_DURATION.as_secs_f32();
+    self
+      .from
+      .interpolate(self.target, ease_in_out(progress.clamp(0.0, 1.0)))
+  }
+}
+
 pub struct GuessGameSonarApp {
   app: AppState,
+  palette: GuiPalette,
+  palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
@@ -93,8 +112,14 @@ impl GuessGameSonarApp {
     let app = AppState::load(start);
     Self::sync_appearance(app.settings.appearance, window, cx);
     let language_picker = Self::language_picker(app.settings.language, window, cx);
+    let palette = GuiPalette::for_theme(
+      app.settings.theme.unwrap_or_default(),
+      Theme::global(cx).is_dark(),
+    );
     let this = Self {
       app,
+      palette,
+      palette_transition: None,
       language_picker,
       confirm_stats_reset: false,
       focus_handle: cx.focus_handle(),
@@ -402,7 +427,37 @@ impl Render for GuessGameSonarApp {
     }
 
     let dark = Theme::global(cx).is_dark();
-    let palette = GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark);
+    let target = GuiPalette::for_theme(self.app.settings.theme.unwrap_or_default(), dark);
+    let now = Instant::now();
+    if cx.reduce_motion() {
+      self.palette = target;
+      self.palette_transition = None;
+    } else {
+      if let Some(transition) = &self.palette_transition {
+        self.palette = transition.current(now);
+      }
+      if self
+        .palette_transition
+        .as_ref()
+        .map_or(self.palette, |t| t.target)
+        != target
+      {
+        self.palette_transition = Some(PaletteTransition {
+          from: self.palette,
+          target,
+          started: now,
+        });
+      }
+      if let Some(transition) = &self.palette_transition {
+        if now.saturating_duration_since(transition.started) >= PALETTE_DURATION {
+          self.palette = transition.target;
+          self.palette_transition = None;
+        } else {
+          cx.on_next_frame(window, |_, _, cx| cx.notify());
+        }
+      }
+    }
+    let palette = self.palette;
 
     if let Some(flight) = &mut self.flight
       && flight.to.is_none()
