@@ -26,11 +26,21 @@ pub struct MissionConfig {
 
 impl MissionConfig {
   pub fn preset(level: Level) -> Self {
-    let (target_count, attempt_budget, movement) = match level {
-      Level::Easy => (1, None, Movement::Still),
-      Level::Medium => (3, Some(30), Movement::Slow),
-      Level::Hard => (5, Some(50), Movement::OnMiss),
-      Level::Extreme => (10, Some(75), Movement::Continuous),
+    let (target_count, attempt_budget, movement, time_limit) = match level {
+      Level::Easy => (1, None, Movement::Still, None),
+      Level::Medium => (3, Some(20), Movement::Slow, Some(Duration::from_secs(120))),
+      Level::Hard => (
+        5,
+        Some(25),
+        Movement::OnMiss,
+        Some(Duration::from_secs(150)),
+      ),
+      Level::Extreme => (
+        10,
+        Some(35),
+        Movement::Continuous,
+        Some(Duration::from_secs(180)),
+      ),
     };
     Self {
       level: Some(level),
@@ -39,7 +49,7 @@ impl MissionConfig {
       target_count,
       attempt_budget,
       movement,
-      time_limit: None,
+      time_limit,
     }
   }
 
@@ -102,7 +112,6 @@ pub enum Outcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-  Intro,
   Playing,
   HitFeedback,
   Finished(Outcome),
@@ -136,6 +145,7 @@ pub struct MissionState {
   target_index: usize,
   round: GameState,
   history: Vec<MissionGuess>,
+  attempts_spent: usize,
   phase: Phase,
   rng: StdRng,
   running_since: Option<Instant>,
@@ -188,7 +198,8 @@ impl MissionState {
       target_index: 0,
       round,
       history: Vec::new(),
-      phase: Phase::Intro,
+      attempts_spent: 0,
+      phase: Phase::Playing,
       rng,
       running_since: None,
       elapsed: Duration::ZERO,
@@ -229,18 +240,23 @@ impl MissionState {
     &self.history
   }
 
+  pub fn is_running(&self) -> bool {
+    self.running_since.is_some()
+  }
+
+  pub fn attempts_spent(&self) -> usize {
+    self.attempts_spent
+  }
+
   pub fn attempts_remaining(&self) -> Option<usize> {
     self
       .config
       .attempt_budget
-      .map(|budget| budget - self.history.len())
+      .map(|budget| budget.saturating_sub(self.attempts_spent))
   }
 
   pub fn start(&mut self, now: Instant) {
-    if self.phase == Phase::Intro {
-      self.phase = Phase::Playing;
-      self.running_since = Some(now);
-    }
+    self.resume(now);
   }
 
   pub fn elapsed(&self, now: Instant) -> Duration {
@@ -292,16 +308,25 @@ impl MissionState {
     self.tick(now);
     if self.phase != Phase::Playing
       || self.running_since.is_none()
-      || !(self.round.min_bound..=self.round.max_bound).contains(&number)
+      || !(self.config.min..=self.config.max).contains(&number)
     {
       return None;
     }
+    let repeated = self.round.guesses.contains(&number);
     let feedback = match self.round.record_guess(number) {
       GuessResult::TooLow => Feedback::Higher,
       GuessResult::TooHigh => Feedback::Lower,
       GuessResult::Won { .. } => Feedback::Hit,
       GuessResult::OutOfRange | GuessResult::Lost { .. } => return None,
     };
+    if repeated {
+      self.round.attempts += 1;
+      self.round.guesses.insert(0, number);
+    }
+    let penalty = repeated
+      && feedback != Feedback::Hit
+      && matches!(self.config.level, Some(Level::Hard | Level::Extreme));
+    self.attempts_spent = self.attempts_spent.saturating_add(1 + usize::from(penalty));
     self.history.push(MissionGuess {
       target_index: self.target_index,
       number,
@@ -343,22 +368,7 @@ impl MissionState {
   }
 
   fn refresh_choices(&mut self) {
-    let round = &mut self.round;
-    let span = usize::from(round.max_bound - round.min_bound);
-    let mut choices: Vec<_> = sample(&mut self.rng, span, span.min(19))
-      .into_iter()
-      .map(|offset| {
-        let number = round.min_bound + offset as u8;
-        if number >= round.secret {
-          number + 1
-        } else {
-          number
-        }
-      })
-      .collect();
-    choices.push(round.secret);
-    choices.sort_unstable();
-    round.buttons = choices;
+    self.round.buttons = self.round.build_buttons_with(&mut self.rng);
   }
 
   fn hit_outcome(&self) -> Option<Outcome> {
@@ -443,7 +453,7 @@ impl MissionStats {
         level_key: mission.config().stat_key().to_owned(),
         hits: mission.hits(),
         targets: mission.config().target_count,
-        attempts: mission.history().len(),
+        attempts: mission.attempts_spent(),
         outcome,
       },
     );

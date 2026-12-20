@@ -91,9 +91,6 @@ impl Mission {
       },
       Err(_) => return t!("cli.enter_number").to_string(),
     };
-    if self.state.round().guesses.contains(&n) {
-      return t!("cli.already_guessed", number = n).to_string();
-    }
     match self.state.guess(n, now) {
       Some(Feedback::Higher) => t!("cli.too_low").to_string(),
       Some(Feedback::Lower) => t!("cli.too_high").to_string(),
@@ -236,7 +233,7 @@ impl Mission {
 
   fn budget_line(&self, width: u16) -> Line<'static> {
     let config = self.state.config();
-    let used = self.state.history().len();
+    let used = self.state.attempts_spent();
     let limit = config
       .attempt_budget
       .map_or_else(|| t!("cli.custom_unlimited").to_string(), |n| n.to_string());

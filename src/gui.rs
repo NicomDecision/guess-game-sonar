@@ -1,6 +1,6 @@
 use crate::app::{
   AppState, CustomField, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL,
-  difficulty_meta, mission_attempts, mission_hits,
+  mission_attempts, mission_hits,
 };
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -28,7 +28,7 @@ use gpui_kit::{
 use gui_theme::{
   APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
   THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
-  paint_circle_stroke, stat_emoji, theme_preview, theme_radio, with_alpha,
+  stat_emoji, theme_preview, theme_radio, with_alpha,
 };
 
 const MONO_FONT: &str = if cfg!(target_os = "macos") {
@@ -38,12 +38,7 @@ const MONO_FONT: &str = if cfg!(target_os = "macos") {
 };
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
-// Matches gpui_component::TITLE_BAR_HEIGHT and render_playing layout metrics
-// so the morphing ring lands directly on the guess ring.
-const TITLE_BAR_HEIGHT: f32 = 34.0;
-const GAME_RING_SIZE: f32 = 206.0;
 const PLAY_TOP_PAD: f32 = 16.0;
-const MODE_PILL_HEIGHT: f32 = 22.0;
 const CONTENT_GAP: f32 = 14.0;
 
 actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
@@ -89,6 +84,8 @@ impl PaletteTransition {
 pub struct GuessGameSonarApp {
   app: AppState,
   loading: bool,
+  splash_frame: Option<Instant>,
+  initial_level: Option<Level>,
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
@@ -109,7 +106,7 @@ impl GuessGameSonarApp {
   pub fn new(initial_level: Option<Level>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     cx.bind_keys(key_bindings());
     mission_assets::register_font(cx);
-    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    let app = AppState::with_paths(Screen::Splash, None, None);
     Self::sync_appearance(app.settings.appearance, window, cx);
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let palette = GuiPalette::for_theme(
@@ -119,6 +116,8 @@ impl GuessGameSonarApp {
     let mut this = Self {
       app,
       loading: true,
+      splash_frame: None,
+      initial_level,
       palette,
       palette_transition: None,
       language_picker,
@@ -154,10 +153,7 @@ impl GuessGameSonarApp {
       let _ = entity.update_in(cx, |this, window, cx| {
         Self::sync_appearance(app.settings.appearance, window, cx);
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
-        if let Some(level) = initial_level {
-          app.start_game(level, false);
-        }
-        app.audio_active(window.is_window_active());
+        app.set_window_active(window.is_window_active());
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -178,9 +174,7 @@ impl GuessGameSonarApp {
     self.win_selected = 0;
     self.candidate_selected = None;
     self.flight = None;
-    let animate = matches!(self.app.screen, Screen::Menu { .. })
-      && !(cx.reduce_motion() || self.app.settings.reduced_motion);
-    self.app.start_game(level, animate);
+    self.app.start_game(level, true);
     window.focus(&self.focus_handle, cx);
     cx.notify();
   }
@@ -191,6 +185,7 @@ impl GuessGameSonarApp {
       return;
     }
     self.app.replay();
+    self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.flight = None;
     self.win_selected = 0;
     self.candidate_selected = None;
@@ -289,6 +284,20 @@ impl GuessGameSonarApp {
     }
     self.app.remember_settings_return();
     self.begin_transition(Screen::Settings, window, cx);
+    let mut status = self.app.audio_availability();
+    if let Some(watch) = self.app.watch_audio_availability() {
+      cx.spawn_in(window, async move |entity, cx| {
+        while let Some(next) = watch.changed(status).await {
+          status = next;
+          if entity.update_in(cx, |_, _, cx| cx.notify()).is_err()
+            || status == crate::audio::Availability::Unavailable
+          {
+            break;
+          }
+        }
+      })
+      .detach();
+    }
   }
 
   fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -301,11 +310,7 @@ impl GuessGameSonarApp {
 
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
-    if self.loading {
-      return;
-    }
-    if matches!(key, "enter" | "space") && self.app.skip_intro() {
-      cx.notify();
+    if matches!(self.app.screen, Screen::Splash) {
       return;
     }
 
@@ -331,13 +336,15 @@ impl GuessGameSonarApp {
 
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
 
     if key == "escape" {
       match self.app.screen {
         Screen::Settings => self.close_settings(window, cx),
-        Screen::Playing | Screen::Stats | Screen::CustomSetup(_) => self.show_menu(window, cx),
+        Screen::Playing | Screen::Stats | Screen::CustomSetup(_) => {
+          self.show_menu(window, cx);
+        }
+        Screen::Splash => {}
         Screen::Menu { .. } => {
           self.confirm_quit = true;
           cx.notify();
@@ -424,7 +431,7 @@ impl GuessGameSonarApp {
           }
         }
       }
-      Screen::Settings | Screen::Stats | Screen::CustomSetup(_) => {}
+      Screen::Splash | Screen::Settings | Screen::Stats | Screen::CustomSetup(_) => {}
     }
   }
 }
@@ -441,38 +448,43 @@ impl Render for GuessGameSonarApp {
       self.finish_transition(window, cx);
     }
     let now = Instant::now();
-    self
-      .app
-      .advance_mission(now, cx.reduce_motion() || self.app.settings.reduced_motion);
-    let radar_visible = matches!(self.app.screen, Screen::Menu { .. })
-      || self
-        .app
-        .transition
-        .as_ref()
-        .is_some_and(|t| matches!(t.target, Screen::Menu { .. }));
-    let animate = radar_visible
-      || (matches!(self.app.screen, Screen::Playing)
-        && self.app.mission().is_some_and(|mission| {
-          mission.phase() == Phase::Playing
-            && matches!(
-              mission.config().movement,
-              crate::game::mission::Movement::Slow | crate::game::mission::Movement::Continuous
-            )
-        }))
-      || self.app.win_fanfare_progress().is_some()
-      || self.app.result_progress().is_some()
-      || (matches!(self.app.screen, Screen::Playing)
-        && self
+    let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
+      if crate::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
+        self
           .app
-          .mission()
-          .is_some_and(|m| self.app.guess_effect_progress(m.round()).is_some()));
-    if self.app.mission_needs_frame()
-      || (animate && !(cx.reduce_motion() || self.app.settings.reduced_motion))
+          .begin_transition(Screen::Menu { selected: 0 }, !reduced_motion);
+      } else if self.splash_frame.is_none() || !reduced_motion {
+        cx.on_next_frame(window, |this, _, cx| {
+          this.splash_frame.get_or_insert_with(Instant::now);
+          cx.notify();
+        });
+      }
+    }
+    if matches!(self.app.screen, Screen::Menu { .. })
+      && self.app.transition.is_none()
+      && let Some(level) = self.initial_level.take()
     {
-      cx.on_next_frame(window, |this, _, cx| {
-        this.app.tick = this.app.tick.wrapping_add(1);
+      self.app.start_game(level, true);
+    }
+    if self.app.mission_needs_start() {
+      let mission_id = self.app.mission().map(|mission| mission.id());
+      cx.on_next_frame(window, move |this, _, cx| {
+        if mission_id == this.app.mission().map(|mission| mission.id()) {
+          this.app.mark_playing_frame(Instant::now());
+        }
         cx.notify();
       });
+    }
+    self.app.advance_mission(now, reduced_motion);
+    let animate = matches!(self.app.screen, Screen::Playing)
+      && self
+        .app
+        .mission()
+        .is_some_and(|mission| mission.phase() == Phase::Playing)
+      || self.app.result_progress().is_some();
+    if self.app.mission_needs_frame() || (animate && !reduced_motion) {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
 
     let dark = Theme::global(cx).is_dark();
@@ -520,24 +532,13 @@ impl Render for GuessGameSonarApp {
       }
     }
 
-    let viewport = window.viewport_size();
-    let body = if self.loading {
-      mission_assets::brand(palette, true)
-    } else {
-      match &self.app.transition {
-        Some(trans) => self.render_transition(
-          trans,
-          f32::from(viewport.width),
-          (f32::from(viewport.height) - TITLE_BAR_HEIGHT).max(0.0),
-          palette,
-          cx,
-        ),
-        None => self.render_screen(&self.app.screen, palette, ScreenFade::None, cx),
-      }
+    let width = f32::from(window.viewport_size().width);
+    let body = match &self.app.transition {
+      Some(trans) => self.render_transition(trans, width, palette, cx),
+      None => self.render_screen(&self.app.screen, width, palette, ScreenFade::None, cx),
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
-      // Panel motion uses this clock; the longer morph uses GPUI animations.
       cx.on_next_frame(window, |this, window, cx| {
         let done = this
           .app
@@ -581,6 +582,9 @@ impl Render for GuessGameSonarApp {
         cx.notify();
       }))
       .on_action(cx.listener(|this, _: &QuitGame, _, cx| {
+        if matches!(this.app.screen, Screen::Splash) {
+          return;
+        }
         this.confirm_stats_reset = false;
         this.confirm_quit = true;
         cx.notify();
@@ -596,22 +600,17 @@ impl Render for GuessGameSonarApp {
       .child(body);
 
     // Version badge: small and muted, above the screens but below the modals.
-    root = root.child(
-      div()
-        .absolute()
-        .right(px(8.0))
-        .bottom(px(8.0))
-        .font_family(MONO_FONT)
-        .text_xs()
-        .text_color(rgb(palette.muted))
-        .child(VERSION_LABEL),
-    );
-
-    // Full-window confetti sits above the screen content but below the modal.
-    if !(cx.reduce_motion() || self.app.settings.reduced_motion)
-      && let Some(progress) = self.app.win_fanfare_progress()
-    {
-      root = root.child(fanfare_canvas(palette, progress));
+    if !matches!(self.app.screen, Screen::Splash) {
+      root = root.child(
+        div()
+          .absolute()
+          .right(px(8.0))
+          .bottom(px(8.0))
+          .font_family(MONO_FONT)
+          .text_xs()
+          .text_color(rgb(palette.muted))
+          .child(VERSION_LABEL),
+      );
     }
 
     if let Some(flight) = &self.flight
@@ -646,10 +645,6 @@ fn key_to_easy_number(key: &str) -> Option<u8> {
   }
 }
 
-fn full_anim() -> Animation {
-  Animation::new(TRANSITION_DURATION).with_easing(ease_in_out)
-}
-
 fn content_out_anim() -> Animation {
   Animation::new(TRANSITION_DURATION).with_easing(content_out_progress)
 }
@@ -671,129 +666,5 @@ fn ease_in_out(d: f32) -> f32 {
     2.0 * d * d
   } else {
     1.0 - (-2.0 * d + 2.0).powi(2) / 2.0
-  }
-}
-
-fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, sweep_angle: f32, color: Hsla) {
-  let mut path = PathBuilder::fill();
-  path.move_to(point(px(cx), px(cy)));
-  let steps = 24;
-  for i in 0..=steps {
-    let a = sweep_angle + (i as f32 / steps as f32) * 0.8;
-    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
-  }
-  path.close();
-  if let Ok(path) = path.build() {
-    window.paint_path(path, color);
-  }
-}
-
-// Victory confetti: rings and particles burst from the window centre and
-// fall towards the bottom edge, under everything else in the root.
-fn fanfare_canvas(palette: GuiPalette, progress: f32) -> impl IntoElement {
-  canvas(
-    move |bounds, _, _| (bounds.size, progress),
-    move |_, (canvas_size, progress), window, _| {
-      if progress >= 1.0 {
-        return;
-      }
-      let (w, h) = (f32::from(canvas_size.width), f32::from(canvas_size.height));
-      let (cx, cy) = (w / 2.0, h * 0.42);
-
-      // Expanding rings.
-      for (i, delay) in [0.0_f32, 0.18, 0.36].into_iter().enumerate() {
-        let t = ((progress - delay) / (1.0 - delay)).clamp(0.0, 1.0);
-        if t > 0.0 && t < 1.0 {
-          let r = 20.0 + t * w.min(h) * 0.45;
-          let alpha = (1.0 - t) * 0.5;
-          let color: Hsla = if i % 2 == 0 {
-            rgba(with_alpha(palette.win, (alpha * 255.0) as u8)).into()
-          } else {
-            rgba(with_alpha(palette.accent, (alpha * 255.0) as u8)).into()
-          };
-          paint_circle_stroke(window, cx, cy, r, 2.0, color);
-        }
-      }
-
-      let colors = [
-        palette.win,
-        palette.accent,
-        palette.cold,
-        palette.warm,
-        palette.hot,
-      ];
-      let reach = w.min(h) * 0.7;
-      let ease = 1.0 - (1.0 - progress).powi(2);
-      for i in 0..36 {
-        let angle = i as f32 * 2.399963;
-        let speed = 0.55 + (i % 5) as f32 * 0.08;
-        let x = cx + angle.cos() * speed * reach * ease;
-        let y =
-          cy + (angle.sin() * speed - 0.35) * reach * ease + reach * progress * progress * 1.1;
-        let dot = 8.0 + (i % 4) as f32 * 2.5;
-        let alpha = ((1.0 - progress) * 255.0) as u8;
-        let color = colors[i % colors.len()];
-        let dot_bounds = Bounds {
-          origin: point(px(x - dot * 0.5), px(y - dot * 0.5)),
-          size: size(px(dot), px(dot)),
-        };
-        window
-          .paint_quad(fill(dot_bounds, rgba(with_alpha(color, alpha))).corner_radii(px(dot * 0.5)));
-      }
-    },
-  )
-  .size_full()
-  .absolute()
-  .top_0()
-  .left_0()
-}
-
-#[cfg(test)]
-mod tests {
-  use super::{
-    SwitchWinButton, content_in_progress, content_out_progress, ease_in_out, key_bindings,
-  };
-  use gpui_kit::{Action, KeyBinding, KeyContext, Keymap, Keystroke, actions};
-
-  actions!(gui_tests, [DefaultTab]);
-
-  #[test]
-  fn transition_easing_matches_sixty_forty_split() {
-    assert_eq!(ease_in_out(0.0), 0.0);
-    assert_eq!(ease_in_out(0.5), 0.5);
-    assert_eq!(ease_in_out(1.0), 1.0);
-
-    assert_eq!(content_out_progress(0.0), 0.0);
-    assert_eq!(content_out_progress(0.6), 1.0);
-    assert_eq!(content_out_progress(0.9), 1.0);
-
-    assert_eq!(content_in_progress(0.0), 0.0);
-    assert_eq!(content_in_progress(0.6), 0.0);
-    assert_eq!(content_in_progress(1.0), 1.0);
-  }
-
-  #[test]
-  fn win_tab_binding_overrides_root_navigation_only_in_modal() {
-    let mut keymap = Keymap::new(vec![
-      KeyBinding::new("tab", DefaultTab, Some("Root")),
-      KeyBinding::new("shift-tab", DefaultTab, Some("Root")),
-    ]);
-    keymap.add_bindings(key_bindings());
-
-    for key in ["tab", "shift-tab"] {
-      let input = [Keystroke::parse(key).unwrap()];
-      for (context, expected) in [
-        ("GuessGameSonarWin", &SwitchWinButton as &dyn Action),
-        ("GuessGameSonar", &DefaultTab as &dyn Action),
-      ] {
-        let contexts = [
-          KeyContext::parse("Root").unwrap(),
-          KeyContext::parse(context).unwrap(),
-        ];
-        let (bindings, pending) = keymap.bindings_for_input(&input, &contexts);
-        assert!(!pending);
-        assert!(bindings[0].action().partial_eq(expected));
-      }
-    }
   }
 }

@@ -1,4 +1,30 @@
 use super::*;
+use crate::game::mission::MissionConfig;
+use crate::gui_theme::{MissionIcon, mission_icon};
+
+macro_rules! menu_png {
+  ($path:literal) => {{
+    use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer, img};
+    use std::sync::{Arc, OnceLock};
+    static IMAGE: OnceLock<Option<Arc<RenderImage>>> = OnceLock::new();
+    IMAGE
+      .get_or_init(|| {
+        Image::from_bytes(
+          ImageFormat::Png,
+          include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/neboshchyt/",
+            $path
+          ))
+          .to_vec(),
+        )
+        .to_image_data(SvgRenderer::new(Arc::new(())))
+        .ok()
+      })
+      .as_ref()
+      .map(|image| img(image.clone()))
+  }};
+}
 
 impl MobileGuessGameSonar {
   pub(super) fn render_menu(
@@ -7,216 +33,185 @@ impl MobileGuessGameSonar {
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> gpui::AnyElement {
-    let sweep_angle = (self.app.tick as f32 * 0.025) % std::f32::consts::TAU;
-    let stroke_color: Hsla = rgba(with_alpha(palette.accent, 0x38)).into();
-    let sweep_color: Hsla = rgba(with_alpha(palette.accent, 0x24)).into();
+    let gear = div()
+      .id("home-settings")
+      .absolute()
+      .top_0()
+      .right_0()
+      .size(px(44.0))
+      .flex()
+      .items_center()
+      .justify_center()
+      .border_1()
+      .border_color(rgba(border_strong(palette.accent)))
+      .rounded(px(12.0))
+      .cursor_pointer()
+      .hover(|s| s.border_color(rgb(palette.accent)))
+      .children(menu_png!("icons/settings.png").map(|icon| icon.size(px(26.0))))
+      .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
 
-    let radar_bg = canvas(
-      |_, _, _| {},
-      move |bounds, _, window, _| {
-        let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
-        let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
-        let max_r = f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.46;
-        if max_r <= 0.0 {
-          return;
-        }
+    let skyline = if palette.background < 0x808080 {
+      menu_png!("branding/skyline_dark.png")
+    } else {
+      menu_png!("branding/skyline_light.png")
+    };
+    let mut content = div()
+      .w_full()
+      .max_w(px(398.0))
+      .flex_none()
+      .flex()
+      .flex_col()
+      .gap(px(12.0))
+      .child(
+        div()
+          .relative()
+          .min_h(px(246.0))
+          .pt(px(14.0))
+          .pb(px(68.0))
+          .flex()
+          .flex_col()
+          .items_center()
+          .children(skyline.map(|image| {
+            image
+              .absolute()
+              .bottom_0()
+              .w_full()
+              .h(px(76.0))
+              .opacity(0.5)
+          }))
+          .child(mission_assets::brand(palette, false))
+          .child(gear),
+      );
 
-        for scale in [0.35_f32, 0.68, 1.0] {
-          paint_circle_stroke(window, cx, cy, max_r * scale, 1.0, stroke_color);
-        }
-
-        let mut cross = PathBuilder::stroke(px(1.0));
-        cross.move_to(point(bounds.origin.x, px(cy)));
-        cross.line_to(point(bounds.origin.x + bounds.size.width, px(cy)));
-        cross.move_to(point(px(cx), bounds.origin.y));
-        cross.line_to(point(px(cx), bounds.origin.y + bounds.size.height));
-        if let Ok(path) = cross.build() {
-          window.paint_path(path, stroke_color);
-        }
-
-        let mut sweep = PathBuilder::fill();
-        sweep.move_to(point(px(cx), px(cy)));
-        let steps = 18;
-        for i in 0..=steps {
-          let a = sweep_angle + (i as f32 / steps as f32) * 0.65;
-          sweep.line_to(point(px(cx + max_r * a.cos()), px(cy + max_r * a.sin())));
-        }
-        sweep.close();
-        if let Ok(path) = sweep.build() {
-          window.paint_path(path, sweep_color);
-        }
-      },
-    )
-    .size_full()
-    .absolute()
-    .top_0()
-    .left_0();
-
-    // While morphing, the transition overlay owns the radar, so the steady
-    // canvas is skipped to avoid drawing it twice.
-    let radar = matches!(fade, ScreenFade::None).then(|| radar_bg.into_any_element());
-
-    let mut cards = div().w_full().flex().flex_col().gap(px(11.0));
-    for (index, &level) in Level::ALL.iter().enumerate() {
-      let badge = difficulty_meta(level);
-      let card_accent = if index < 2 {
-        palette.accent
-      } else {
-        palette.warm
+    for (index, level) in Level::ALL.into_iter().enumerate() {
+      let config = MissionConfig::preset(level);
+      let (icon, accent) = match level {
+        Level::Easy => (MissionIcon::Training, palette.accent),
+        Level::Medium => (MissionIcon::Patrol, palette.accent),
+        Level::Hard => (MissionIcon::Night, palette.warm),
+        Level::Extreme => (MissionIcon::LastLine, palette.warm),
       };
-
-      cards = cards.child(
+      let selected = false;
+      let attempts = config
+        .attempt_budget
+        .map_or_else(|| "∞".into(), |n| n.to_string());
+      content = content.child(
         div()
           .id(("mode", index))
           .relative()
-          .overflow_hidden()
-          .w_full()
-          .px(px(14.0))
-          .py(px(10.0))
-          .rounded(px(10.0))
+          .min_h(px(84.0))
+          .px(px(12.0))
+          .py(px(8.0))
+          .rounded(px(14.0))
           .border_1()
-          .border_color(rgba(border_strong(palette.accent)))
-          .bg(rgb(palette.surface_elevated))
-          .cursor_pointer()
+          .border_color(if selected {
+            rgb(accent)
+          } else {
+            rgba(border_strong(accent))
+          })
+          .bg(if selected {
+            rgba(accent_soft(accent))
+          } else {
+            rgb(palette.surface_elevated)
+          })
+          .hover(|s| s.border_color(rgb(accent)))
           .flex()
           .items_center()
           .gap(px(12.0))
+          .cursor_pointer()
           .child(
             div()
               .absolute()
               .left_0()
               .top_0()
               .bottom_0()
-              .w(px(4.0))
-              .bg(rgb(card_accent)),
+              .w(px(6.0))
+              .rounded(px(14.0))
+              .bg(rgb(accent)),
           )
-          .child(
-            div()
-              .w(px(42.0))
-              .flex_shrink_0()
-              .flex()
-              .justify_center()
-              .text_xl()
-              .text_color(rgb(card_accent))
-              .children(
-                (index < 2)
-                  .then(|| mission_assets::target(None, false))
-                  .flatten(),
-              )
-              .children((index >= 2).then_some(if index == 2 { "☾" } else { "◎" })),
-          )
+          .children(mission_icon(icon, 44.0))
           .child(
             div()
               .flex_1()
-              .min_w(px(0.0))
-              .flex()
-              .flex_col()
-              .gap(px(2.0))
+              .min_w_0()
+              .text_size(px(15.0))
+              .text_color(rgb(palette.muted))
               .child(
                 div()
-                  .font_family(MONO_FONT)
-                  .text_base()
                   .font_weight(FontWeight::BOLD)
+                  .text_size(px(18.0))
                   .text_color(rgb(palette.foreground))
                   .child(level.label()),
               )
-              .child(
-                div()
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(badge),
-              ),
+              .child(format!(
+                "{}: {}–{}",
+                t!("play.range"),
+                config.min,
+                config.max
+              ))
+              .child(format!(
+                "{}: {} · {}: {attempts}",
+                t!("custom.target_count"),
+                config.target_count,
+                t!("play.guesses")
+              )),
           )
-          .child(div().text_xl().text_color(rgb(palette.accent)).child("›"))
+          .children(
+            menu_png!("icons/chevron_right.png").map(|icon| icon.size(px(18.0)).flex_none()),
+          )
           .on_click(cx.listener(move |this, _, _, cx| this.start_game(level, cx))),
       );
     }
 
-    let toggle = div()
-      .absolute()
-      .top(px(10.0))
-      .right(px(10.0))
-      .child(Self::settings_button(palette, cx));
-    let toggle = match fade {
-      ScreenFade::None => toggle.into_any_element(),
-      ScreenFade::Out => toggle
-        .with_animation("menu-toggle-out", content_out_anim(), |el, d| {
-          el.opacity(1.0 - d)
-        })
-        .into_any_element(),
-      ScreenFade::In => toggle
-        .with_animation("menu-toggle-in", content_in_anim(), |el, d| el.opacity(d))
-        .into_any_element(),
+    let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
+      div()
+        .id(id)
+        .min_h(px(48.0))
+        .px(px(8.0))
+        .rounded(px(12.0))
+        .border_1()
+        .border_color(rgba(border_strong(palette.accent)))
+        .bg(rgb(palette.surface))
+        .text_size(px(15.0))
+        .text_center()
+        .text_color(rgb(palette.foreground))
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .cursor_pointer()
+        .hover(|s| s.border_color(rgb(palette.accent)))
+        .children(icon.map(|icon| icon.size(px(24.0)).flex_none()))
+        .child(div().min_w_0().child(label))
     };
-
-    let content = div()
-      .relative()
-      .w_full()
-      .max_w(px(400.0))
-      .flex()
-      .flex_col()
-      .items_center()
-      .child(mission_assets::brand(palette, false))
-      .child(
-        div()
-          .font_family(MONO_FONT)
-          .text_xs()
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.accent))
-          .mb(px(12.0))
-          .child(t!("menu.select_difficulty").to_string()),
-      )
-      .child(cards)
-      .child(
-        div()
-          .flex()
-          .gap(px(10.0))
-          .mt(px(12.0))
-          .child(
-            touch_target()
-              .id("mobile-custom")
-              .px(px(14.0))
-              .py(px(8.0))
-              .rounded(px(8.0))
-              .bg(rgb(palette.surface))
-              .border_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.accent))
-              .child(t!("menu.custom_short").to_string())
-              .on_click(cx.listener(|this, _, _, cx| {
-                this.app.open_custom_setup();
-                cx.notify();
-              })),
+    let content = content.child(
+      div()
+        .grid()
+        .grid_cols(2)
+        .gap(px(12.0))
+        .mt(px(16.0))
+        .child(
+          footer_button(
+            "mobile-custom",
+            t!("custom.title").to_string(),
+            menu_png!("icons/sliders.png"),
           )
-          .child(
-            touch_target()
-              .id("mobile-stats")
-              .px(px(14.0))
-              .py(px(8.0))
-              .rounded(px(8.0))
-              .bg(rgb(palette.surface))
-              .border_1()
-              .border_color(rgba(border_subtle(palette.muted)))
-              .font_family(MONO_FONT)
-              .text_xs()
-              .font_weight(FontWeight::BOLD)
-              .text_color(rgb(palette.foreground))
-              .child(
-                t!(
-                  "menu.stats_compact",
-                  count = self.app.stats.totals(None).completed()
-                )
-                .to_string(),
-              )
-              .on_click(cx.listener(|this, _, _, cx| {
-                this.begin_transition(Screen::Stats, cx);
-              })),
-          ),
-      );
+          .on_click(cx.listener(|this, _, _, cx| {
+            this.app.open_custom_setup();
+            cx.notify();
+          })),
+        )
+        .child(
+          footer_button(
+            "mobile-stats",
+            t!("stats.title").to_string(),
+            menu_png!("icons/stats.png"),
+          )
+          .on_click(cx.listener(|this, _, _, cx| {
+            this.begin_transition(Screen::Stats, cx);
+          })),
+        ),
+    );
     let content = match fade {
       ScreenFade::None => content.into_any_element(),
       ScreenFade::Out => content
@@ -230,27 +225,18 @@ impl MobileGuessGameSonar {
     };
 
     div()
-      .relative()
+      .id("menu-scroll")
       .flex_1()
       .w_full()
-      .overflow_hidden()
+      .min_h_0()
+      .overflow_y_scroll()
       .flex()
-      .children(radar)
-      .child(
-        div()
-          .id("menu-scroll")
-          .size_full()
-          .min_h(px(0.0))
-          .overflow_y_scroll()
-          .flex()
-          .flex_col()
-          .items_center()
-          .px(px(16.0))
-          .pt(px(56.0))
-          .pb(px(20.0 + bottom_inset()))
-          .child(content),
-      )
-      .child(toggle)
+      .flex_col()
+      .items_center()
+      .px(px(12.0))
+      .pt(px(12.0))
+      .pb(px(16.0 + bottom_inset()))
+      .child(content)
       .into_any_element()
   }
 }

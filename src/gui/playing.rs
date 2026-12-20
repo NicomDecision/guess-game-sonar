@@ -5,6 +5,7 @@ use super::*;
 impl GuessGameSonarApp {
   pub(super) fn render_playing(
     &self,
+    width: f32,
     palette: GuiPalette,
     cx: &mut Context<Self>,
     fade: ScreenFade,
@@ -12,41 +13,35 @@ impl GuessGameSonarApp {
     let Some(mission) = self.app.mission() else {
       return div().into_any_element();
     };
-    let config = mission.config();
     let state = mission.round();
     let progress = if cx.reduce_motion() || self.app.settings.reduced_motion {
       None
     } else {
       self.app.guess_effect_progress(state)
     };
-
-    let mode_label = config.level.map_or_else(
-      || t!("play.custom_pill", min = config.min, max = config.max).to_string(),
-      Level::label,
-    );
-
     let mode_pill = div()
       .w_full()
       .flex()
-      .justify_between()
       .items_center()
+      .justify_between()
       .gap(px(8.0))
+      .pb(px(5.0))
+      .border_b_1()
+      .border_color(rgb(palette.accent))
       .child(
-        div()
-          .px(px(4.0))
-          .h(px(MODE_PILL_HEIGHT))
-          .flex()
-          .items_center()
-          .font_family(MONO_FONT)
-          .text_base()
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.foreground))
-          .child(mode_label),
+        settings::panel_back("game-back", palette)
+          .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx))),
       )
       .child(
         div()
-          .font_family(MONO_FONT)
-          .text_xs()
+          .min_w_0()
+          .flex_1()
+          .child(mission_assets::mission_heading(mission, palette)),
+      )
+      .child(
+        div()
+          .flex_none()
+          .text_sm()
           .text_color(rgb(palette.accent))
           .child(mission_hits(mission)),
       );
@@ -61,39 +56,16 @@ impl GuessGameSonarApp {
     };
     let radar = mission_assets::radar(
       mission,
-      GAME_RING_SIZE,
+      mission_assets::radar_size(width),
       palette,
       movement_time,
       fx,
       progress,
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
-    let intro = (mission.phase() == Phase::Intro).then(|| {
-      div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(4.0))
-        .child(format!("{} – {}", config.min, config.max))
-        .child(
-          gpui_kit::component::button::Button::new("skip-mission-intro")
-            .h(px(44.0))
-            .label(t!("mission.skip_intro").to_string())
-            .on_click(cx.listener(|this, _, _, cx| {
-              this.app.skip_intro();
-              cx.notify();
-            })),
-        )
-    });
-    let clock = mission.time_remaining(Instant::now()).map(|time| {
-      let seconds = time.as_secs() + u64::from(time.subsec_nanos() > 0);
-      div()
-        .text_center()
-        .font_family(MONO_FONT)
-        .text_xs()
-        .text_color(rgb(palette.muted))
-        .child(format!("◷ {}:{:02}", seconds / 60, seconds % 60))
-    });
+    let clock = mission
+      .time_remaining(Instant::now())
+      .map(|time| mission_assets::clock(time, palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
@@ -113,13 +85,13 @@ impl GuessGameSonarApp {
           .flex()
           .flex_col()
           .items_center()
-          .px(px(20.0))
+          .px(px(mission_assets::page_padding(width)))
           .pt(px(PLAY_TOP_PAD))
           .pb(px(28.0))
           .child(
             div()
               .w_full()
-              .max_w(px(420.0))
+              .max_w(px(398.0))
               .flex_none()
               .flex()
               .flex_col()
@@ -127,7 +99,6 @@ impl GuessGameSonarApp {
               .child(mode_pill)
               .child(radar)
               .child(attempts)
-              .children(intro)
               .children(clock)
               .child(
                 div()
@@ -385,12 +356,6 @@ impl GuessGameSonarApp {
     cx: &mut Context<Self>,
   ) -> AnyElement {
     let buttons = state.current_buttons();
-    let label = format!(
-      "{} · {} – {}",
-      buttons.len(),
-      state.min_bound,
-      state.max_bound
-    );
     let won = state.won();
     let lost = matches!(
       self.app.outcome(),
@@ -402,10 +367,10 @@ impl GuessGameSonarApp {
     for (index, &number) in buttons.iter().enumerate() {
       let is_winner = won && number == state.secret;
       let is_revealed = lost && number == state.secret;
-      let disabled = over || state.guesses.contains(&number);
+      let disabled = over || false;
       let btn = div()
         .id(("cand", usize::from(number)))
-        .h(px(46.0))
+        .h(px(52.0))
         .rounded(px(12.0))
         .border_1()
         .border_color(if is_winner {
@@ -427,8 +392,7 @@ impl GuessGameSonarApp {
         .flex()
         .items_center()
         .justify_center()
-        .font_family(MONO_FONT)
-        .text_base()
+        .text_size(px(22.0))
         .font_weight(FontWeight::EXTRA_BOLD)
         .text_color(rgb(if is_winner {
           palette.win
@@ -484,23 +448,7 @@ impl GuessGameSonarApp {
       *candidate_bounds.borrow_mut() = children;
     });
 
-    div()
-      .w_full()
-      .flex()
-      .flex_col()
-      .gap(px(10.0))
-      .child(
-        div()
-          .w_full()
-          .text_center()
-          .font_family(MONO_FONT)
-          .text_xs()
-          .font_weight(FontWeight::BOLD)
-          .text_color(rgb(palette.muted))
-          .child(label),
-      )
-      .child(grid)
-      .into_any_element()
+    grid.into_any_element()
   }
 
   pub(super) fn render_guess_flight(

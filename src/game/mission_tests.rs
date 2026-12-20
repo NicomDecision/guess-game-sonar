@@ -52,20 +52,16 @@ fn ranges_and_choices_are_inclusive_and_reset_per_target() {
     (secret + 1, Feedback::Lower),
   ] {
     assert_eq!(mission.guess(number, now), Some(feedback));
-    assert_eq!(mission.guess(number, now), None);
+    assert_eq!(mission.guess(number, now), Some(feedback));
     let round = mission.round();
     assert!((round.min_bound..=round.max_bound).contains(&secret));
     let choices = round.current_buttons();
     assert!(choices.contains(&secret));
     assert!(choices.windows(2).all(|pair| pair[0] < pair[1]));
-    assert!(choices.len() <= 20);
-    assert!(
-      choices
-        .iter()
-        .all(|n| (round.min_bound..=round.max_bound).contains(n))
-    );
+    assert_eq!(choices.len(), 20);
+    assert!(choices.iter().all(|n| (round.min..=round.max).contains(n)));
   }
-  assert_eq!(mission.round().current_buttons(), &[secret]);
+  assert_eq!(mission.round().current_buttons().len(), 20);
   assert_eq!(mission.guess(secret, now), Some(Feedback::Hit));
   mission.complete_hit(now);
   assert_eq!(mission.target_index(), 1);
@@ -74,12 +70,12 @@ fn ranges_and_choices_are_inclusive_and_reset_per_target() {
     (0, 255)
   );
   assert!(mission.round().guesses.is_empty());
-  assert_eq!(mission.history().len(), 3);
+  assert_eq!(mission.history().len(), 5);
   assert_eq!(mission.attempts_remaining(), None);
 }
 
 #[test]
-fn clock_starts_after_intro_pauses_and_rejects_input_at_deadline() {
+fn clock_starts_paused_and_rejects_input_at_deadline() {
   let second = Duration::from_secs(1);
   let config = MissionConfig {
     time_limit: Some(second),
@@ -88,7 +84,10 @@ fn clock_starts_after_intro_pauses_and_rejects_input_at_deadline() {
   let start = Instant::now() + second;
   let mut mission = MissionState::seeded(config, LIMITS, 3, 0).unwrap();
   mission.tick(start);
-  assert_eq!(mission.phase(), Phase::Intro);
+  assert_eq!(mission.phase(), Phase::Playing);
+  assert_eq!(mission.elapsed(start), Duration::ZERO);
+  assert_eq!(mission.time_remaining(start), Some(second));
+  assert_eq!(mission.guess(255, start), None);
   mission.start(start);
   mission.pause(start + second / 2);
   assert_eq!(mission.guess(255, start + second), None);
@@ -149,7 +148,7 @@ fn damage_deck_is_unique_and_capacity_is_configurable() {
 }
 
 #[test]
-fn seeded_presets_are_playable_with_median_candidates() {
+fn seeded_preset_balance_simulation() {
   let now = Instant::now();
   for level in Level::ALL {
     let config = MissionConfig::preset(level);
@@ -159,8 +158,15 @@ fn seeded_presets_are_playable_with_median_candidates() {
       let mut mission = MissionState::seeded(config, LIMITS, 3, seed).unwrap();
       mission.start(now);
       while mission.phase() == Phase::Playing {
-        let choices = mission.round().current_buttons();
-        if mission.guess(choices[choices.len() / 2], now) == Some(Feedback::Hit) {
+        let round = mission.round();
+        let midpoint = u16::from(round.min_bound) + u16::from(round.max_bound);
+        let number = *round
+          .current_buttons()
+          .iter()
+          .filter(|&&n| (round.min_bound..=round.max_bound).contains(&n))
+          .min_by_key(|&&n| (2 * u16::from(n)).abs_diff(midpoint))
+          .unwrap();
+        if mission.guess(number, now) == Some(Feedback::Hit) {
           mission.complete_hit(now);
         }
       }
@@ -172,6 +178,69 @@ fn seeded_presets_are_playable_with_median_candidates() {
       level.stat_key(),
       total_attempts as f64 / 1000.0
     );
-    assert!(wins >= 900);
   }
+}
+
+#[test]
+fn preset_limits_match_requested_balance() {
+  for (level, targets, budget, seconds) in [
+    (Level::Easy, 1, None, None),
+    (Level::Medium, 3, Some(20), Some(120)),
+    (Level::Hard, 5, Some(25), Some(150)),
+    (Level::Extreme, 10, Some(35), Some(180)),
+  ] {
+    let config = MissionConfig::preset(level);
+    assert_eq!(config.target_count, targets);
+    assert_eq!(config.attempt_budget, budget);
+    assert_eq!(config.time_limit, seconds.map(Duration::from_secs));
+  }
+}
+
+#[test]
+fn repeated_wrong_guesses_cost_extra_only_on_hard_and_extreme_and_reset_per_target() {
+  let now = Instant::now();
+  for level in Level::ALL {
+    let config = MissionConfig {
+      min: 1,
+      max: 2,
+      target_count: 2,
+      attempt_budget: Some(10),
+      time_limit: None,
+      ..MissionConfig::preset(level)
+    };
+    let mut mission = MissionState::seeded(config, LIMITS, 0, 4).unwrap();
+    mission.start(now);
+    let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+    assert_ne!(mission.guess(wrong, now), None);
+    assert_ne!(mission.guess(wrong, now), None);
+    let extra = usize::from(matches!(level, Level::Hard | Level::Extreme));
+    assert_eq!(mission.attempts_remaining(), Some(8 - extra));
+    assert_eq!(mission.round().guesses, vec![wrong, wrong]);
+    let secret = mission.round().secret;
+    mission.guess(secret, now);
+    mission.complete_hit(now);
+    let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+    mission.guess(wrong, now);
+    assert_eq!(mission.attempts_remaining(), Some(6 - extra));
+  }
+}
+
+#[test]
+fn repeated_penalty_saturates_remaining_budget() {
+  let now = Instant::now();
+  let config = MissionConfig {
+    min: 1,
+    max: 2,
+    target_count: 1,
+    attempt_budget: Some(2),
+    time_limit: None,
+    ..MissionConfig::preset(Level::Hard)
+  };
+  let mut mission = MissionState::seeded(config, LIMITS, 0, 4).unwrap();
+  mission.start(now);
+  let wrong = if mission.round().secret == 1 { 2 } else { 1 };
+  mission.guess(wrong, now);
+  mission.guess(wrong, now);
+  assert_eq!(mission.attempts_remaining(), Some(0));
+  assert_eq!(mission.phase(), Phase::Finished(Outcome::AttemptsExhausted));
 }

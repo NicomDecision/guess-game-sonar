@@ -21,31 +21,32 @@ fn round(app: &AppState) -> &GameState {
 }
 
 #[test]
-fn intro_and_hits_gate_input_until_the_shared_mission_advances() {
+fn gameplay_begins_after_the_transition_and_hits_gate_input() {
   let mut app = app();
   app.start_game(Level::Medium, true);
-  let now = Instant::now();
   let secret = round(&app).secret;
-  app.advance_mission(now + INTRO_DURATION, false);
-  assert_eq!(app.mission().unwrap().phase(), Phase::Intro);
   assert!(app.guess(secret).is_none());
   assert!(app.finish_transition());
-  let intro_ends = app.phase_started + INTRO_DURATION;
-  app.advance_mission(intro_ends - Duration::from_millis(1), false);
-  assert!(app.guess(secret).is_none());
-  app.advance_mission(intro_ends, false);
-  assert_eq!(app.guess_at(secret, intro_ends), Some(Feedback::Hit));
+  assert!(matches!(app.screen, Screen::Playing));
+  assert!(!app.accepts_guesses());
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert!(app.accepts_guesses());
+  assert_eq!(app.guess_at(secret, now), Some(Feedback::Hit));
   assert_eq!(app.mission().unwrap().hits(), 1);
-  assert!(app.guess_at(secret, intro_ends).is_none());
+  assert!(app.guess_at(secret, now).is_none());
   assert!(app.outcome().is_none());
-  app.advance_mission(intro_ends + HIT_DURATION - Duration::from_millis(1), false);
+  app.advance_mission(now + HIT_DURATION - Duration::from_millis(1), false);
   assert_eq!(app.mission().unwrap().target_index(), 0);
-  app.advance_mission(intro_ends + HIT_DURATION, false);
+  app.advance_mission(now + HIT_DURATION, false);
   let mission = app.mission().unwrap();
   assert_eq!(mission.target_index(), 1);
   assert_eq!(mission.history().len(), 1);
   assert_eq!(mission.round().attempts, 0);
-  assert_eq!(mission.attempts_remaining(), Some(29));
+  assert_eq!(
+    mission.attempts_remaining(),
+    mission.config().attempt_budget.map(|budget| budget - 1)
+  );
   assert!(app.accepts_guesses());
 }
 
@@ -57,7 +58,7 @@ fn saves_only_completed_missions_and_reset_clears_the_injected_file() {
   let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));
   app.start_game(Level::Easy, false);
   let now = Instant::now();
-  app.advance_mission(now, true);
+  app.mark_playing_frame(now);
   assert_eq!(app.guess_at(round(&app).secret, now), Some(Feedback::Hit));
   assert!(!path.exists());
   app.advance_mission(now, true);
@@ -79,7 +80,7 @@ fn a_hit_on_the_last_try_can_end_in_a_mission_loss() {
   let mut app = app();
   app.start_mission(config(2, Some(1)), false);
   let now = Instant::now();
-  app.advance_mission(now, true);
+  app.mark_playing_frame(now);
   assert_eq!(app.guess_at(round(&app).secret, now), Some(Feedback::Hit));
   assert!(round(&app).won());
   assert_eq!(app.outcome(), None);
@@ -100,7 +101,7 @@ fn settings_suspend_the_clock_and_restore_the_same_mission() {
     },
     false,
   );
-  app.advance_mission(Instant::now(), true);
+  app.mark_playing_frame(Instant::now());
   let id = app.mission().unwrap().id();
   app.remember_settings_return();
   app.begin_transition(Screen::Settings, false);
@@ -174,23 +175,22 @@ fn custom_steppers_respect_bundled_capacity_and_can_turn_off_the_timer() {
 }
 
 #[test]
-fn rapid_guesses_continue_from_the_displayed_range_and_cannot_repeat() {
+fn rapid_guesses_continue_from_the_displayed_range_and_repeats_cost_attempts() {
   let mut app = app();
   app.mission =
     Some(MissionState::seeded(config(1, None), MissionLimits::default(), 1, 2).unwrap());
   app.begin_transition(Screen::Playing, false);
   let now = Instant::now();
-  app.advance_mission(now, true);
+  app.mark_playing_frame(now);
   let secret = round(&app).secret;
   let (first, second) = if secret >= 3 { (1, 2) } else { (10, 9) };
   assert!(app.guess_at(first, now).is_some());
-  assert!(app.guess_at(first, now).is_none());
   assert!(app.guess_at(0, now).is_none());
   let displayed = app.range_track(round(&app), Some(0.25));
   let next = now + GUESS_EFFECT_DURATION / 4;
   assert!(app.guess_at(second, next).is_some());
   assert_eq!(app.range_track(round(&app), Some(0.0)), displayed);
-  assert_eq!(round(&app).attempts, 2);
+  assert_eq!(app.mission().unwrap().attempts_spent(), 2);
 }
 
 #[test]
@@ -240,4 +240,70 @@ fn settings_return_keeps_current_screen_for_the_transition() {
     Screen::Stats
   ));
   assert!(app.settings_return.is_none());
+}
+
+#[test]
+fn a_timed_mission_starts_on_the_first_played_frame_and_can_be_replayed() {
+  let mut app = app();
+  let limit = Duration::from_secs(5);
+  app.start_mission(
+    MissionConfig {
+      time_limit: Some(limit),
+      ..config(1, None)
+    },
+    false,
+  );
+  assert!(matches!(app.screen, Screen::Playing));
+  let frame = Instant::now();
+  assert!(!app.accepts_guesses());
+  assert_eq!(
+    app.mission().unwrap().elapsed(frame + limit),
+    Duration::ZERO
+  );
+  app.mark_playing_frame(frame);
+  assert!(app.accepts_guesses());
+  app.advance_mission(frame + limit, true);
+  assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+  app.replay();
+  assert!(app.finish_transition());
+  assert!(matches!(app.screen, Screen::Playing));
+  assert!(!app.accepts_guesses());
+  app.mark_playing_frame(frame + limit);
+  assert!(app.accepts_guesses());
+  assert_eq!(app.outcome(), None);
+  app.begin_transition(Screen::Menu { selected: 0 }, false);
+  assert!(app.mission().is_none());
+  assert_eq!(app.stats.totals(None).completed(), 1);
+}
+
+#[test]
+fn a_mission_selected_while_inactive_starts_on_activation() {
+  let mut app = app();
+  app.set_window_active(false);
+  app.start_game(Level::Easy, false);
+  assert!(!app.accepts_guesses());
+  assert_eq!(
+    app.mission().unwrap().elapsed(Instant::now()),
+    Duration::ZERO
+  );
+  app.mark_playing_frame(Instant::now());
+  assert!(!app.accepts_guesses());
+  app.set_window_active(true);
+  assert!(app.accepts_guesses());
+}
+
+#[test]
+fn splash_waits_for_the_first_frame_and_resources() {
+  let frame = Instant::now();
+  let end = frame + SPLASH_DURATION;
+  assert!(!splash_ready(None, end, true, true));
+  assert!(!splash_ready(Some(frame), end, false, false));
+  assert!(!splash_ready(
+    Some(frame),
+    end - Duration::from_millis(1),
+    true,
+    false
+  ));
+  assert!(splash_ready(Some(frame), end, true, false));
+  assert!(splash_ready(Some(frame), frame, true, true));
 }

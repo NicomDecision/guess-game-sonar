@@ -1,7 +1,7 @@
 // Shared state and transitions for the desktop and mobile GPUI frontends.
 // Both crates compile this same file, so it must stay platform-agnostic.
 
-use crate::audio::{Audio, Cue};
+use crate::audio::{Audio, Availability, AvailabilityWatch, Cue};
 use crate::game::mission::{
   Feedback, MissionConfig, MissionLimits, MissionState, MissionStats, Movement, Outcome, Phase,
   mission_stats_path,
@@ -21,6 +21,7 @@ pub const VERSION_LABEL: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone)]
 pub enum Screen {
+  Splash,
   Menu { selected: usize },
   Playing,
   Stats,
@@ -143,17 +144,23 @@ pub struct Transition {
   pub target: Screen,
 }
 
-pub const TRANSITION_DURATION: Duration = Duration::from_millis(600);
-const PANEL_DURATION: Duration = Duration::from_millis(220);
+pub const TRANSITION_DURATION: Duration = Duration::from_millis(190);
+const PANEL_DURATION: Duration = Duration::from_millis(170);
 
 impl Transition {
   pub fn is_finished(&self, source: &Screen) -> bool {
-    let duration = if self.panel_direction(source).is_some() {
+    let duration = if matches!(source, Screen::Splash) {
+      SPLASH_FADE_DURATION
+    } else if self.panel_direction(source).is_some() {
       PANEL_DURATION
     } else {
       TRANSITION_DURATION
     };
     self.started.elapsed() >= duration
+  }
+
+  pub fn splash_fade(&self) -> f32 {
+    (self.started.elapsed().as_secs_f32() / SPLASH_FADE_DURATION.as_secs_f32()).min(1.0)
   }
 
   pub fn panel_motion(&self, source: &Screen) -> Option<(f32, f32)> {
@@ -183,10 +190,22 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
-const INTRO_DURATION: Duration = Duration::from_millis(320);
+pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
+pub fn splash_ready(
+  first_frame: Option<Instant>,
+  now: Instant,
+  loaded: bool,
+  reduced_motion: bool,
+) -> bool {
+  loaded
+    && first_frame.is_some_and(|frame| {
+      reduced_motion || now.saturating_duration_since(frame) >= SPLASH_DURATION
+    })
+}
+
+const SPLASH_FADE_DURATION: Duration = Duration::from_millis(200);
 const HIT_DURATION: Duration = Duration::from_millis(500);
 const RESULT_DURATION: Duration = Duration::from_millis(420);
-const FANFARE_DURATION: Duration = Duration::from_millis(1200);
 
 struct GuessEffect {
   started: Instant,
@@ -220,25 +239,26 @@ fn range_positions(state: &GameState) -> (f32, f32) {
 pub struct AppState {
   pub screen: Screen,
   pub transition: Option<Transition>,
-  pub tick: u64,
   pub settings: Settings,
   pub settings_path: Option<std::path::PathBuf>,
   pub settings_return: Option<Screen>,
   mission: Option<MissionState>,
   phase_started: Instant,
+
   guess_effect: Option<GuessEffect>,
   pub stats: MissionStats,
   stats_path: Option<PathBuf>,
   audio: Audio,
   audio_active: bool,
   suspended: bool,
+  mission_shown: bool,
 }
 
 impl AppState {
   /// Loads persisted settings and mission stats without importing legacy rounds.
   pub fn load() -> Self {
     Self::with_paths(
-      Screen::Menu { selected: 0 },
+      Screen::Splash,
       default_settings_path(),
       mission_stats_path(),
     )
@@ -264,18 +284,19 @@ impl AppState {
     Self {
       screen: start_screen,
       transition: None,
-      tick: 0,
       settings,
       settings_path,
       settings_return: None,
       mission: None,
       phase_started: Instant::now(),
+
       guess_effect: None,
       stats,
       stats_path,
       audio: Audio::default(),
       audio_active: false,
       suspended: false,
+      mission_shown: false,
     }
   }
 
@@ -313,7 +334,7 @@ impl AppState {
     if let Screen::CustomSetup(config) = self.screen
       && self.transition.is_none()
     {
-      self.start_mission(config, false);
+      self.start_mission(config, true);
     }
   }
 
@@ -324,12 +345,13 @@ impl AppState {
     self.abandon_mission(Instant::now());
     self.guess_effect = None;
     self.mission = Some(mission);
+    self.mission_shown = false;
     self.begin_transition(Screen::Playing, animate);
   }
 
   pub fn replay(&mut self) {
     if let Some(mission) = &self.mission {
-      self.start_mission(mission.config(), false);
+      self.start_mission(mission.config(), true);
     }
   }
 
@@ -356,10 +378,9 @@ impl AppState {
     self.screen = transition.target;
     match self.screen {
       Screen::Playing => {
-        let now = Instant::now();
-        self.phase_started = now;
-        if !self.suspended {
-          self.update_mission(now, |mission| mission.resume(now));
+        self.phase_started = Instant::now();
+        if self.mission_shown && !self.suspended {
+          self.activate_mission(Instant::now());
         }
       }
       Screen::Settings => {}
@@ -384,7 +405,6 @@ impl AppState {
     if phase != mission.phase() {
       self.phase_started = now;
       let cue = match (phase, mission.phase()) {
-        (Phase::Intro, Phase::Playing) => Some(Cue::Intro),
         (_, Phase::Finished(Outcome::Won)) => Some(Cue::Win),
         (_, Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired)) => Some(Cue::Fail),
         _ => None,
@@ -406,7 +426,6 @@ impl AppState {
     self.update_mission(now, |mission| {
       mission.tick(now);
       match mission.phase() {
-        Phase::Intro if reduce_motion || phase_elapsed >= INTRO_DURATION => mission.start(now),
         Phase::HitFeedback if reduce_motion || phase_elapsed >= HIT_DURATION => {
           mission.complete_hit(now);
         }
@@ -415,13 +434,28 @@ impl AppState {
     });
   }
 
-  pub fn skip_intro(&mut self) -> bool {
-    if !self.on_mission_screen() || !self.mission().is_some_and(|m| m.phase() == Phase::Intro) {
-      return false;
+  pub fn mission_needs_start(&self) -> bool {
+    matches!(self.screen, Screen::Playing)
+      && self.transition.is_none()
+      && self
+        .mission()
+        .is_some_and(|m| m.phase() == Phase::Playing && !m.is_running())
+  }
+
+  pub fn mark_playing_frame(&mut self, now: Instant) {
+    if matches!(self.screen, Screen::Playing) && self.transition.is_none() {
+      self.mission_shown = true;
+      if !self.suspended {
+        self.activate_mission(now);
+      }
     }
-    let now = Instant::now();
-    self.update_mission(now, |mission| mission.start(now));
-    true
+  }
+
+  fn activate_mission(&mut self, now: Instant) {
+    self.update_mission(now, |mission| {
+      mission.start(now);
+      mission.resume(now);
+    });
   }
 
   fn on_mission_screen(&self) -> bool {
@@ -429,13 +463,16 @@ impl AppState {
   }
 
   pub fn accepts_guesses(&self) -> bool {
-    self.on_mission_screen() && self.mission().is_some_and(|m| m.phase() == Phase::Playing)
+    self.on_mission_screen()
+      && self
+        .mission()
+        .is_some_and(|m| m.is_running() && m.phase() == Phase::Playing)
   }
 
   pub fn mission_needs_frame(&self) -> bool {
     self.on_mission_screen()
       && self.mission().is_some_and(|mission| match mission.phase() {
-        Phase::Intro | Phase::HitFeedback => true,
+        Phase::HitFeedback => true,
         Phase::Playing => mission.config().time_limit.is_some(),
         Phase::Finished(_) => false,
       })
@@ -469,7 +506,7 @@ impl AppState {
       return None;
     }
     let round = self.mission()?.round();
-    if !round.current_buttons().contains(&number) || round.guesses.contains(&number) {
+    if !round.current_buttons().contains(&number) {
       return None;
     }
     let range = range_positions(round);
@@ -512,12 +549,6 @@ impl AppState {
     )
     .then(|| self.result_effect(RESULT_DURATION))
     .flatten()
-  }
-
-  pub fn win_fanfare_progress(&self) -> Option<f32> {
-    (self.outcome() == Some(Outcome::Won))
-      .then(|| self.result_effect(FANFARE_DURATION))
-      .flatten()
   }
 
   fn result_effect(&self, duration: Duration) -> Option<f32> {
@@ -569,19 +600,36 @@ impl AppState {
     }
     self.suspended = !active;
     let now = Instant::now();
-    if !active || self.on_mission_screen() {
-      self.update_mission(now, |mission| {
-        if active {
-          mission.resume(now);
-        } else {
-          mission.pause(now);
-        }
-      });
+    if !active {
+      self.update_mission(now, |mission| mission.pause(now));
+    } else if self.on_mission_screen() && self.mission_shown {
+      self.activate_mission(now);
     }
   }
 
   pub fn audio_active(&mut self, active: bool) {
     self.audio_active = active;
+    self.sync_audio();
+  }
+
+  pub fn audio_availability(&self) -> Availability {
+    self.audio.availability()
+  }
+
+  pub fn watch_audio_availability(&self) -> Option<AvailabilityWatch> {
+    self.audio.watch_availability()
+  }
+
+  pub fn toggle_audio_setting(&mut self, ambient: bool) {
+    if self.audio_availability() != Availability::Available {
+      return;
+    }
+    if ambient {
+      self.settings.ambient_sound = !self.settings.ambient_sound;
+    } else {
+      self.settings.audio_enabled = !self.settings.audio_enabled;
+    }
+    self.persist_settings();
     self.sync_audio();
   }
 
@@ -625,7 +673,7 @@ pub fn mission_attempts(mission: &MissionState) -> String {
     .config()
     .attempt_budget
     .map_or_else(|| "∞".into(), |n| n.to_string());
-  format!("{} / {limit}", mission.history().len())
+  format!("{} / {limit}", mission.attempts_spent())
 }
 
 pub fn mission_hits(mission: &MissionState) -> String {
@@ -633,9 +681,6 @@ pub fn mission_hits(mission: &MissionState) -> String {
 }
 
 pub fn mission_feedback(mission: &MissionState) -> String {
-  if mission.phase() == Phase::Intro {
-    return t!("proximity.ready").to_string();
-  }
   let Some(guess) = mission
     .history()
     .last()

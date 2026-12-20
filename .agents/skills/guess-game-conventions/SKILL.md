@@ -26,7 +26,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 - `UpperCamelCase` types and variants, `snake_case` functions/locals/fields, `SCREAMING_SNAKE_CASE` constants.
 - Frontend structs: `GuessGameSonarApp` (desktop) and `MobileGuessGameSonar` (mobile); each holds an `AppState`.
 - Render helpers called from the parent module are `pub(super)`; the rest stay private.
-- Domain words the code actually uses: secret, guess, attempts, proximity (ready/cold/warm/hot/win), hint. Do not invent new ones.
+- Domain words: secret, guess, attempts, mission, target, phase, outcome, feedback. Do not restore removed hints.
 
 ## Comments
 
@@ -39,10 +39,10 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 
 - Frontends render and delegate; transitions and persistence go through `AppState`. No desktop-only or mobile-only logic in `app.rs`.
 - Colours come from `GuiPalette`. Raw hex is allowed only for text drawn on an accent fill (win, loss, quit buttons).
-- Typography: the `MONO_FONT` constant plus GPUI sizing helpers (`px`, `text_xs`, `text_lg`).
+- Typography: registered Neboshchyt Pixel for headings and statuses; a legible shared number/body face for controls. Follow the design handoff and logical layout tokens, not legacy Sonar sizing.
 - Layout metrics shared between animation and render live in one constant, with a comment on why they must match.
 - Check `cx.reduce_motion()` before animating.
-- Desktop and mobile render their own trees; share logic, not widgets.
+- Desktop and mobile may render separate trees for platform compatibility, but must use shared visual tokens and identical hierarchy; share compatible components where possible. Verify screenshots, not only compile success.
 
 ## Localization
 

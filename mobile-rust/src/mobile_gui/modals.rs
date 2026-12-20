@@ -1,5 +1,5 @@
 use super::*;
-use crate::gui_theme::on_fill_color;
+use crate::gui_theme::{MissionIcon, mission_icon, on_fill_color};
 
 impl MobileGuessGameSonar {
   pub(super) fn render_win_modal(
@@ -9,134 +9,7 @@ impl MobileGuessGameSonar {
     _progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    div()
-      .id("win-modal-overlay")
-      .absolute()
-      .top_0()
-      .right_0()
-      .bottom_0()
-      .left_0()
-      .occlude()
-      .bg(rgba(with_alpha(palette.background, 0xCC)))
-      .flex()
-      .items_center()
-      .justify_center()
-      .px(px(18.0))
-      .children(
-        (!(cx.reduce_motion() || self.app.settings.reduced_motion))
-          .then(|| self.app.win_fanfare_progress())
-          .flatten()
-          .map(|fanfare| fanfare_canvas(palette, fanfare)),
-      )
-      .child(
-        div()
-          .relative()
-          .w_full()
-          .max_w(px(340.0))
-          .rounded(px(20.0))
-          .bg(rgb(palette.surface))
-          .border_1()
-          .border_color(rgba(with_alpha(palette.win, 0x88)))
-          .p(px(22.0))
-          .flex()
-          .flex_col()
-          .items_center()
-          .gap(px(12.0))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_size(px(22.0))
-              .font_weight(FontWeight::EXTRA_BOLD)
-              .text_color(rgb(palette.win))
-              .child(t!("win.badge").to_string()),
-          )
-          .child(mission_assets::rating(mission, "win.badge"))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_size(px(32.0))
-              .font_weight(FontWeight::EXTRA_BOLD)
-              .text_color(rgb(palette.win))
-              .child(format!(
-                "{} / {}",
-                mission.hits(),
-                mission.config().target_count
-              )),
-          )
-          .child(
-            div().text_sm().text_color(rgb(palette.muted)).child(
-              t!(
-                "mission.targets_hit",
-                hits = mission.hits(),
-                total = mission.config().target_count
-              )
-              .to_string(),
-            ),
-          )
-          .child(
-            div()
-              .w_full()
-              .pt(px(12.0))
-              .border_t_1()
-              .border_color(rgba(border_strong(palette.accent)))
-              .text_center()
-              .text_sm()
-              .text_color(rgb(palette.muted))
-              .mb(px(4.0))
-              .child(format!(
-                "{}: {}",
-                t!("play.guesses"),
-                mission_attempts(mission)
-              )),
-          )
-          .child(
-            div()
-              .w_full()
-              .flex()
-              .flex_col()
-              .gap(px(10.0))
-              .child(
-                div()
-                  .id("replay")
-                  .w_full()
-                  .h(px(44.0))
-                  .px(px(10.0))
-                  .rounded(px(12.0))
-                  .bg(rgb(palette.win))
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(rgb(on_fill_color(palette.win)))
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .child(t!("common.play_again").to_string())
-                  .on_click(cx.listener(move |this, _, _, cx| this.replay(cx))),
-              )
-              .child(
-                div()
-                  .id("win-menu")
-                  .w_full()
-                  .h(px(44.0))
-                  .px(px(10.0))
-                  .rounded(px(12.0))
-                  .border_1()
-                  .border_color(rgba(border_strong(palette.accent)))
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(rgb(palette.foreground))
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .child(t!("common.change_difficulty").to_string())
-                  .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
-              ),
-          ),
-      )
-      .into_any_element()
+    self.render_result_modal(palette, mission, true, cx)
   }
 
   pub(super) fn render_loss_modal(
@@ -146,129 +19,196 @@ impl MobileGuessGameSonar {
     _progress: Option<f32>,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let loss_hex = palette.hot;
+    self.render_result_modal(palette, mission, false, cx)
+  }
+
+  fn render_result_modal(
+    &self,
+    palette: GuiPalette,
+    mission: &crate::game::mission::MissionState,
+    won: bool,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let status = if won { palette.win } else { palette.hot };
+    let score = if won { palette.win } else { palette.warm };
+    let border = rgba(border_strong(palette.accent));
+    let button_fill = if won { palette.win } else { palette.warm };
+    let reason = match mission.phase() {
+      Phase::Finished(Outcome::TimeExpired) => Some(t!("mission.time_expired").to_string()),
+      Phase::Finished(Outcome::AttemptsExhausted) => {
+        Some(t!("mission.attempts_exhausted").to_string())
+      }
+      _ => None,
+    };
+    let (overlay, retry_id, menu_id) = if won {
+      ("win-modal-overlay", "replay", "win-menu")
+    } else {
+      ("loss-modal-overlay", "loss-replay", "loss-menu")
+    };
+    let button = |id, label: String| {
+      div()
+        .id(id)
+        .min_h(px(46.0))
+        .when(won, |el| el.w_full())
+        .when(!won, |el| el.flex_grow_1().flex_basis(px(140.0)))
+        .px(px(8.0))
+        .py(px(6.0))
+        .rounded(px(12.0))
+        .border_1()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_center()
+        .text_size(px(15.0))
+        .font_weight(FontWeight::BOLD)
+        .cursor_pointer()
+        .child(div().min_w_0().child(label))
+    };
+    let attempts = div()
+      .w_full()
+      .text_size(px(15.0))
+      .flex()
+      .items_center()
+      .gap(px(4.0))
+      .when(won, |el| el.justify_between().flex_wrap())
+      .when(!won, |el| el.flex_col().text_center())
+      .child(
+        div()
+          .text_color(rgb(if won { palette.muted } else { status }))
+          .when(!won, |el| {
+            el.text_size(px(20.0)).font_weight(FontWeight::BOLD)
+          })
+          .child(reason.unwrap_or_else(|| t!("play.guesses").to_string())),
+      )
+      .child(
+        div()
+          .text_color(rgb(if won { score } else { palette.foreground }))
+          .when(!won, |el| el.text_size(px(20.0)))
+          .font_weight(FontWeight::BOLD)
+          .child(mission_attempts(mission)),
+      );
 
     div()
-      .id("loss-modal-overlay")
-      .absolute()
-      .top_0()
-      .right_0()
-      .bottom_0()
-      .left_0()
+      .id(overlay)
       .occlude()
-      .bg(rgba(with_alpha(palette.background, 0xCC)))
+      .absolute()
+      .inset_0()
+      .bg(rgba(with_alpha(palette.background, 0x9E)))
       .flex()
       .items_center()
       .justify_center()
-      .px(px(18.0))
+      .px(px(16.0))
+      .pt(px(12.0))
+      .pb(px(12.0 + bottom_inset()))
       .child(
         div()
-          .relative()
+          .id("result-scroll")
           .w_full()
-          .max_w(px(340.0))
-          .rounded(px(20.0))
+          .max_w(px(396.0))
+          .max_h_full()
+          .overflow_y_scroll()
+          .rounded(px(18.0))
           .bg(rgb(palette.surface))
           .border_1()
-          .border_color(rgba(with_alpha(loss_hex, 0x88)))
-          .p(px(22.0))
-          .flex()
-          .flex_col()
-          .items_center()
-          .gap(px(12.0))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_size(px(22.0))
-              .font_weight(FontWeight::EXTRA_BOLD)
-              .text_color(rgb(loss_hex))
-              .child(t!("loss.badge").to_string()),
-          )
-          .child(mission_assets::rating(mission, "loss.badge"))
-          .child(
-            div()
-              .font_family(MONO_FONT)
-              .text_size(px(32.0))
-              .font_weight(FontWeight::EXTRA_BOLD)
-              .text_color(rgb(loss_hex))
-              .child(format!(
-                "{} / {}",
-                mission.hits(),
-                mission.config().target_count
-              )),
-          )
-          .child(
-            div().text_sm().text_color(rgb(palette.muted)).child(
-              t!(
-                "mission.targets_hit",
-                hits = mission.hits(),
-                total = mission.config().target_count
-              )
-              .to_string(),
-            ),
-          )
+          .border_color(rgb(palette.accent))
           .child(
             div()
               .w_full()
-              .pt(px(12.0))
-              .border_t_1()
-              .border_color(rgba(border_strong(palette.accent)))
-              .text_center()
-              .text_sm()
-              .text_color(rgb(palette.muted))
-              .mb(px(4.0))
-              .child(
-                if mission.phase() == Phase::Finished(Outcome::TimeExpired) {
-                  t!("mission.time_expired").to_string()
-                } else {
-                  t!("mission.attempts_exhausted").to_string()
-                },
-              )
-              .child(format!(" · {}", mission_attempts(mission))),
-          )
-          .child(
-            div()
-              .w_full()
+              .p(px(20.0))
               .flex()
               .flex_col()
-              .gap(px(10.0))
+              .items_center()
+              .gap(px(12.0))
               .child(
                 div()
-                  .id("loss-replay")
                   .w_full()
-                  .h(px(44.0))
-                  .px(px(10.0))
-                  .rounded(px(12.0))
-                  .bg(rgb(loss_hex))
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(rgb(on_fill_color(loss_hex)))
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .child(t!("common.play_again").to_string())
-                  .on_click(cx.listener(move |this, _, _, cx| this.replay(cx))),
+                  .font_family("Neboshchyt Pixel")
+                  .text_size(px(if won { 30.0 } else { 24.0 }))
+                  .text_center()
+                  .text_color(rgb(status))
+                  .child(if won {
+                    t!("win.badge").to_string()
+                  } else {
+                    t!("loss.badge").to_string()
+                  }),
               )
               .child(
                 div()
-                  .id("loss-menu")
                   .w_full()
-                  .h(px(44.0))
-                  .px(px(10.0))
-                  .rounded(px(12.0))
-                  .border_1()
-                  .border_color(rgba(border_strong(palette.accent)))
                   .flex()
                   .items_center()
-                  .justify_center()
-                  .text_color(rgb(palette.foreground))
-                  .text_xs()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .child(t!("common.change_difficulty").to_string())
-                  .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
+                  .gap(px(10.0))
+                  .child(div().flex_1().h(px(1.0)).bg(border))
+                  .children(mission_icon(MissionIcon::LastLine, 24.0))
+                  .child(div().flex_1().h(px(1.0)).bg(border)),
+              )
+              .child(result_rating(mission))
+              .child(
+                div()
+                  .w_full()
+                  .text_center()
+                  .child(
+                    div()
+                      .font_family("Neboshchyt Pixel")
+                      .text_size(px(36.0))
+                      .text_color(rgb(score))
+                      .child(format!(
+                        "{} / {}",
+                        mission.hits(),
+                        mission.config().target_count
+                      )),
+                  )
+                  .child(
+                    div()
+                      .text_size(px(15.0))
+                      .text_color(rgb(palette.muted))
+                      .child(
+                        t!(
+                          "mission.targets_hit",
+                          hits = mission.hits(),
+                          total = mission.config().target_count
+                        )
+                        .to_string(),
+                      ),
+                  ),
+              )
+              .child(
+                div()
+                  .w_full()
+                  .border_t_1()
+                  .border_color(border)
+                  .pt(px(10.0))
+                  .child(attempts),
+              )
+              .child(
+                div()
+                  .w_full()
+                  .flex()
+                  .when(won, |el| el.flex_col())
+                  .when(!won, |el| el.flex_wrap())
+                  .gap(px(8.0))
+                  .child(
+                    button(retry_id, t!("common.play_again").to_string())
+                      .bg(if won {
+                        rgb(button_fill)
+                      } else {
+                        rgba(accent_soft(button_fill))
+                      })
+                      .border_color(rgb(button_fill))
+                      .text_color(rgb(if won {
+                        on_fill_color(button_fill)
+                      } else {
+                        button_fill
+                      }))
+                      .on_click(cx.listener(|this, _, _, cx| this.replay(cx))),
+                  )
+                  .child(
+                    button(menu_id, t!("common.change_difficulty").to_string())
+                      .border_color(border)
+                      .text_color(rgb(palette.foreground))
+                      .hover(|s| s.border_color(rgb(palette.accent)))
+                      .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
+                  ),
               ),
           ),
       )
@@ -356,5 +296,58 @@ impl MobileGuessGameSonar {
           ),
       )
       .into_any_element()
+  }
+}
+
+fn result_rating(mission: &crate::game::mission::MissionState) -> gpui::Stateful<gpui::Div> {
+  div()
+    .id("result-rating")
+    .w_full()
+    .max_h(px(172.0))
+    .overflow_y_scroll()
+    .child(
+      div()
+        .flex()
+        .flex_wrap()
+        .justify_center()
+        .gap(px(8.0))
+        .children(mission.damage_ids().map(|damage| {
+          div()
+            .size(px(52.0))
+            .flex_none()
+            .children(mission_assets::target(damage, false).map(|icon| icon.size(px(52.0))))
+        })),
+    )
+}
+
+#[cfg(all(test, feature = "test-support"))]
+#[gpui::test]
+fn large_ratings_wrap_and_scroll_on_narrow_screens(cx: &mut gpui::TestAppContext) {
+  use crate::game::mission::{MissionLimits, MissionState};
+  use gpui::{ScrollHandle, VisualTestContext};
+
+  struct RatingView(MissionState, ScrollHandle);
+
+  impl Render for RatingView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+      result_rating(&self.0).track_scroll(&self.1)
+    }
+  }
+
+  for (target_count, scrolls) in [(5, false), (48, true)] {
+    let config = MissionConfig {
+      target_count,
+      ..MissionConfig::preset(Level::Extreme)
+    };
+    let mission = MissionState::new(config, MissionLimits::bundled()).unwrap();
+    let scroll = ScrollHandle::new();
+    let window = cx.open_window(size(px(248.), px(200.)), |_, _| {
+      RatingView(mission, scroll.clone())
+    });
+    VisualTestContext::from_window(*window, cx).update(|window, cx| {
+      let _ = window.draw(cx);
+    });
+    assert_eq!(scroll.max_offset().x, px(0.));
+    assert_eq!(scroll.max_offset().y > px(0.), scrolls);
   }
 }

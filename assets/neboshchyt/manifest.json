@@ -3,14 +3,8 @@
   "max_custom_targets": 48,
   "pixel_filter": "nearest",
   "targets": {
-    "native_grid": [
-      32,
-      32
-    ],
-    "export_size": [
-      64,
-      64
-    ],
+    "native_grid": [32, 32],
+    "export_size": [64, 64],
     "intact": "sprites/target_intact.png",
     "active": "sprites/target_active.png",
     "inactive": "sprites/target_dim.png",
@@ -83,14 +77,8 @@
     ],
     "fps": 24,
     "loop": false,
-    "native_grid": [
-      32,
-      32
-    ],
-    "export_size": [
-      64,
-      64
-    ]
+    "native_grid": [32, 32],
+    "export_size": [64, 64]
   },
   "branding": {
     "logo_dark": "branding/radar_dark.png",
@@ -108,11 +96,11 @@
       "audio/high.wav",
       "audio/hit.wav",
       "audio/win.wav",
-      "audio/fail.wav",
-      "audio/intro.wav"
+      "audio/fail.wav"
     ]
   },
   "theme": "theme/tokens.json",
+  "layout_tokens": "theme/layout_tokens.json",
   "icons": [
     "icons/back.png",
     "icons/check.png",
@@ -138,10 +126,7 @@
     "file": "fonts/NeboshchytPixel-Regular.ttf",
     "family": "Neboshchyt Pixel",
     "usage": "uppercase heading only; fallback to existing body font for unsupported locale or glyph",
-    "languages": [
-      "uk",
-      "en"
-    ]
+    "languages": ["uk", "en"]
   },
   "terminal": {
     "sprites": "terminal/sprites.json",

@@ -83,7 +83,7 @@ fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestApp
 #[gpui::test]
 fn four_theme_cards_fit_in_two_rows_and_save_the_selection(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileGuessGameSonar, Screen, ThemePref};
-  use crate::gui_theme::THEME_PREVIEW_RATIO;
+
   use crate::settings::Settings;
   use gpui::{Modifiers, VisualTestContext, point, px, size};
 
@@ -102,11 +102,14 @@ fn four_theme_cards_fit_in_two_rows_and_save_the_selection(cx: &mut gpui::TestAp
       .into_iter()
       .filter(|quad| {
         quad.border_widths.top.0 > 0.0
-          && (quad.bounds.size.width.0 / THEME_PREVIEW_RATIO - quad.bounds.size.height.0).abs()
-            <= scale
+          && quad.bounds.size.width.0 > 100.0 * scale
+          && quad.bounds.size.width.0 < 160.0 * scale
+          && quad.bounds.size.height.0 >= 82.0 * scale
+          && quad.bounds.size.height.0 < 150.0 * scale
       })
       .map(|quad| quad.bounds)
       .collect();
+    previews.sort_by_key(|bounds| (bounds.top(), bounds.left()));
     previews.dedup();
     let [first, second, third, fourth] = previews.as_slice() else {
       panic!("expected four theme cards: {previews:?}");
@@ -227,6 +230,8 @@ fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestApp
   });
   cx.update(|window, cx| {
     game.update(cx, |game, cx| game.start_game(Level::Medium, cx));
+    let _ = window.draw(cx);
+    assert!(window.simulate_next_frame(cx) > 0);
     let _ = window.draw(cx);
     for hit in 1..=3 {
       game.update(cx, |game, cx| {

@@ -1,5 +1,5 @@
 use std::sync::{
-  Arc,
+  Arc, Mutex, Weak,
   atomic::{AtomicBool, Ordering::Relaxed},
   mpsc::{self, Receiver, SyncSender, TryRecvError},
 };
@@ -13,7 +13,172 @@ mod output;
 #[cfg(target_os = "linux")]
 #[path = "audio/linux.rs"]
 mod output;
+#[cfg(target_os = "windows")]
+mod output {
+  use super::WAV_RATE;
+  use std::{
+    cell::UnsafeCell,
+    ffi::c_void,
+    ptr::{addr_of_mut, null_mut},
+    thread,
+    time::{Duration, Instant},
+  };
+
+  const STILL_PLAYING: u32 = 33;
+  const CHUNK: usize = WAV_RATE / 100;
+
+  #[repr(C, packed)]
+  struct WaveFormat {
+    tag: u16,
+    channels: u16,
+    rate: u32,
+    bytes_per_second: u32,
+    block_align: u16,
+    bits: u16,
+    extra_size: u16,
+  }
+
+  #[repr(C)]
+  #[derive(Default)]
+  struct WaveHeader {
+    data: *mut i16,
+    len: u32,
+    recorded: u32,
+    user: usize,
+    flags: u32,
+    loops: u32,
+    next: *mut WaveHeader,
+    reserved: usize,
+  }
+
+  #[link(name = "winmm")]
+  unsafe extern "system" {
+    fn waveOutOpen(
+      device: *mut *mut c_void,
+      id: u32,
+      format: *const WaveFormat,
+      callback: usize,
+      instance: usize,
+      flags: u32,
+    ) -> u32;
+    fn waveOutPrepareHeader(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
+    fn waveOutWrite(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
+    fn waveOutUnprepareHeader(device: *mut c_void, header: *mut WaveHeader, size: u32) -> u32;
+    fn waveOutReset(device: *mut c_void) -> u32;
+    fn waveOutClose(device: *mut c_void) -> u32;
+  }
+
+  const HEADER_SIZE: u32 = size_of::<WaveHeader>() as u32;
+
+  struct Buffer {
+    header: WaveHeader,
+    samples: [i16; CHUNK],
+  }
+
+  pub(super) struct Output {
+    device: *mut c_void,
+    buffers: [Option<Box<UnsafeCell<Buffer>>>; 3],
+    prepared: [bool; 3],
+    next: usize,
+  }
+
+  impl Output {
+    pub(super) fn open() -> Option<Self> {
+      let format = WaveFormat {
+        tag: 1,
+        channels: 1,
+        rate: WAV_RATE as u32,
+        bytes_per_second: (2 * WAV_RATE) as u32,
+        block_align: 2,
+        bits: 16,
+        extra_size: 0,
+      };
+      let mut device = null_mut();
+      // WAVE_MAPPER selects the default device; no callback runs on the frontend.
+      if unsafe { waveOutOpen(&mut device, u32::MAX, &format, 0, 0, 0) } != 0 {
+        return None;
+      }
+      Some(Self {
+        device,
+        buffers: std::array::from_fn(|_| {
+          Some(Box::new(UnsafeCell::new(Buffer {
+            header: WaveHeader::default(),
+            samples: [0; CHUNK],
+          })))
+        }),
+        prepared: [false; 3],
+        next: 0,
+      })
+    }
+
+    pub(super) fn rate(&self) -> usize {
+      WAV_RATE
+    }
+
+    pub(super) fn write(&mut self, samples: &[i16]) -> Option<()> {
+      if samples.len() > CHUNK {
+        return None;
+      }
+      let index = self.next;
+      let buffer = self.buffers[index].as_ref()?.get();
+      let header = unsafe { addr_of_mut!((*buffer).header) };
+      if self.prepared[index] {
+        let deadline = Instant::now() + Duration::from_millis(100);
+        loop {
+          // WinMM owns the header and samples until unprepare succeeds.
+          match unsafe { waveOutUnprepareHeader(self.device, header, HEADER_SIZE) } {
+            0 => break,
+            STILL_PLAYING if Instant::now() < deadline => thread::sleep(Duration::from_millis(1)),
+            _ => return None,
+          }
+        }
+        self.prepared[index] = false;
+      }
+      unsafe {
+        let data = addr_of_mut!((*buffer).samples).cast::<i16>();
+        data.copy_from_nonoverlapping(samples.as_ptr(), samples.len());
+        header.write(WaveHeader {
+          data,
+          len: size_of_val(samples) as u32,
+          ..WaveHeader::default()
+        });
+        if waveOutPrepareHeader(self.device, header, HEADER_SIZE) != 0 {
+          return None;
+        }
+        self.prepared[index] = true;
+        if waveOutWrite(self.device, header, HEADER_SIZE) != 0 {
+          return None;
+        }
+      }
+      self.next = (index + 1) % self.buffers.len();
+      Some(())
+    }
+  }
+
+  impl Drop for Output {
+    fn drop(&mut self) {
+      unsafe {
+        waveOutReset(self.device);
+        for (slot, prepared) in self.buffers.iter_mut().zip(self.prepared) {
+          if let Some(buffer) = slot.take()
+            && prepared
+            && waveOutUnprepareHeader(
+              self.device,
+              addr_of_mut!((*buffer.get()).header),
+              HEADER_SIZE,
+            ) != 0
+          {
+            // A failed driver must not retain pointers into freed memory.
+            std::mem::forget(buffer);
+          }
+        }
+        waveOutClose(self.device);
+      }
+    }
+  }
+}
 #[cfg(not(any(
+  target_os = "windows",
   target_os = "android",
   target_os = "macos",
   target_os = "ios",
@@ -47,7 +212,6 @@ pub enum Cue {
   Hit,
   Win,
   Fail,
-  Intro,
 }
 
 impl Cue {
@@ -60,8 +224,97 @@ impl Cue {
       Self::Hit => include_bytes!("audio/wav/hit.wav"),
       Self::Win => include_bytes!("audio/wav/win.wav"),
       Self::Fail => include_bytes!("audio/wav/fail.wav"),
-      Self::Intro => include_bytes!("audio/wav/intro.wav"),
     }
+  }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Availability {
+  Checking,
+  Available,
+  Unavailable,
+}
+
+impl Default for Availability {
+  fn default() -> Self {
+    if cfg!(any(
+      target_os = "windows",
+      target_os = "android",
+      target_os = "macos",
+      target_os = "ios",
+      target_os = "linux"
+    )) {
+      Self::Checking
+    } else {
+      Self::Unavailable
+    }
+  }
+}
+
+#[derive(Default)]
+struct DeviceStatus {
+  state: Mutex<(Availability, Option<std::task::Waker>)>,
+  opening: Mutex<()>,
+}
+
+impl DeviceStatus {
+  fn get(&self) -> Availability {
+    self.state.lock().unwrap().0
+  }
+
+  fn set(&self, availability: Availability) {
+    let mut state = self.state.lock().unwrap();
+    if state.0 == availability || state.0 == Availability::Unavailable {
+      return;
+    }
+    state.0 = availability;
+    let wake = state.1.take();
+    drop(state);
+    if let Some(wake) = wake {
+      wake.wake();
+    }
+  }
+
+  fn try_open<T>(&self, open: impl FnOnce() -> Option<T>) -> Option<T> {
+    if self.get() == Availability::Unavailable {
+      return None;
+    }
+    let output = open();
+    self.set(if output.is_some() {
+      Availability::Available
+    } else {
+      Availability::Unavailable
+    });
+    output
+  }
+}
+
+impl Drop for DeviceStatus {
+  fn drop(&mut self) {
+    if let Some(wake) = self.state.get_mut().unwrap().1.take() {
+      wake.wake();
+    }
+  }
+}
+
+pub struct AvailabilityWatch(Weak<DeviceStatus>);
+
+impl AvailabilityWatch {
+  pub async fn changed(&self, previous: Availability) -> Option<Availability> {
+    use std::task::Poll;
+    std::future::poll_fn(|cx| {
+      let Some(status) = self.0.upgrade() else {
+        return Poll::Ready(None);
+      };
+      let mut state = status.state.lock().unwrap();
+      if state.0 != previous {
+        Poll::Ready(Some(state.0))
+      } else {
+        state.1 = Some(cx.waker().clone());
+        Poll::Pending
+      }
+    })
+    .await
   }
 }
 
@@ -71,13 +324,43 @@ pub struct Audio {
   enabled: bool,
   ambient: bool,
   worker: Option<Worker>,
+  device: Arc<DeviceStatus>,
+  watching: AtomicBool,
 }
 
 impl Audio {
+  pub fn availability(&self) -> Availability {
+    self.device.get()
+  }
+
+  /// Starts the silent probe and supplies one observer for this frontend.
+  pub fn watch_availability(&self) -> Option<AvailabilityWatch> {
+    if self.availability() == Availability::Unavailable || self.watching.swap(true, Relaxed) {
+      return None;
+    }
+    if self.availability() == Availability::Checking {
+      let device = self.device.clone();
+      if std::thread::Builder::new()
+        .name("sonar-audio-probe".into())
+        .spawn(move || {
+          // Serialize the probe and playback opens on their worker threads only.
+          let _opening = device.opening.lock().unwrap();
+          if device.get() == Availability::Checking {
+            drop(device.try_open(output::Output::open));
+          }
+        })
+        .is_err()
+      {
+        self.device.set(Availability::Unavailable);
+      }
+    }
+    Some(AvailabilityWatch(Arc::downgrade(&self.device)))
+  }
+
   /// Disabling stops playback and forgets the ambient request. Enabling alone plays nothing.
   pub fn set_enabled(&mut self, enabled: bool) {
-    self.enabled = enabled;
-    if !enabled {
+    self.enabled = enabled && self.availability() != Availability::Unavailable;
+    if !self.enabled {
       self.worker = None;
       self.ambient = false;
     }
@@ -105,11 +388,17 @@ impl Audio {
   }
 
   fn send(&mut self, cue: Option<Cue>) {
+    if self.availability() == Availability::Unavailable {
+      return;
+    }
     if let Some(worker) = &self.worker {
-      // Saturation drops effects. A disconnected worker stays silent until re-enabled.
+      // Saturation drops effects.
       let _ = worker.send.try_send(cue);
     } else {
-      self.worker = Worker::spawn(self.ambient, cue);
+      self.worker = Worker::spawn(self.ambient, cue, self.device.clone());
+      if self.worker.is_none() {
+        self.device.set(Availability::Unavailable);
+      }
     }
   }
 }
@@ -120,7 +409,7 @@ struct Worker {
 }
 
 impl Worker {
-  fn spawn(ambient: bool, cue: Option<Cue>) -> Option<Self> {
+  fn spawn(ambient: bool, cue: Option<Cue>, device: Arc<DeviceStatus>) -> Option<Self> {
     let (send, receive) = mpsc::sync_channel(QUEUE_LEN);
     send.try_send(cue).ok()?;
     let ambient = Arc::new(AtomicBool::new(ambient));
@@ -128,14 +417,14 @@ impl Worker {
     std::thread::Builder::new()
       .name("sonar-audio".into())
       .spawn(move || {
-        let _ = run(&receive, &state);
+        let _ = run(&receive, &state, &device);
       })
       .ok()?;
     Some(Self { send, ambient })
   }
 }
 
-fn run(receive: &Receiver<Option<Cue>>, ambient: &AtomicBool) -> Option<()> {
+fn run(receive: &Receiver<Option<Cue>>, ambient: &AtomicBool, status: &DeviceStatus) -> Option<()> {
   loop {
     let mut effect = receive.recv().ok()?.and_then(|cue| Track::new(cue.wav()));
     let mut background = None;
@@ -163,14 +452,18 @@ fn run(receive: &Receiver<Option<Cue>>, ambient: &AtomicBool) -> Option<()> {
         break;
       }
       if output.is_none() {
-        output = Some(output::Output::open()?);
+        let _opening = status.opening.lock().unwrap();
+        output = Some(status.try_open(output::Output::open)?);
       }
       let device = output.as_mut()?;
       let rate = device.rate();
       let chunk = (rate / 100).clamp(1, buffer.len());
       let samples = &mut buffer[..chunk];
       mix(samples, rate, &mut background, &mut effect);
-      device.write(samples)?;
+      if device.write(samples).is_none() {
+        status.set(Availability::Unavailable);
+        return None;
+      }
       // Let queued samples reach the device before closing the idle stream.
       tail = if active {
         rate / 8
@@ -261,6 +554,29 @@ mod tests {
   }
 
   #[test]
+  fn a_failed_audio_open_disables_playback_without_starting_another_worker() {
+    let device = Arc::new(DeviceStatus {
+      state: Mutex::new((Availability::Checking, None)),
+      opening: Mutex::new(()),
+    });
+    assert_eq!(device.try_open(|| Some(())), Some(()));
+    assert_eq!(device.get(), Availability::Available);
+    assert_eq!(device.try_open(|| None::<()>), None);
+    assert_eq!(device.get(), Availability::Unavailable);
+
+    let mut audio = Audio {
+      device,
+      ..Audio::default()
+    };
+    audio.set_enabled(true);
+    audio.set_ambient(true);
+    audio.play(Cue::Win);
+    assert!(!audio.enabled);
+    assert!(!audio.ambient);
+    assert!(audio.worker.is_none());
+  }
+
+  #[test]
   fn every_bundled_wav_has_nonempty_pcm() {
     for cue in [
       Cue::Click,
@@ -270,7 +586,6 @@ mod tests {
       Cue::Hit,
       Cue::Win,
       Cue::Fail,
-      Cue::Intro,
     ] {
       let pcm = pcm_data(cue.wav()).unwrap();
       assert!(pcm.iter().any(|byte| *byte != 0), "{cue:?} is silent");

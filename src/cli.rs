@@ -50,7 +50,7 @@ pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
   if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
     return Err(std::io::ErrorKind::NotConnected.into());
   }
-  let mut terminal = ratatui::try_init()?;
+  let mut terminal = ratatui::try_init().inspect_err(|_| ratatui::restore())?;
   let _ = execute!(terminal.backend_mut(), EnableFocusChange);
   let result = run_interactive(&mut terminal, initial_level);
   let _ = execute!(terminal.backend_mut(), DisableFocusChange);
@@ -95,14 +95,7 @@ fn run_interactive(
       }
     }
     terminal.draw(|frame| draw(frame, &screen, &stats, &settings, mode, confirm_quit))?;
-    if let Screen::Mission(mission) = &mut screen
-      && mission.state.phase() == Phase::Intro
-    {
-      mission.state.start(Instant::now());
-      if settings.audio_enabled {
-        audio.play(Cue::Intro);
-      }
-    }
+
     if !event::poll(Duration::from_millis(80))? {
       continue;
     }
@@ -484,7 +477,9 @@ fn handle_key(
 }
 
 fn mission_screen(config: MissionConfig) -> Screen {
-  Screen::Mission(Box::new(Mission::new(config)))
+  let mut mission = Mission::new(config);
+  mission.state.start(Instant::now());
+  Screen::Mission(Box::new(mission))
 }
 
 fn stats_row(

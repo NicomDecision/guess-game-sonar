@@ -211,17 +211,17 @@ impl GameState {
     }
   }
 
-  // Buttons the player may pick this turn. Small ranges (<= 10) show all
-  // numbers; wider levels show a random subset with the secret always included.
+  // Sample from the original range, always including the secret.
   fn build_buttons(&self) -> Vec<u8> {
-    if self.max.saturating_sub(self.min) < 10 {
-      return (self.min..=self.max).collect();
-    }
+    self.build_buttons_with(&mut rand::rng())
+  }
+
+  fn build_buttons_with(&self, rng: &mut impl rand::Rng) -> Vec<u8> {
     let count = self.button_count();
     let mut candidates: Vec<u8> = (self.min..=self.max)
-      .filter(|n| *n != self.secret && !self.guesses.contains(n))
+      .filter(|n| *n != self.secret)
       .collect();
-    candidates.shuffle(&mut rand::rng());
+    candidates.shuffle(rng);
     let mut buttons = Vec::with_capacity(count);
     buttons.push(self.secret);
     buttons.extend(candidates.into_iter().take(count - 1));
@@ -234,9 +234,8 @@ impl GameState {
   }
 
   pub fn guess(&mut self, n: u8) -> GuessResult {
-    let attempts = self.attempts;
     let result = self.record_guess(n);
-    if attempts != self.attempts && !self.won() {
+    if !matches!(result, GuessResult::OutOfRange | GuessResult::Won { .. }) && !self.won() {
       self.buttons = self.build_buttons();
     }
     result

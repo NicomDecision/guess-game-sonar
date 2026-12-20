@@ -64,7 +64,7 @@ fn typed_guess_outside_choices_is_accepted() {
     .unwrap();
   type_and_enter(&mut screen, &mut stats, guess);
   assert_eq!(state(&screen).history()[0].number, guess);
-  assert_eq!(state(&screen).attempts_remaining(), Some(29));
+  assert_eq!(state(&screen).attempts_remaining(), Some(19));
 }
 
 #[test]
@@ -92,10 +92,10 @@ fn invalid_input_and_hint_key_do_not_consume_attempts() {
   );
   assert!(matches!(
     type_and_enter(&mut screen, &mut stats, guess),
-    KeyAction::Continue
+    KeyAction::Play(cue) if cue == miss
   ));
-  assert_eq!(state(&screen).history().len(), 1);
-  assert_eq!(state(&screen).attempts_remaining(), Some(29));
+  assert_eq!(state(&screen).history().len(), 2);
+  assert_eq!(state(&screen).attempts_remaining(), Some(18));
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn hits_advance_immediately_and_share_the_attempt_budget() {
   assert_eq!(state(&screen).phase(), Phase::Playing);
   assert_eq!(state(&screen).target_index(), 1);
   assert_eq!(state(&screen).hits(), 1);
-  assert_eq!(state(&screen).attempts_remaining(), Some(29));
+  assert_eq!(state(&screen).attempts_remaining(), Some(19));
   assert_eq!(state(&screen).history()[0].feedback, Feedback::Hit);
   assert_eq!(stats.totals(None).completed(), 0);
   for cue in [Cue::Hit, Cue::Win] {
@@ -123,9 +123,9 @@ fn hits_advance_immediately_and_share_the_attempt_budget() {
   assert_eq!(stats.totals(Some("Medium")).won, 1);
   assert!(!stats.record(state(&screen)));
   test_key(&mut screen, &mut stats, KeyCode::Enter);
-  assert_eq!(state(&screen).phase(), Phase::Intro);
+  assert_eq!(state(&screen).phase(), Phase::Playing);
   assert_eq!(state(&screen).config().stat_key(), "Medium");
-  assert_eq!(state(&screen).attempts_remaining(), Some(30));
+  assert_eq!(state(&screen).attempts_remaining(), Some(20));
 }
 
 #[test]
