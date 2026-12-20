@@ -12,3 +12,4 @@ android/.gradle/
 .DS_Store
 design-ref/thermal-sonar/
 android/local.properties
+.tmp
