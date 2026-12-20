@@ -10,13 +10,9 @@ impl MobileGuessGameSonar {
   ) -> gpui::AnyElement {
     match screen {
       Screen::Menu { .. } => self.render_menu(palette, cx, fade),
-      Screen::Playing { .. } => self.render_playing(palette, screen, cx, fade),
+      Screen::Playing => self.render_playing(palette, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
-      Screen::CustomSetup {
-        min,
-        max,
-        max_attempts,
-      } => self.render_custom_setup(palette, *min, *max, *max_attempts, cx),
+      Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),
       Screen::Settings => self.render_settings(palette, cx),
     }
   }
@@ -31,7 +27,7 @@ impl MobileGuessGameSonar {
   ) -> gpui::AnyElement {
     let morph = matches!(
       (&self.app.screen, &trans.target),
-      (Screen::Menu { .. }, Screen::Playing { .. }) | (Screen::Playing { .. }, Screen::Menu { .. })
+      (Screen::Menu { .. }, Screen::Playing) | (Screen::Playing, Screen::Menu { .. })
     );
     if !morph {
       let source = div()
@@ -90,7 +86,7 @@ impl MobileGuessGameSonar {
         .into_any_element();
     }
 
-    let to_game = matches!(trans.target, Screen::Playing { .. });
+    let to_game = matches!(trans.target, Screen::Playing);
 
     // Radar geometry (mirrors the menu canvas) and the playing screen's ring
     // slot (mirrors render_playing paddings). Every radar element collapses
@@ -256,12 +252,12 @@ impl MobileGuessGameSonar {
 
     let source: gpui::AnyElement = match &self.app.screen {
       Screen::Menu { .. } => self.render_menu(palette, cx, ScreenFade::Out),
-      Screen::Playing { .. } => self.render_playing(palette, &self.app.screen, cx, ScreenFade::Out),
+      Screen::Playing => self.render_playing(palette, cx, ScreenFade::Out),
       _ => div().into_any_element(),
     };
     let destination: gpui::AnyElement = match &trans.target {
       Screen::Menu { .. } => self.render_menu(palette, cx, ScreenFade::In),
-      Screen::Playing { .. } => self.render_playing(palette, &trans.target, cx, ScreenFade::In),
+      Screen::Playing => self.render_playing(palette, cx, ScreenFade::In),
       _ => div().into_any_element(),
     };
 

@@ -7,6 +7,7 @@ use gpui_kit::component::{
 use std::sync::{Arc, OnceLock};
 
 use super::*;
+use crate::gui_theme::on_fill_color;
 use crate::i18n::language_option_label;
 
 #[derive(Clone)]
@@ -175,7 +176,15 @@ impl MobileGuessGameSonar {
         .flex_col()
         .flex_1()
         .min_w(px(0.0))
-        .max_w(px(THEME_PREVIEW_MAX_WIDTH))
+        .p(px(8.0))
+        .rounded(px(8.0))
+        .bg(rgb(palette.surface))
+        .border_1()
+        .border_color(if selected {
+          rgb(palette.accent)
+        } else {
+          rgba(border_subtle(palette.muted))
+        })
         .gap(px(6.0))
         .on_click(cx.listener(move |this, _, _, cx| this.set_theme(theme, cx)))
         .child(
@@ -203,6 +212,7 @@ impl MobileGuessGameSonar {
           div()
             .relative()
             .w_full()
+            .max_w(px(THEME_PREVIEW_MAX_WIDTH))
             .aspect_ratio(THEME_PREVIEW_RATIO)
             .rounded(px(8.0))
             .overflow_hidden()
@@ -231,7 +241,7 @@ impl MobileGuessGameSonar {
       .border_1()
       .border_color(rgba(with_alpha(palette.foreground, 0x30)))
       .bg(rgba(with_alpha(palette.foreground, 0x20)));
-    let indicator = if cx.reduce_motion() {
+    let indicator = if cx.reduce_motion() || self.app.settings.reduced_motion {
       indicator
         .left(px(
           1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP),
@@ -340,10 +350,39 @@ impl MobileGuessGameSonar {
               .text_base()
               .font_weight(FontWeight::BOLD)
               .text_color(rgb(palette.accent))
+              .pb(px(8.0))
+              .border_b_1()
+              .border_color(rgb(palette.accent))
               .child(t!("settings.title").to_string()),
           )
           .child(language_row)
           .child(theme_grid)
+          .children(
+            [
+              ("settings.ambient_sound", self.app.settings.ambient_sound),
+              ("settings.sound_effects", self.app.settings.audio_enabled),
+              ("settings.reduced_motion", self.app.settings.reduced_motion),
+            ]
+            .into_iter()
+            .map(|(key, enabled)| {
+              let label = t!(key).to_string();
+              Button::new(format!("m-{key}"))
+                .outline()
+                .h(px(MIN_TOUCH_SIZE))
+                .accessibility_label(label.clone())
+                .label(format!("{label}    {}", if enabled { "●" } else { "○" }))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                  match key {
+                    "settings.ambient_sound" => this.app.settings.ambient_sound = !enabled,
+                    "settings.sound_effects" => this.app.settings.audio_enabled = !enabled,
+                    _ => this.app.settings.reduced_motion = !enabled,
+                  }
+                  this.app.persist_settings();
+                  this.app.sync_audio();
+                  cx.notify();
+                }))
+            }),
+          )
           .child(div().flex().child(back)),
       )
       .into_any_element()
@@ -352,15 +391,9 @@ impl MobileGuessGameSonar {
   pub(super) fn render_custom_setup(
     &self,
     palette: GuiPalette,
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
+    config: MissionConfig,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let tries_label = max_attempts
-      .map(|a| a.to_string())
-      .unwrap_or_else(|| t!("common.unlimited").to_string());
-
     let back = back_button("m-custom-back", palette).on_click(cx.listener(|this, _, _, cx| {
       this.app.screen = Screen::Menu { selected: 0 };
       cx.notify();
@@ -374,10 +407,10 @@ impl MobileGuessGameSonar {
       .font_family(MONO_FONT)
       .text_xs()
       .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.background))
+      .text_color(rgb(on_fill_color(palette.accent)))
       .child(t!("custom.start_short").to_string())
-      .on_click(cx.listener(move |this, _, _, cx| {
-        this.start_custom_game(min, max, max_attempts, cx);
+      .on_click(cx.listener(|this, _, _, cx| {
+        this.start_custom_game(cx);
       }));
 
     let step_button = |id, symbol| {
@@ -410,7 +443,12 @@ impl MobileGuessGameSonar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(6.0))
+            .gap(px(4.0))
+            .p(px(4.0))
+            .rounded(px(8.0))
+            .bg(rgb(palette.surface))
+            .border_1()
+            .border_color(rgba(border_subtle(palette.muted)))
             .child(down)
             .child(
               div()
@@ -448,56 +486,31 @@ impl MobileGuessGameSonar {
               .text_base()
               .font_weight(FontWeight::BOLD)
               .text_color(rgb(palette.accent))
+              .pb(px(8.0))
+              .border_b_1()
+              .border_color(rgb(palette.accent))
               .child(t!("custom.title").to_string()),
           )
-          .child(stepper(
-            t!("custom.min").to_string(),
-            min.to_string(),
-            step_button("m-min-dec", "−").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *min = step_min(*min, *max, Step::Down);
-                cx.notify();
-              }
-            })),
-            step_button("m-min-inc", "+").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *min = step_min(*min, *max, Step::Up);
-                cx.notify();
-              }
-            })),
-          ))
-          .child(stepper(
-            t!("custom.max").to_string(),
-            max.to_string(),
-            step_button("m-max-dec", "−").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *max = step_max(*min, *max, Step::Down);
-                cx.notify();
-              }
-            })),
-            step_button("m-max-inc", "+").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { min, max, .. } = &mut this.app.screen {
-                *max = step_max(*min, *max, Step::Up);
-                cx.notify();
-              }
-            })),
-          ))
-          .child(stepper(
-            t!("custom.tries").to_string(),
-            tries_label,
-            step_button("m-tries-dec", "−").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                *max_attempts = step_attempts(*max_attempts, Step::Down);
-                cx.notify();
-              }
-            })),
-            step_button("m-tries-inc", "+").on_click(cx.listener(|this, _, _, cx| {
-              if let Screen::CustomSetup { max_attempts, .. } = &mut this.app.screen {
-                *max_attempts = step_attempts(*max_attempts, Step::Up);
-                cx.notify();
-              }
-            })),
-          ))
+          .children(
+            CustomField::ALL
+              .into_iter()
+              .enumerate()
+              .map(|(index, field)| {
+                let down = step_button(("custom-step-down", index), "−").on_click(cx.listener(
+                  move |this, _, _, cx| {
+                    this.app.step_custom(field, Step::Down);
+                    cx.notify();
+                  },
+                ));
+                let up = step_button(("custom-step-up", index), "+").on_click(cx.listener(
+                  move |this, _, _, cx| {
+                    this.app.step_custom(field, Step::Up);
+                    cx.notify();
+                  },
+                ));
+                stepper(field.label(), field.value(config), down, up)
+              }),
+          )
           .child(
             div()
               .flex()

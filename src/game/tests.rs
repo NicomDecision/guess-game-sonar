@@ -10,8 +10,6 @@ fn state_with(secret: u8, min: u8, max: u8) -> GameState {
     attempts: 0,
     guesses: Vec::new(),
     max_attempts: None,
-    hint_used: false,
-    hint_text: None,
     buttons: Vec::new(),
   };
   state.buttons = state.build_buttons();
@@ -329,36 +327,4 @@ fn custom_range_narrowing_uses_range_size() {
   assert_eq!(state.narrowed_pct(), 0);
   state.guess(54);
   assert_eq!(state.narrowed_pct(), 50);
-}
-
-#[test]
-fn hint_is_free_and_single_use() {
-  let mut state = GameState::new(Level::Easy);
-  state.secret = 4;
-  assert!(!state.hint_used);
-  let hint = state.use_hint().unwrap().to_string();
-  assert!(hint.contains("EVEN") || hint.contains("парне"));
-  assert!(state.hint_used);
-  assert_eq!(state.attempts, 0);
-  assert_eq!(state.use_hint(), None);
-}
-
-#[test]
-fn stats_track_streaks_and_roundtrip() {
-  let mut stats = PlayerStats::default();
-  stats.record_win("Easy", 3);
-  stats.record_win("Easy", 2);
-  assert_eq!(stats.current_streak, 2);
-  assert_eq!(stats.best_streak, 2);
-  assert_eq!(stats.by_level["Easy"].best_attempts, Some(2));
-  stats.record_loss("Easy");
-  assert_eq!(stats.current_streak, 0);
-  assert_eq!(stats.best_streak, 2);
-  assert_eq!(stats.by_level["Easy"].win_rate_pct(), 66);
-
-  let tmp = std::env::temp_dir().join("guess_game_sonar_test_stats.json");
-  stats.save(&tmp);
-  let loaded = PlayerStats::load(&tmp);
-  assert_eq!(stats, loaded);
-  let _ = std::fs::remove_file(tmp);
 }

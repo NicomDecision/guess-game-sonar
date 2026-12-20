@@ -14,14 +14,8 @@ impl MobileGuessGameSonar {
 
     let mut rows = Vec::new();
     for (name, label) in &entries {
-      let s = self
-        .app
-        .stats
-        .by_level
-        .get(name)
-        .cloned()
-        .unwrap_or_default();
-      let untouched = s.games_played == 0;
+      let s = self.app.stats.totals(Some(name));
+      let untouched = s.completed() == 0;
       let label_color = if untouched {
         palette.muted
       } else {
@@ -54,14 +48,20 @@ impl MobileGuessGameSonar {
         div()
           .flex()
           .items_center()
+          .flex_wrap()
           .gap(px(6.0))
           .text_color(rgb(value_color))
-          .child(token(StatEmoji::Wins, s.games_won.to_string()))
-          .child(token(StatEmoji::Played, s.games_played.to_string()))
+          .child(token(StatEmoji::Wins, s.won.to_string()))
+          .child(token(StatEmoji::Played, s.completed().to_string()))
           .child("·")
-          .child(token(StatEmoji::Rate, format!("{}%", s.win_rate_pct())))
+          .child(token(StatEmoji::Rate, format!("{:.0}%", s.win_rate())))
           .child("·")
           .child(token(StatEmoji::Best, best))
+          .child("·")
+          .children(
+            s.best_hits
+              .map(|(hits, targets)| format!("◎ {hits}/{targets}")),
+          )
           .into_any_element()
       };
 
@@ -73,8 +73,11 @@ impl MobileGuessGameSonar {
           .flex_wrap()
           .items_center()
           .gap(px(8.0))
-          .py(px(10.0))
-          .border_t_1()
+          .px(px(12.0))
+          .py(px(12.0))
+          .rounded(px(8.0))
+          .bg(rgb(palette.surface))
+          .border_1()
           .border_color(rgba(border_subtle(palette.muted)))
           .font_family(MONO_FONT)
           .text_xs()
@@ -134,6 +137,9 @@ impl MobileGuessGameSonar {
               .items_center()
               .justify_between()
               .gap(px(8.0))
+              .pb(px(8.0))
+              .border_b_1()
+              .border_color(rgb(palette.accent))
               .child(
                 div()
                   .font_family(MONO_FONT)
@@ -149,16 +155,9 @@ impl MobileGuessGameSonar {
               .font_family(MONO_FONT)
               .text_xs()
               .text_color(rgb(palette.foreground))
-              .child(format!(
-                "{} · {}",
-                t!(
-                  "stats.current_streak",
-                  count = self.app.stats.current_streak
-                ),
-                t!("stats.best_streak", count = self.app.stats.best_streak)
-              )),
+              .child(format!("◎ {}", self.app.stats.totals(None).hits)),
           )
-          .child(div().flex().flex_col().children(rows))
+          .child(div().flex().flex_col().gap(px(8.0)).children(rows))
           .child(div().flex().child(back)),
       )
       .into_any_element()

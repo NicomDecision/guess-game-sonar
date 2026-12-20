@@ -159,7 +159,7 @@ fn theme_artwork_fits_inside_the_card_at_mobile_and_desktop_widths(cx: &mut gpui
 
 #[gpui::test]
 fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, MIN_TOUCH_SIZE, MobileGuessGameSonar, Screen};
+  use super::{AppState, CustomField, MIN_TOUCH_SIZE, MobileGuessGameSonar, Screen};
   use crate::gui_theme::GuiPalette;
   use gpui::{VisualTestContext, px, rgb, size};
 
@@ -168,15 +168,8 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
     gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
   });
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
-    let app = AppState::with_paths(
-      Screen::CustomSetup {
-        min: 1,
-        max: 50,
-        max_attempts: None,
-      },
-      None,
-      None,
-    );
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.open_custom_setup();
     MobileGuessGameSonar::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
@@ -188,7 +181,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
         && quad.bounds.size.width.0 == edge
         && quad.bounds.size.height.0 == edge
     });
-    assert_eq!(targets.count(), 6);
+    assert_eq!(targets.count(), 2 * CustomField::ALL.len());
   });
 }
 
@@ -215,6 +208,39 @@ fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::Tes
     let game = game.read(cx);
     assert!(game.app.transition.is_none());
     assert!(matches!(game.app.screen, Screen::Stats));
+  });
+}
+
+#[gpui::test]
+fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileGuessGameSonar, Outcome, Phase, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+    cx.set_reduce_motion(true);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| game.start_game(Level::Medium, cx));
+    let _ = window.draw(cx);
+    for hit in 1..=3 {
+      game.update(cx, |game, cx| {
+        let mission = game.app.mission().unwrap();
+        assert_eq!(mission.phase(), Phase::Playing);
+        assert_eq!(mission.target_index(), hit - 1);
+        assert!(game.guess(mission.round().secret, cx));
+        assert_eq!(game.app.mission().unwrap().phase(), Phase::HitFeedback);
+      });
+      let _ = window.draw(cx);
+    }
+    let app = &game.read(cx).app;
+    assert_eq!(app.outcome(), Some(Outcome::Won));
+    assert_eq!(app.stats.totals(None).hits, 3);
   });
 }
 

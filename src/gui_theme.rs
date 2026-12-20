@@ -3,8 +3,8 @@ use crate::settings::{AppearancePref, ThemePref};
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{
   Bounds, Hsla, Image, ImageFormat, ImageSource, Img, IntoElement, ObjectFit, ParentElement,
-  PathBuilder, Pixels, RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, div, fill,
-  img, point, px, rgb, rgba, size,
+  PathBuilder, Pixels, RenderImage, Styled, StyledImage, SvgRenderer, Window, canvas, div, img,
+  point, px, rgb, rgba,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -248,16 +248,16 @@ impl GuiPalette {
     if dark {
       // Deep Abyss
       Self {
-        background: 0x060B14,
-        surface: 0x0C1526,
-        surface_elevated: 0x121F38,
-        foreground: 0xE6F4FF,
-        muted: 0x7A98B8,
-        accent: 0x00E5FF,
+        background: 0x09111D,
+        surface: 0x101D2B,
+        surface_elevated: 0x142234,
+        foreground: 0xF0F5F8,
+        muted: 0xA5B6C8,
+        accent: 0x49D9D1,
         cold: 0x38BDF8,
-        warm: 0xFFB300,
-        hot: 0xFF2A6D,
-        win: 0x00F59B,
+        warm: 0xF5BC64,
+        hot: 0xF36C71,
+        win: 0x76E6A7,
       }
     } else {
       // Arctic Sonar
@@ -436,60 +436,6 @@ pub fn guess_echo(palette: GuiPalette, proximity: Proximity, progress: f32) -> i
         width,
         rgba(with_alpha(color, alpha)).into(),
       );
-    },
-  )
-  .absolute()
-  .top_0()
-  .left_0()
-  .size_full()
-}
-
-pub fn result_target(color: u32, won: bool, progress: Option<f32>) -> impl IntoElement {
-  let remaining = 1.0 - progress.unwrap_or(1.0);
-  canvas(
-    |_, _, _| {},
-    move |bounds, _, window, _| {
-      let (cx, cy, radius) = circle_geometry(bounds);
-      let r = radius - 9.0;
-      if r <= 0.0 {
-        return;
-      }
-      if !won {
-        paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
-        if remaining > 0.0 {
-          let alpha = (remaining * 150.0) as u8;
-          paint_circle_stroke(
-            window,
-            cx,
-            cy,
-            r + (1.0 - remaining) * 12.0,
-            2.0,
-            rgba(with_alpha(color, alpha)).into(),
-          );
-        }
-        return;
-      }
-      let r = r + 6.0 * remaining.powi(3);
-
-      // Subtle halo
-      let halo_bounds = Bounds {
-        origin: point(px(cx - r), px(cy - r)),
-        size: size(px(r * 2.0), px(r * 2.0)),
-      };
-      window.paint_quad(fill(halo_bounds, rgba(with_alpha(color, 0x16))).corner_radii(px(r)));
-
-      // Thin precision ring
-      paint_circle_stroke(window, cx, cy, r, 1.0, rgba(with_alpha(color, 0x45)).into());
-
-      // 4 subtle cardinal reticle ticks
-      let mut ticks = PathBuilder::stroke(px(1.2));
-      for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-        ticks.move_to(point(px(cx + dx * (r - 5.0)), px(cy + dy * (r - 5.0))));
-        ticks.line_to(point(px(cx + dx * (r + 3.0)), px(cy + dy * (r + 3.0))));
-      }
-      if let Ok(path) = ticks.build() {
-        window.paint_path(path, rgba(with_alpha(color, 0x70)));
-      }
     },
   )
   .absolute()

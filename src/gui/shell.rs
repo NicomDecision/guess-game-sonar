@@ -29,9 +29,9 @@ impl GuessGameSonarApp {
       &self.app.screen,
       self.app.transition.as_ref().map(|t| &t.target),
     ) {
-      (Screen::Menu { .. }, Some(Screen::Playing { .. })) => Some(ScreenFade::In),
-      (Screen::Playing { .. }, Some(Screen::Menu { .. })) => Some(ScreenFade::Out),
-      (Screen::Playing { .. }, _) => Some(ScreenFade::None),
+      (Screen::Menu { .. }, Some(Screen::Playing)) => Some(ScreenFade::In),
+      (Screen::Playing, Some(Screen::Menu { .. })) => Some(ScreenFade::Out),
+      (Screen::Playing, _) => Some(ScreenFade::None),
       _ => None,
     };
     let mut actions = div()
@@ -120,18 +120,9 @@ impl GuessGameSonarApp {
   ) -> AnyElement {
     match screen {
       Screen::Menu { selected } => self.render_menu(palette, *selected, cx, fade),
-      Screen::Playing {
-        level,
-        level_key,
-        state,
-        ..
-      } => self.render_playing(palette, *level, level_key, state, cx, fade),
+      Screen::Playing => self.render_playing(palette, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
-      Screen::CustomSetup {
-        min,
-        max,
-        max_attempts,
-      } => self.render_custom_setup(palette, *min, *max, *max_attempts, cx),
+      Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),
       Screen::Settings => self.render_settings(palette, cx),
     }
   }
@@ -146,7 +137,7 @@ impl GuessGameSonarApp {
   ) -> AnyElement {
     let morph = matches!(
       (&self.app.screen, &trans.target),
-      (Screen::Menu { .. }, Screen::Playing { .. }) | (Screen::Playing { .. }, Screen::Menu { .. })
+      (Screen::Menu { .. }, Screen::Playing) | (Screen::Playing, Screen::Menu { .. })
     );
     if !morph {
       let source = div()
@@ -205,7 +196,7 @@ impl GuessGameSonarApp {
         .into_any_element();
     }
 
-    let to_game = matches!(trans.target, Screen::Playing { .. });
+    let to_game = matches!(trans.target, Screen::Playing);
 
     // Radar geometry (mirrors the menu canvas) and the playing screen's ring
     // slot (mirrors render_playing paddings). Every radar element collapses

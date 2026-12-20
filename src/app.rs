@@ -1,7 +1,14 @@
 // Shared state and transitions for the desktop and mobile GPUI frontends.
 // Both crates compile this same file, so it must stay platform-agnostic.
 
-use crate::game::{CUSTOM_KEY, GameState, GuessResult, Level, PlayerStats, default_stats_path};
+use crate::audio::{Audio, Cue};
+use crate::game::mission::{
+  Feedback, MissionConfig, MissionLimits, MissionState, MissionStats, Movement, Outcome, Phase,
+  mission_stats_path,
+};
+use crate::game::{
+  CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, Level, Step,
+};
 use crate::i18n::{self, Lang};
 use crate::settings::{AppearancePref, Settings, ThemePref, default_settings_path};
 use rust_i18n::t;
@@ -14,22 +21,114 @@ pub const VERSION_LABEL: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone)]
 pub enum Screen {
-  Menu {
-    selected: usize,
-  },
-  Playing {
-    level: Level,
-    level_key: String,
-    state: GameState,
-    message: String,
-  },
+  Menu { selected: usize },
+  Playing,
   Stats,
-  CustomSetup {
-    min: u8,
-    max: u8,
-    max_attempts: Option<usize>,
-  },
+  CustomSetup(MissionConfig),
   Settings,
+}
+
+#[derive(Clone, Copy)]
+pub enum CustomField {
+  Min,
+  Max,
+  Targets,
+  Attempts,
+  Movement,
+  TimeLimit,
+}
+
+impl CustomField {
+  pub const ALL: [Self; 6] = [
+    Self::Min,
+    Self::Max,
+    Self::Targets,
+    Self::Attempts,
+    Self::Movement,
+    Self::TimeLimit,
+  ];
+
+  pub fn label(self) -> String {
+    match self {
+      Self::Min => t!("custom.min"),
+      Self::Max => t!("custom.max"),
+      Self::Targets => t!("custom.target_count"),
+      Self::Attempts => t!("custom.tries"),
+      Self::Movement => t!("custom.movement"),
+      Self::TimeLimit => t!("custom.time_limit"),
+    }
+    .into_owned()
+  }
+
+  pub fn value(self, config: MissionConfig) -> String {
+    let unlimited = || t!("common.unlimited").to_string();
+    match self {
+      Self::Min => config.min.to_string(),
+      Self::Max => config.max.to_string(),
+      Self::Targets => config.target_count.to_string(),
+      Self::Attempts => config
+        .attempt_budget
+        .map_or_else(unlimited, |n| n.to_string()),
+      Self::Movement => match config.movement {
+        Movement::Still => t!("custom.still"),
+        Movement::Slow => t!("custom.slow"),
+        Movement::OnMiss => t!("custom.on_miss"),
+        Movement::Continuous => t!("custom.continuous"),
+      }
+      .into_owned(),
+      Self::TimeLimit => config.time_limit.map_or_else(unlimited, |limit| {
+        t!("custom.seconds", seconds = limit.as_secs()).to_string()
+      }),
+    }
+  }
+
+  pub fn step(self, config: &mut MissionConfig, step: Step) {
+    use CustomField::{Attempts, Max, Min, Movement as MovementField, Targets, TimeLimit};
+    use Step::{Down, Up};
+
+    const MAX_ATTEMPTS: usize = 250;
+    const TIME_STEP: u64 = 5;
+    const MAX_SECONDS: u64 = 600;
+
+    match (self, step) {
+      (Min, Down) => config.min = config.min.saturating_sub(1).max(1),
+      (Min, Up) => config.min = config.min.saturating_add(1).min(config.max),
+      (Max, Down) => config.max = config.max.saturating_sub(1).max(config.min),
+      (Max, Up) => config.max = config.max.saturating_add(1),
+      (Targets, Down) => config.target_count = config.target_count.saturating_sub(1).max(1),
+      (Targets, Up) => {
+        config.target_count = config
+          .target_count
+          .saturating_add(1)
+          .min(MissionLimits::bundled().target_capacity());
+      }
+      (Attempts, _) => {
+        let attempts = config.attempt_budget.unwrap_or(0);
+        let next = match step {
+          Down => attempts.saturating_sub(1),
+          Up => attempts.saturating_add(1).min(MAX_ATTEMPTS),
+        };
+        config.attempt_budget = (next != 0).then_some(next);
+      }
+      (MovementField, _) => {
+        use Movement::{Continuous, OnMiss, Slow, Still};
+        config.movement = match (config.movement, step) {
+          (Still, Up) | (OnMiss, Down) => Slow,
+          (Slow, Up) | (Continuous, Down) => OnMiss,
+          (OnMiss, Up) | (Still, Down) => Continuous,
+          (Continuous, Up) | (Slow, Down) => Still,
+        };
+      }
+      (TimeLimit, _) => {
+        let seconds = config.time_limit.map_or(0, |time| time.as_secs());
+        let next = match step {
+          Down => seconds.saturating_sub(TIME_STEP),
+          Up => seconds.saturating_add(TIME_STEP).min(MAX_SECONDS),
+        };
+        config.time_limit = (next != 0).then(|| Duration::from_secs(next));
+      }
+    }
+  }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +183,9 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
+const INTRO_DURATION: Duration = Duration::from_millis(320);
+const HIT_DURATION: Duration = Duration::from_millis(500);
+const RESULT_DURATION: Duration = Duration::from_millis(420);
 const FANFARE_DURATION: Duration = Duration::from_millis(1200);
 
 struct GuessEffect {
@@ -122,28 +224,27 @@ pub struct AppState {
   pub settings: Settings,
   pub settings_path: Option<std::path::PathBuf>,
   pub settings_return: Option<Screen>,
+  mission: Option<MissionState>,
+  phase_started: Instant,
   guess_effect: Option<GuessEffect>,
-  pub stats: PlayerStats,
-  pub stats_path: Option<std::path::PathBuf>,
-}
-
-fn level_start_message(level: Level) -> String {
-  match level {
-    Level::Easy => t!("play.start_easy").to_string(),
-    Level::Medium => t!("play.start_medium").to_string(),
-    Level::Hard => t!("play.start_hard").to_string(),
-    Level::Extreme => t!("play.start_extreme").to_string(),
-  }
+  pub stats: MissionStats,
+  stats_path: Option<PathBuf>,
+  audio: Audio,
+  audio_active: bool,
+  suspended: bool,
 }
 
 impl AppState {
-  /// Loads persisted settings/stats and applies the saved language.
-  pub fn load(start_screen: Screen) -> Self {
-    Self::with_paths(start_screen, default_settings_path(), default_stats_path())
+  /// Loads persisted settings and mission stats without importing legacy rounds.
+  pub fn load() -> Self {
+    Self::with_paths(
+      Screen::Menu { selected: 0 },
+      default_settings_path(),
+      mission_stats_path(),
+    )
   }
 
-  /// Runs against explicit files. Tests pass their own so they never touch the
-  /// player's real data; `None` means "do not persist".
+  /// Tests inject paths so they never touch the player's real data.
   pub fn with_paths(
     start_screen: Screen,
     settings_path: Option<PathBuf>,
@@ -157,7 +258,7 @@ impl AppState {
 
     let stats = stats_path
       .as_deref()
-      .map(PlayerStats::load)
+      .map(MissionStats::load)
       .unwrap_or_default();
 
     Self {
@@ -167,116 +268,234 @@ impl AppState {
       settings,
       settings_path,
       settings_return: None,
+      mission: None,
+      phase_started: Instant::now(),
       guess_effect: None,
       stats,
       stats_path,
+      audio: Audio::default(),
+      audio_active: false,
+      suspended: false,
     }
   }
 
-  pub fn start_game(&mut self, level: Level) {
-    self.guess_effect = None;
-    self.screen = Screen::Playing {
-      level,
-      level_key: level.stat_key().to_string(),
-      state: GameState::new(level),
-      message: level_start_message(level),
+  pub fn mission(&self) -> Option<&MissionState> {
+    self.mission.as_ref()
+  }
+
+  pub fn start_game(&mut self, level: Level, animate: bool) {
+    self.start_mission(MissionConfig::preset(level), animate);
+  }
+
+  pub fn open_custom_setup(&mut self) {
+    if self.transition.is_none() && matches!(self.screen, Screen::Menu { .. }) {
+      self.screen = Screen::CustomSetup(MissionConfig {
+        level: None,
+        min: CUSTOM_DEFAULT_MIN,
+        max: CUSTOM_DEFAULT_MAX,
+        target_count: 1,
+        attempt_budget: CUSTOM_DEFAULT_ATTEMPTS,
+        movement: Movement::Still,
+        time_limit: None,
+      });
+    }
+  }
+
+  pub fn step_custom(&mut self, field: CustomField, step: Step) {
+    if let Screen::CustomSetup(config) = &mut self.screen
+      && self.transition.is_none()
+    {
+      field.step(config, step);
+    }
+  }
+
+  pub fn start_custom_game(&mut self) {
+    if let Screen::CustomSetup(config) = self.screen
+      && self.transition.is_none()
+    {
+      self.start_mission(config, false);
+    }
+  }
+
+  fn start_mission(&mut self, config: MissionConfig, animate: bool) {
+    let Ok(mission) = MissionState::new(config, MissionLimits::bundled()) else {
+      return;
     };
+    self.abandon_mission(Instant::now());
+    self.guess_effect = None;
+    self.mission = Some(mission);
+    self.begin_transition(Screen::Playing, animate);
+  }
+
+  pub fn replay(&mut self) {
+    if let Some(mission) = &self.mission {
+      self.start_mission(mission.config(), false);
+    }
+  }
+
+  pub fn begin_transition(&mut self, target: Screen, animate: bool) {
+    let now = Instant::now();
+    match target {
+      Screen::Playing => {}
+      Screen::Settings => self.update_mission(now, |mission| mission.pause(now)),
+      _ => self.abandon_mission(now),
+    }
+    self.transition = Some(Transition {
+      started: now,
+      target,
+    });
+    if !animate {
+      self.finish_transition();
+    }
+  }
+
+  pub fn finish_transition(&mut self) -> bool {
+    let Some(transition) = self.transition.take() else {
+      return false;
+    };
+    self.screen = transition.target;
+    match self.screen {
+      Screen::Playing => {
+        let now = Instant::now();
+        self.phase_started = now;
+        if !self.suspended {
+          self.update_mission(now, |mission| mission.resume(now));
+        }
+      }
+      Screen::Settings => {}
+      _ => {
+        self.guess_effect = None;
+        self.mission = None;
+      }
+    }
+    true
+  }
+
+  fn abandon_mission(&mut self, now: Instant) {
+    self.update_mission(now, |mission| mission.abandon(now));
+  }
+
+  fn update_mission(&mut self, now: Instant, update: impl FnOnce(&mut MissionState)) {
+    let Some(mission) = &mut self.mission else {
+      return;
+    };
+    let phase = mission.phase();
+    update(mission);
+    if phase != mission.phase() {
+      self.phase_started = now;
+      let cue = match (phase, mission.phase()) {
+        (Phase::Intro, Phase::Playing) => Some(Cue::Intro),
+        (_, Phase::Finished(Outcome::Won)) => Some(Cue::Win),
+        (_, Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired)) => Some(Cue::Fail),
+        _ => None,
+      };
+      if self.stats.record(mission) {
+        self.save_stats();
+      }
+      if let Some(cue) = cue {
+        self.play_cue(cue);
+      }
+    }
+  }
+
+  pub fn advance_mission(&mut self, now: Instant, reduce_motion: bool) {
+    if !self.on_mission_screen() {
+      return;
+    }
+    let phase_elapsed = now.saturating_duration_since(self.phase_started);
+    self.update_mission(now, |mission| {
+      mission.tick(now);
+      match mission.phase() {
+        Phase::Intro if reduce_motion || phase_elapsed >= INTRO_DURATION => mission.start(now),
+        Phase::HitFeedback if reduce_motion || phase_elapsed >= HIT_DURATION => {
+          mission.complete_hit(now);
+        }
+        _ => {}
+      }
+    });
+  }
+
+  pub fn skip_intro(&mut self) -> bool {
+    if !self.on_mission_screen() || !self.mission().is_some_and(|m| m.phase() == Phase::Intro) {
+      return false;
+    }
+    let now = Instant::now();
+    self.update_mission(now, |mission| mission.start(now));
+    true
+  }
+
+  fn on_mission_screen(&self) -> bool {
+    !self.suspended && matches!(self.screen, Screen::Playing) && self.transition.is_none()
+  }
+
+  pub fn accepts_guesses(&self) -> bool {
+    self.on_mission_screen() && self.mission().is_some_and(|m| m.phase() == Phase::Playing)
+  }
+
+  pub fn mission_needs_frame(&self) -> bool {
+    self.on_mission_screen()
+      && self.mission().is_some_and(|mission| match mission.phase() {
+        Phase::Intro | Phase::HitFeedback => true,
+        Phase::Playing => mission.config().time_limit.is_some(),
+        Phase::Finished(_) => false,
+      })
+  }
+
+  pub fn outcome(&self) -> Option<Outcome> {
+    if let Phase::Finished(outcome) = self.mission()?.phase() {
+      return Some(outcome);
+    }
+    None
+  }
+
+  pub fn hit_progress(&self) -> Option<f32> {
+    (self.mission()?.phase() == Phase::HitFeedback)
+      .then(|| (self.phase_started.elapsed().as_secs_f32() / HIT_DURATION.as_secs_f32()).min(1.0))
   }
 
   pub fn reset_stats(&mut self) {
-    self.stats = PlayerStats::default();
+    self.stats = MissionStats::default();
     if let Some(path) = &self.stats_path {
       self.stats.save(path);
     }
   }
 
-  pub fn replay(&mut self) {
-    if let Screen::Playing {
-      level,
-      level_key,
-      state,
-      message,
-    } = &mut self.screen
-    {
-      self.guess_effect = None;
-      let fresh = state.restart();
-      *state = fresh;
-      *message = if level_key == CUSTOM_KEY {
-        t!("play.start_custom", min = state.min, max = state.max).to_string()
-      } else {
-        level_start_message(*level)
-      };
-    }
-  }
-
-  pub fn start_custom_game(&mut self, min: u8, max: u8, max_attempts: Option<usize>) {
-    self.guess_effect = None;
-    let state = GameState::new_custom(min, max, max_attempts);
-    self.screen = Screen::Playing {
-      level: Level::Medium,
-      level_key: CUSTOM_KEY.to_string(),
-      state,
-      message: t!("play.start_custom", min = min, max = max).to_string(),
-    };
-  }
-
-  /// Records the guess and its outcome. Returns `None` when the guess was
-  /// ignored (wrong screen, finished round, repeated number).
-  pub fn guess(&mut self, number: u8) -> Option<GuessResult> {
+  pub fn guess(&mut self, number: u8) -> Option<Feedback> {
     self.guess_at(number, Instant::now())
   }
 
-  fn guess_at(&mut self, number: u8, now: Instant) -> Option<GuessResult> {
-    let Screen::Playing {
-      level_key,
-      state,
-      message,
-      ..
-    } = &mut self.screen
-    else {
-      return None;
-    };
-    if state.won() || state.lost() {
+  fn guess_at(&mut self, number: u8, now: Instant) -> Option<Feedback> {
+    if !self.accepts_guesses() {
       return None;
     }
-    if state.max <= 10 && state.guesses.contains(&number) {
+    let round = self.mission()?.round();
+    if !round.current_buttons().contains(&number) || round.guesses.contains(&number) {
       return None;
     }
-
-    let attempts = state.attempts;
-    let previous_range = range_positions(state);
-    let result = state.guess(number);
-    if state.attempts != attempts {
+    let range = range_positions(round);
+    let attempts = round.attempts;
+    let mut feedback = None;
+    self.update_mission(now, |mission| feedback = mission.guess(number, now));
+    if let Some(feedback) = feedback {
+      if self.outcome().is_none() {
+        self.play_cue(match feedback {
+          Feedback::Higher => Cue::Low,
+          Feedback::Lower => Cue::High,
+          Feedback::Hit => Cue::Hit,
+        });
+      }
       let start_range = self
         .guess_effect
         .as_ref()
         .filter(|_| attempts > 0)
-        .and_then(|effect| {
-          let progress = effect.progress_at(now)?;
-          Some(effect.range_track(previous_range, progress))
-        })
-        .unwrap_or(previous_range);
+        .and_then(|effect| Some(effect.range_track(range, effect.progress_at(now)?)))
+        .unwrap_or(range);
       self.guess_effect = Some(GuessEffect {
         started: now,
         start_range,
       });
     }
-    match &result {
-      GuessResult::Won { attempts } => {
-        *message = t!("play.won_msg", number = number).to_string();
-        self.stats.record_win(level_key, *attempts);
-        self.save_stats();
-      }
-      GuessResult::Lost { .. } => {
-        *message = t!("loss.detail", secret = state.secret).to_string();
-        self.stats.record_loss(level_key);
-        self.save_stats();
-      }
-      GuessResult::OutOfRange | GuessResult::TooLow | GuessResult::TooHigh => {
-        *message = guess_feedback(number, state);
-      }
-    }
-    Some(result)
+    feedback
   }
 
   pub fn guess_effect_progress(&self, state: &GameState) -> Option<f32> {
@@ -286,12 +505,25 @@ impl AppState {
     self.guess_effect.as_ref()?.progress_at(Instant::now())
   }
 
+  pub fn result_progress(&self) -> Option<f32> {
+    matches!(
+      self.outcome(),
+      Some(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired)
+    )
+    .then(|| self.result_effect(RESULT_DURATION))
+    .flatten()
+  }
+
   pub fn win_fanfare_progress(&self) -> Option<f32> {
-    if !matches!(&self.screen, Screen::Playing { state, .. } if state.won()) {
-      return None;
-    }
-    let elapsed = self.guess_effect.as_ref()?.started.elapsed();
-    (elapsed < FANFARE_DURATION).then(|| elapsed.as_secs_f32() / FANFARE_DURATION.as_secs_f32())
+    (self.outcome() == Some(Outcome::Won))
+      .then(|| self.result_effect(FANFARE_DURATION))
+      .flatten()
+  }
+
+  fn result_effect(&self, duration: Duration) -> Option<f32> {
+    let elapsed = self.phase_started.elapsed();
+    (self.on_mission_screen() && elapsed < duration)
+      .then(|| elapsed.as_secs_f32() / duration.as_secs_f32())
   }
 
   pub fn range_track(&self, state: &GameState, progress: Option<f32>) -> (f32, f32) {
@@ -299,15 +531,6 @@ impl AppState {
     match (&self.guess_effect, progress) {
       (Some(effect), Some(progress)) => effect.range_track(target, progress),
       _ => target,
-    }
-  }
-
-  pub fn trigger_hint(&mut self) {
-    if let Screen::Playing { state, .. } = &mut self.screen
-      && !state.won()
-      && !state.lost()
-    {
-      state.use_hint();
     }
   }
 
@@ -339,47 +562,106 @@ impl AppState {
     self.persist_settings();
   }
 
+  pub fn set_window_active(&mut self, active: bool) {
+    self.audio_active(active);
+    if self.suspended != active {
+      return;
+    }
+    self.suspended = !active;
+    let now = Instant::now();
+    if !active || self.on_mission_screen() {
+      self.update_mission(now, |mission| {
+        if active {
+          mission.resume(now);
+        } else {
+          mission.pause(now);
+        }
+      });
+    }
+  }
+
+  pub fn audio_active(&mut self, active: bool) {
+    self.audio_active = active;
+    self.sync_audio();
+  }
+
+  pub fn sync_audio(&mut self) {
+    self.audio.set_enabled(
+      self.audio_active && (self.settings.audio_enabled || self.settings.ambient_sound),
+    );
+    self
+      .audio
+      .set_ambient(self.audio_active && self.settings.ambient_sound);
+  }
+
+  fn play_cue(&mut self, cue: Cue) {
+    if self.settings.audio_enabled {
+      self.audio.play(cue);
+    }
+  }
+
   pub fn persist_settings(&mut self) {
     if let Some(path) = &self.settings_path {
       self.settings.save(path);
     }
   }
 
-  pub fn save_stats(&mut self) {
+  fn save_stats(&mut self) {
     if let Some(path) = &self.stats_path {
       self.stats.save(path);
     }
   }
 }
 
-/// Text shown after a wrong guess: either the out-of-range warning or the
-/// "TOO LOW ▲ — Warm echo detected." line.
-pub fn guess_feedback(number: u8, state: &GameState) -> String {
-  use crate::game::Proximity;
+impl Drop for AppState {
+  fn drop(&mut self) {
+    self.audio.set_enabled(false);
+    self.abandon_mission(Instant::now());
+  }
+}
 
-  if number < state.min || number > state.max {
-    return t!("play.out_of_range").to_string();
+pub fn mission_attempts(mission: &MissionState) -> String {
+  let limit = mission
+    .config()
+    .attempt_budget
+    .map_or_else(|| "∞".into(), |n| n.to_string());
+  format!("{} / {limit}", mission.history().len())
+}
+
+pub fn mission_hits(mission: &MissionState) -> String {
+  format!("◎ {} / {}", mission.hits(), mission.config().target_count)
+}
+
+pub fn mission_feedback(mission: &MissionState) -> String {
+  if mission.phase() == Phase::Intro {
+    return t!("proximity.ready").to_string();
   }
-  if state.guesses.contains(&number) {
-    return t!("cli.already_guessed", number = number).to_string();
+  let Some(guess) = mission
+    .history()
+    .last()
+    .filter(|guess| guess.target_index == mission.target_index())
+  else {
+    return t!("cli.enter_number").to_string();
+  };
+  match guess.feedback {
+    Feedback::Higher => t!("play.too_low").to_string(),
+    Feedback::Lower => t!("play.too_high").to_string(),
+    Feedback::Hit => t!("play.won_msg", number = guess.number).to_string(),
   }
-  let dir = if number < state.secret {
-    t!("play.dir_low").to_string()
-  } else {
-    t!("play.dir_high").to_string()
-  };
-  let suffix = match state.proximity() {
-    Proximity::Hot => t!("play.hot_suffix").to_string(),
-    Proximity::Warm => t!("play.warm_suffix").to_string(),
-    _ => t!("play.cold_suffix").to_string(),
-  };
-  t!(
-    "play.feedback",
-    number = number,
-    dir = dir.as_str(),
-    suffix = suffix.as_str()
+}
+
+pub fn difficulty_meta(level: Level) -> String {
+  let config = MissionConfig::preset(level);
+  let tries = config
+    .attempt_budget
+    .map_or_else(|| "∞".into(), |n| n.to_string());
+  format!(
+    "{}–{} · ◎ {} · {}: {tries}",
+    config.min,
+    config.max,
+    config.target_count,
+    t!("play.guesses")
   )
-  .to_string()
 }
 
 #[cfg(test)]
