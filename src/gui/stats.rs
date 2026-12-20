@@ -84,21 +84,8 @@ impl GuessGameSonarApp {
       );
     }
 
-    let back = div()
-      .id("stats-back")
-      .cursor_pointer()
-      .px(px(16.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
-      .on_click(cx.listener(|this, _, window, cx| {
+    let back =
+      shell::back_button("stats-back", palette).on_click(cx.listener(|this, _, window, cx| {
         this.show_menu(window, cx);
       }));
     let reset = div()
@@ -115,6 +102,7 @@ impl GuessGameSonarApp {
       .text_lg()
       .text_color(rgb(palette.hot))
       .cursor_pointer()
+      .hover(|s| s.bg(rgba(with_alpha(palette.hot, 0x2A))))
       .child("↺")
       .tooltip(|window, cx| {
         gpui_kit::component::tooltip::Tooltip::new(t!("stats.reset").to_string()).build(window, cx)

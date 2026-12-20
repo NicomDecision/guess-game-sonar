@@ -215,6 +215,9 @@ impl MobileGuessGameSonar {
             .child(theme_preview(theme)),
         )
     };
+    // The indicator and buttons must use the same segment width.
+    const SEGMENT_WIDTH: f32 = 72.0;
+    const SEGMENT_GAP: f32 = 2.0;
     let selected_index = APPEARANCE_OPTIONS
       .iter()
       .position(|(appearance, _)| *appearance == self.app.settings.appearance)
@@ -222,7 +225,7 @@ impl MobileGuessGameSonar {
     let indicator = div()
       .absolute()
       .top(px(1.0))
-      .w(px(57.0))
+      .w(px(SEGMENT_WIDTH))
       .h(px(control_height - 4.0))
       .rounded(px(6.0))
       .border_1()
@@ -230,14 +233,16 @@ impl MobileGuessGameSonar {
       .bg(rgba(with_alpha(palette.foreground, 0x20)));
     let indicator = if cx.reduce_motion() {
       indicator
-        .left(px(1.0 + selected_index as f32 * 59.0))
+        .left(px(
+          1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP),
+        ))
         .into_any_element()
     } else {
       indicator
         .with_spring(
           "appearance-indicator",
           gpui::SpringAnimation::new(gpui::SpringConfig::new(320.0, 34.0, 1.0))
-            .to(1.0 + selected_index as f32 * 59.0),
+            .to(1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP)),
           |indicator, left| indicator.left(px(left)),
         )
         .into_any_element()
@@ -246,7 +251,7 @@ impl MobileGuessGameSonar {
       .relative()
       .flex()
       .items_center()
-      .gap(px(2.0))
+      .gap(px(SEGMENT_GAP))
       .p(px(1.0))
       .rounded(px(8.0))
       .border_1()
@@ -266,7 +271,7 @@ impl MobileGuessGameSonar {
               .toggled(selected)
               .label(t!(key).to_string())
               .h(px(control_height - 4.0))
-              .w(px(57.0))
+              .w(px(SEGMENT_WIDTH))
               .px(px(4.0))
               .rounded(px(6.0))
               .border_1()

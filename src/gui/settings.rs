@@ -1,6 +1,6 @@
 use gpui_kit::component::{
   FocusableExt, IndexPath, Sizable, Size,
-  button::{Button, ButtonVariants},
+  button::{Button, ButtonCustomVariant, ButtonVariants},
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 
@@ -122,6 +122,8 @@ impl GuessGameSonarApp {
         .flex_1()
         .min_w(px(0.0))
         .max_w(px(THEME_PREVIEW_MAX_WIDTH))
+        .rounded(px(8.0))
+        .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
         .gap(px(6.0))
         .on_click(cx.listener(move |this, _, _, cx| this.set_theme(theme, cx)))
         .child(
@@ -161,6 +163,9 @@ impl GuessGameSonarApp {
             .child(theme_preview(theme)),
         )
     };
+    // The indicator and buttons must use the same segment width.
+    const SEGMENT_WIDTH: f32 = 72.0;
+    const SEGMENT_GAP: f32 = 2.0;
     let selected_index = APPEARANCE_OPTIONS
       .iter()
       .position(|(appearance, _)| *appearance == self.app.settings.appearance)
@@ -168,7 +173,7 @@ impl GuessGameSonarApp {
     let indicator = div()
       .absolute()
       .top(px(1.0))
-      .w(px(57.0))
+      .w(px(SEGMENT_WIDTH))
       .h(px(control_height - 4.0))
       .rounded(px(6.0))
       .border_1()
@@ -176,14 +181,16 @@ impl GuessGameSonarApp {
       .bg(rgba(with_alpha(palette.foreground, 0x20)));
     let indicator = if cx.reduce_motion() {
       indicator
-        .left(px(1.0 + selected_index as f32 * 59.0))
+        .left(px(
+          1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP),
+        ))
         .into_any_element()
     } else {
       indicator
         .with_spring(
           "appearance-indicator",
           gpui::SpringAnimation::new(gpui::SpringConfig::new(320.0, 34.0, 1.0))
-            .to(1.0 + selected_index as f32 * 59.0),
+            .to(1.0 + selected_index as f32 * (SEGMENT_WIDTH + SEGMENT_GAP)),
           |indicator, left| indicator.left(px(left)),
         )
         .into_any_element()
@@ -192,7 +199,7 @@ impl GuessGameSonarApp {
       .relative()
       .flex()
       .items_center()
-      .gap(px(2.0))
+      .gap(px(SEGMENT_GAP))
       .p(px(1.0))
       .rounded(px(8.0))
       .border_1()
@@ -208,11 +215,11 @@ impl GuessGameSonarApp {
             let key = *key;
             let selected = selected_index == index;
             Button::new(key)
-              .ghost()
+              .custom(ButtonCustomVariant::new(cx).hover(rgba(accent_soft(palette.accent)).into()))
               .toggled(selected)
               .label(t!(key).to_string())
               .h(px(control_height - 4.0))
-              .w(px(57.0))
+              .w(px(SEGMENT_WIDTH))
               .px(px(4.0))
               .rounded(px(6.0))
               .border_1()
@@ -254,21 +261,8 @@ impl GuessGameSonarApp {
           .children(row.iter().copied().map(theme_tile))
       }));
 
-    let back = div()
-      .id("settings-back")
-      .cursor_pointer()
-      .px(px(16.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .bg(rgb(palette.surface))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
-      .on_click(cx.listener(|this, _, window, cx| {
+    let back =
+      shell::back_button("settings-back", palette).on_click(cx.listener(|this, _, window, cx| {
         this.close_settings(window, cx);
       }));
 
@@ -342,6 +336,7 @@ impl GuessGameSonarApp {
                 .py(px(4.0))
                 .rounded(px(6.0))
                 .bg(rgb(palette.background))
+                .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
                 .text_color(rgb(palette.foreground))
                 .child("-")
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -365,6 +360,7 @@ impl GuessGameSonarApp {
                 .py(px(4.0))
                 .rounded(px(6.0))
                 .bg(rgb(palette.background))
+                .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
                 .text_color(rgb(palette.foreground))
                 .child("+")
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -378,21 +374,8 @@ impl GuessGameSonarApp {
       .map(|a| a.to_string())
       .unwrap_or_else(|| t!("common.unlimited").to_string());
 
-    let back = div()
-      .id("custom-back")
-      .cursor_pointer()
-      .px(px(16.0))
-      .py(px(8.0))
-      .rounded(px(8.0))
-      .bg(rgb(palette.surface))
-      .border_1()
-      .border_color(rgba(border_subtle(palette.muted)))
-      .font_family(MONO_FONT)
-      .text_xs()
-      .font_weight(FontWeight::BOLD)
-      .text_color(rgb(palette.foreground))
-      .child(t!("common.back").to_string())
-      .on_click(cx.listener(|this, _, window, cx| {
+    let back =
+      shell::back_button("custom-back", palette).on_click(cx.listener(|this, _, window, cx| {
         this.show_menu(window, cx);
       }));
     let start = div()
@@ -402,6 +385,7 @@ impl GuessGameSonarApp {
       .py(px(8.0))
       .rounded(px(8.0))
       .bg(rgb(palette.accent))
+      .hover(|s| s.underline())
       .font_family(MONO_FONT)
       .text_xs()
       .font_weight(FontWeight::BOLD)
