@@ -5,6 +5,24 @@ use super::*;
 // Brand wordmark; not a locale key, like `main::APP_NAME`.
 const WORDMARK: &str = "SONAR";
 
+pub(super) fn back_button(id: &'static str, palette: GuiPalette) -> Stateful<Div> {
+  div()
+    .id(id)
+    .cursor_pointer()
+    .px(px(16.0))
+    .py(px(8.0))
+    .rounded(px(8.0))
+    .bg(rgb(palette.surface))
+    .border_1()
+    .border_color(rgba(border_subtle(palette.muted)))
+    .hover(|s| s.border_color(rgb(palette.accent)))
+    .font_family(MONO_FONT)
+    .text_xs()
+    .font_weight(FontWeight::BOLD)
+    .text_color(rgb(palette.foreground))
+    .child(t!("common.back").to_string())
+}
+
 impl GuessGameSonarApp {
   pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> TitleBar {
     let diff_fade = match (
