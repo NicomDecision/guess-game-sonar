@@ -2844,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "guess-game-sonar-android"
-version = "0.2.23"
+version = "0.3.1"
 dependencies = [
  "android-activity",
  "android_logger",
