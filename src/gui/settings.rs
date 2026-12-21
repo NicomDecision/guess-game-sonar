@@ -357,7 +357,7 @@ impl GuessGameSonarApp {
       CustomField::TimeLimit.label(),
       config.time_limit.is_some(),
       palette,
-      None,
+      Some(self.app.settings.reduced_motion),
       cx,
     )
     .on_click(cx.listener(|this, _, _, cx| {
@@ -413,6 +413,8 @@ impl GuessGameSonarApp {
                   .gap(px(8.0))
                   .min_h(px(58.0))
                   .when(wide, |row| row.flex_col().items_start())
+                  .border_b_1()
+                  .border_color(rgba(border_strong(palette.muted)))
                   .children(match field {
                     CustomField::TimeLimit => {
                       timer_switch.take().map(IntoElement::into_any_element)

@@ -559,6 +559,46 @@ fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
 }
 
 #[gpui::test]
+fn appearance_palette_retargets_and_respects_app_reduced_motion(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, AppearancePref, MobileGuessGameSonar, PALETTE_DURATION, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+  use std::time::Instant;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    MobileGuessGameSonar::with_app(
+      AppState::with_paths(Screen::Settings, None, None),
+      window,
+      cx,
+    )
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.set_appearance(AppearancePref::Dark, window, cx);
+      let transition = game.palette_transition.as_mut().unwrap();
+      transition.started = Instant::now() - PALETTE_DURATION / 2;
+      let previous = super::PaletteTransition {
+        from: transition.from,
+        to: transition.to,
+        started: transition.started,
+      };
+      game.set_appearance(AppearancePref::Light, window, cx);
+      let retargeted = game.palette_transition.as_ref().unwrap();
+      assert_eq!(
+        retargeted.from.background,
+        previous.palette_at(retargeted.started).background
+      );
+      game.app.settings.reduced_motion = true;
+      game.set_appearance(AppearancePref::Dark, window, cx);
+      assert!(game.palette_transition.is_none());
+    });
+  });
+}
+
+#[gpui::test]
 fn appearance_override_keeps_the_theme_pair_and_auto_restores_ios_appearance(
   cx: &mut gpui::TestAppContext,
 ) {

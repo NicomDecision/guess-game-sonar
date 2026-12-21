@@ -30,7 +30,7 @@ impl GuessGameSonarApp {
         .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
     };
 
-    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
+    if !matches!(self.app.screen, Screen::Splash) {
       actions = actions.child(
         title_pill("settings-btn")
           .child(Icon::new(IconName::Settings).size(px(16.0)))

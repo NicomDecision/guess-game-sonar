@@ -18,23 +18,6 @@ impl GuessGameSonarApp {
     };
     let reveal = |index| intro.map_or((1.0, 1.0), |transition| transition.splash_reveal(index));
     let (_, footer_opacity) = reveal(3);
-    let gear = div()
-      .id("home-settings")
-      .opacity(reveal(0).1)
-      .absolute()
-      .top_0()
-      .right_0()
-      .size(px(44.0))
-      .flex()
-      .items_center()
-      .justify_center()
-      .border_1()
-      .border_color(rgba(border_strong(palette.accent)))
-      .rounded(px(12.0))
-      .cursor_pointer()
-      .hover(|s| s.border_color(rgb(palette.accent)))
-      .children(mission_icon(MissionIcon::Settings, 26.0, palette))
-      .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
 
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
     let city_elapsed = (!reduced_motion).then(|| {
@@ -77,8 +60,7 @@ impl GuessGameSonarApp {
                 },
               )
               .child(mission_assets::brand(palette, false)),
-          )
-          .child(gear),
+          ),
       );
 
     for (index, level) in Level::ALL.into_iter().enumerate() {
