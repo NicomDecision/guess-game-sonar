@@ -1,6 +1,6 @@
 use crate::app::{
-  AppState, CustomField, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL,
-  mission_attempts, mission_hits,
+  AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
+  VERSION_LABEL, mission_attempts, mission_hits,
 };
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -248,6 +248,19 @@ impl MobileGuessGameSonar {
   fn finish_transition(&mut self, cx: &mut Context<Self>) {
     if self.app.finish_transition() {
       cx.notify();
+    }
+  }
+
+  pub(super) fn content_fade_duration(&self) -> std::time::Duration {
+    if self
+      .app
+      .transition
+      .as_ref()
+      .is_some_and(|transition| transition.is_morph(&self.app.screen))
+    {
+      MORPH_DURATION
+    } else {
+      TRANSITION_DURATION
     }
   }
 
@@ -651,11 +664,19 @@ fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Di
 
 // Content leaves during the first 60% of the transition.
 fn content_out_anim() -> gpui::Animation {
-  gpui::Animation::new(TRANSITION_DURATION).with_easing(|d| ease_in_out((d / 0.6).min(1.0)))
+  content_out_anim_for(TRANSITION_DURATION)
+}
+
+fn content_out_anim_for(duration: std::time::Duration) -> gpui::Animation {
+  gpui::Animation::new(duration).with_easing(|d| ease_in_out((d / 0.6).min(1.0)))
 }
 
 fn content_in_anim() -> gpui::Animation {
-  gpui::Animation::new(TRANSITION_DURATION).with_easing(|d| ease_in_out(((d - 0.6) / 0.4).max(0.0)))
+  content_in_anim_for(TRANSITION_DURATION)
+}
+
+fn content_in_anim_for(duration: std::time::Duration) -> gpui::Animation {
+  gpui::Animation::new(duration).with_easing(|d| ease_in_out(((d - 0.6) / 0.4).max(0.0)))
 }
 
 fn ease_in_out(d: f32) -> f32 {

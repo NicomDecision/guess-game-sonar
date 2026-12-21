@@ -56,7 +56,7 @@ impl GuessGameSonarApp {
     };
     let radar = mission_assets::radar(
       mission,
-      mission_assets::radar_size(width),
+      self.playing_radar_slot(width).2,
       palette,
       movement_time,
       fx,
@@ -118,15 +118,26 @@ impl GuessGameSonarApp {
       }
     }
 
+    let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => page.into_any_element(),
       ScreenFade::Out => page
-        .with_animation("play-out", content_out_anim(), |el, d| el.opacity(1.0 - d))
+        .with_animation("play-out", content_out_anim_for(fade_duration), |el, d| {
+          el.opacity(1.0 - d)
+        })
         .into_any_element(),
       ScreenFade::In => page
-        .with_animation("play-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation("play-in", content_in_anim_for(fade_duration), |el, d| {
+          el.opacity(d)
+        })
         .into_any_element(),
     }
+  }
+
+  pub(super) fn playing_radar_slot(&self, width: f32) -> (f32, f32, f32) {
+    let size = mission_assets::radar_size(width);
+    let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + CONTENT_GAP + size * 0.5;
+    (width * 0.5, cy, size)
   }
 
   fn render_numberline(

@@ -3,17 +3,17 @@
 ## Desktop
 
 - **Linux** — needs `libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev`. Wayland first, X11 fallback. Wayland takes the icon from the desktop entry, so the app id must match `packaging/linux/ua.com.nicom.neboshchyt.desktop`.
-- **macOS** — arm64 only; the release ships one Apple Silicon binary, with no Intel build and no `lipo` step. Sets the process name to `Sonar` and the Dock icon itself, so a bare `cargo run` looks right.
+- **macOS** — arm64 only; the release ships one Apple Silicon binary, with no Intel build and no `lipo` step. Sets the process name to `НЕБОЩИТ` and the Dock icon itself, so a bare `cargo run` looks right.
 - **App bundle** — `script/make-macos-app.sh BINARY OUT.zip [VERSION]`. Not signed or notarized: Gatekeeper needs `xattr -dr com.apple.quarantine` on first launch.
 
 ## Android
 
-| Setting | Value |
-| --- | --- |
-| App id | `ua.com.nicom.neboshchyt` |
-| minSdk / compile / target | 26 / 35 / 35 |
-| NDK / ABI | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
-| Signing | release APK is debug-signed; no keystore exists in the repo or CI |
+| Setting                   | Value                                                                    |
+| ------------------------- | ------------------------------------------------------------------------ |
+| App id                    | `ua.com.nicom.neboshchyt`                                                |
+| minSdk / compile / target | 26 / 35 / 35                                                             |
+| NDK / ABI                 | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
+| Signing                   | release APK is debug-signed; no keystore exists in the repo or CI        |
 
 - Build commands and helper scripts: see the README.
 - `android_main` exits the process when the event loop ends, because the GPUI platform cannot be re-initialised for a recreated Activity.
@@ -29,10 +29,10 @@
 
 ## CI and releases
 
-| Workflow | Trigger | Does |
-| --- | --- | --- |
-| `test.yml` | pull requests, called by release | Desktop and mobile tests, iOS cross-check on Linux |
-| `release.yml` | push to `main` | Test, bump patch version, build, create the release |
+| Workflow      | Trigger                                 | Does                                                                                      |
+| ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `test.yml`    | pull requests, called by release        | Desktop and mobile tests, iOS cross-check on Linux                                        |
+| `release.yml` | push to `main`                          | Test, bump patch version, build, create the release                                       |
 | `publish.yml` | called by release, or manual with a tag | AUR and the Homebrew cask; skipped when their secrets are unset. Google Play is disabled. |
 
 1. Tests run.

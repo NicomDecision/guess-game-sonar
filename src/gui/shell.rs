@@ -116,6 +116,40 @@ impl GuessGameSonarApp {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> AnyElement {
+    if trans.is_morph(&self.app.screen) {
+      let to_game = matches!(trans.target, Screen::Playing);
+      let logo = mission_assets::menu_logo_slot(width);
+      let (game_cx, game_cy, game_size) = self.playing_radar_slot(width);
+      let game = (game_cx, game_cy, game_size * 0.5);
+      let (from, to) = if to_game { (logo, game) } else { (game, logo) };
+      let sweep_angle = (-std::f32::consts::FRAC_PI_4
+        + trans.started.elapsed().as_secs_f32() * 1.5)
+        % std::f32::consts::TAU;
+      let radar = mission_assets::radar_morph(palette, from, to, to_game, sweep_angle);
+      let source = self.render_screen(&self.app.screen, width, palette, ScreenFade::Out, cx);
+      let destination = self.render_screen(&trans.target, width, palette, ScreenFade::In, cx);
+      return div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .child(radar)
+        .child(source)
+        .child(
+          div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(destination),
+        )
+        .into_any_element();
+    }
     let splash = matches!(self.app.screen, Screen::Splash);
     let panel = trans.panel_motion(&self.app.screen);
     let layer = |screen: &Screen, incoming: bool, cx: &mut Context<Self>| {

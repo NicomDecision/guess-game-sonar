@@ -1,6 +1,6 @@
 use crate::app::{
-  AppState, CustomField, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL,
-  mission_attempts, mission_hits,
+  AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
+  VERSION_LABEL, mission_attempts, mission_hits,
 };
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -203,6 +203,19 @@ impl GuessGameSonarApp {
     );
     window.focus(&self.focus_handle, cx);
     cx.notify();
+  }
+
+  pub(super) fn content_fade_duration(&self) -> std::time::Duration {
+    if self
+      .app
+      .transition
+      .as_ref()
+      .is_some_and(|transition| transition.is_morph(&self.app.screen))
+    {
+      MORPH_DURATION
+    } else {
+      TRANSITION_DURATION
+    }
   }
 
   fn finish_transition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -661,11 +674,19 @@ fn key_to_easy_number(key: &str) -> Option<u8> {
 }
 
 fn content_out_anim() -> Animation {
-  Animation::new(TRANSITION_DURATION).with_easing(content_out_progress)
+  content_out_anim_for(TRANSITION_DURATION)
+}
+
+fn content_out_anim_for(duration: std::time::Duration) -> Animation {
+  Animation::new(duration).with_easing(content_out_progress)
 }
 
 fn content_in_anim() -> Animation {
-  Animation::new(TRANSITION_DURATION).with_easing(content_in_progress)
+  content_in_anim_for(TRANSITION_DURATION)
+}
+
+fn content_in_anim_for(duration: std::time::Duration) -> Animation {
+  Animation::new(duration).with_easing(content_in_progress)
 }
 
 fn content_out_progress(d: f32) -> f32 {

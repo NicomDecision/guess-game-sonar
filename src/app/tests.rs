@@ -274,6 +274,23 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
 }
 
 #[test]
+fn menu_playing_morph_restores_the_base_version_timing() {
+  assert_eq!(MORPH_DURATION, Duration::from_millis(600));
+  let menu = Screen::Menu { selected: 0 };
+  let to_game = Transition {
+    started: Instant::now(),
+    target: Screen::Playing,
+  };
+  let to_menu = Transition {
+    started: Instant::now(),
+    target: Screen::Menu { selected: 0 },
+  };
+  assert!(to_game.is_morph(&menu));
+  assert!(to_menu.is_morph(&Screen::Playing));
+  assert!(!to_game.is_morph(&Screen::Stats));
+}
+
+#[test]
 fn custom_setup_opens_with_the_shared_panel_transition() {
   let mut app = app();
   let target = app.custom_setup_target().unwrap();

@@ -237,15 +237,22 @@ impl MobileGuessGameSonar {
           })),
         ),
     );
+    let fade_duration = self.content_fade_duration();
     let content = match fade {
       ScreenFade::None => content.into_any_element(),
       ScreenFade::Out => content
-        .with_animation("menu-content-out", content_out_anim(), |el, d| {
-          el.opacity(1.0 - d)
-        })
+        .with_animation(
+          "menu-content-out",
+          content_out_anim_for(fade_duration),
+          |el, d| el.opacity(1.0 - d),
+        )
         .into_any_element(),
       ScreenFade::In => content
-        .with_animation("menu-content-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation(
+          "menu-content-in",
+          content_in_anim_for(fade_duration),
+          |el, d| el.opacity(d),
+        )
         .into_any_element(),
     };
 

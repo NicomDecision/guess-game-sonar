@@ -145,12 +145,23 @@ pub struct Transition {
 }
 
 pub const TRANSITION_DURATION: Duration = Duration::from_millis(190);
+// Restored from the base version: the Home <-> Gameplay radar morph ran for 600 ms.
+pub const MORPH_DURATION: Duration = Duration::from_millis(600);
 const PANEL_DURATION: Duration = Duration::from_millis(170);
 
 impl Transition {
+  pub fn is_morph(&self, source: &Screen) -> bool {
+    matches!(
+      (source, &self.target),
+      (Screen::Menu { .. }, Screen::Playing) | (Screen::Playing, Screen::Menu { .. })
+    )
+  }
+
   pub fn is_finished(&self, source: &Screen) -> bool {
     let duration = if matches!(source, Screen::Splash) {
       SPLASH_FADE_DURATION
+    } else if self.is_morph(source) {
+      MORPH_DURATION
     } else if self.panel_direction(source).is_some() {
       PANEL_DURATION
     } else {

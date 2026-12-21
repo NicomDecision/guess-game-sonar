@@ -106,14 +106,15 @@ pub(super) fn hit_frame(progress: f32) -> Option<Img> {
   sprite(&HIT_FRAMES[index], HIT[index]).map(|frame| frame.absolute().top_0().left_0())
 }
 
-use super::{GuiPalette, guess_echo};
+use super::{GuiPalette, ease_in_out, guess_echo, with_alpha};
+use crate::app::MORPH_DURATION;
 use crate::game::{
   GuessDirection,
   mission::{MissionState, Movement, Phase},
 };
 use gpui_kit::{
-  AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Window, canvas, div, fill,
-  point, rgb, size,
+  Animation, AnimationExt, AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder,
+  Window, canvas, div, fill, point, rgb, rgba, size,
 };
 use rust_i18n::t;
 
@@ -124,6 +125,9 @@ pub(super) fn page_padding(width: f32) -> f32 {
 pub(super) fn radar_size(width: f32) -> f32 {
   (width - 2.0 * page_padding(width)).clamp(1.0, 340.0)
 }
+
+// Mirrors the gameplay header row: 44 px back button + 5 px padding + 1 px border.
+pub(super) const PLAY_MODE_ROW_HEIGHT: f32 = 50.0;
 
 fn mission_title(mission: &MissionState) -> String {
   mission
@@ -351,6 +355,183 @@ pub(super) fn radar(
     .into_any_element()
 }
 
+// Restored base-version Home <-> Gameplay radar morph: three rings converge
+// on the gameplay ring while the crosshair retracts and the sweep hands over.
+pub(super) fn radar_morph(
+  palette: GuiPalette,
+  from: (f32, f32, f32),
+  to: (f32, f32, f32),
+  to_game: bool,
+  sweep_angle: f32,
+) -> AnyElement {
+  let (from_cx, from_cy, from_r) = from;
+  let (to_cx, to_cy, to_r) = to;
+  const RADAR_ALPHA: u8 = 0x38;
+  const RING_ALPHA: u8 = 0xE6;
+  const SWEEP_ALPHA: u8 = 0x24;
+  // The logo mark's rings sit at 100/72/40 of its outer radius.
+  const RING_SCALES: [f32; 3] = [1.0, 0.72, 0.40];
+
+  let sweep_color: Hsla = rgba(with_alpha(palette.accent, SWEEP_ALPHA)).into();
+  let mut layer = div().absolute().top_0().left_0().w_full().h_full();
+
+  for (index, scale) in RING_SCALES.into_iter().enumerate() {
+    let outer = index == 0;
+    let (from_radius, to_radius) = if to_game {
+      (from_r * scale, to_r)
+    } else {
+      (from_r, to_r * scale)
+    };
+    let (from_alpha, to_alpha) = if outer {
+      if to_game {
+        (RADAR_ALPHA, RING_ALPHA)
+      } else {
+        (RING_ALPHA, RADAR_ALPHA)
+      }
+    } else if to_game {
+      (RADAR_ALPHA, 0)
+    } else {
+      (0, RADAR_ALPHA)
+    };
+    let (from_bw, to_bw) = if outer {
+      if to_game { (2.0, 1.0) } else { (1.0, 2.0) }
+    } else {
+      (1.0, 1.0)
+    };
+    let id = ["trans-ring-0", "trans-ring-1", "trans-ring-2"][index];
+    layer = layer.child(
+      div()
+        .absolute()
+        .left(px(from_cx - from_radius))
+        .top(px(from_cy - from_radius))
+        .w(px(from_radius * 2.0))
+        .h(px(from_radius * 2.0))
+        .rounded_full()
+        .border(px(from_bw))
+        .border_color(rgba(with_alpha(palette.accent, from_alpha)))
+        .with_animation(id, morph_anim(), move |el, d| {
+          let radius = from_radius + (to_radius - from_radius) * d;
+          let alpha = from_alpha as f32 + (to_alpha as f32 - from_alpha as f32) * d;
+          let bw = from_bw + (to_bw - from_bw) * d;
+          let cx = from_cx + (to_cx - from_cx) * d;
+          let cy = from_cy + (to_cy - from_cy) * d;
+          el.left(px(cx - radius))
+            .top(px(cy - radius))
+            .w(px(radius * 2.0))
+            .h(px(radius * 2.0))
+            .border(px(bw))
+            .border_color(rgba(with_alpha(palette.accent, alpha as u8)))
+        }),
+    );
+  }
+
+  let (len_from, len_to) = if to_game {
+    (from_r * 2.0, 0.0)
+  } else {
+    (0.0, to_r * 2.0)
+  };
+  let (cross_from, cross_to) = if to_game {
+    (RADAR_ALPHA, 0)
+  } else {
+    (0, RADAR_ALPHA)
+  };
+  let cross_color = rgba(with_alpha(palette.accent, cross_from));
+
+  let h_line = div()
+    .absolute()
+    .left(px(from_cx - len_from * 0.5))
+    .top(px(from_cy - 0.5))
+    .w(px(len_from))
+    .h(px(1.0))
+    .bg(cross_color)
+    .with_animation("trans-cross-h", morph_anim(), move |el, d| {
+      let len = len_from + (len_to - len_from) * d;
+      let alpha = cross_from as f32 + (cross_to as f32 - cross_from as f32) * d;
+      let cx = from_cx + (to_cx - from_cx) * d;
+      let cy = from_cy + (to_cy - from_cy) * d;
+      el.left(px(cx - len * 0.5))
+        .top(px(cy - 0.5))
+        .w(px(len))
+        .bg(rgba(with_alpha(palette.accent, alpha as u8)))
+    });
+
+  let v_line = div()
+    .absolute()
+    .left(px(from_cx - 0.5))
+    .top(px(from_cy - len_from * 0.5))
+    .w(px(1.0))
+    .h(px(len_from))
+    .bg(cross_color)
+    .with_animation("trans-cross-v", morph_anim(), move |el, d| {
+      let len = len_from + (len_to - len_from) * d;
+      let alpha = cross_from as f32 + (cross_to as f32 - cross_from as f32) * d;
+      let cx = from_cx + (to_cx - from_cx) * d;
+      let cy = from_cy + (to_cy - from_cy) * d;
+      el.left(px(cx - 0.5))
+        .top(px(cy - len * 0.5))
+        .h(px(len))
+        .bg(rgba(with_alpha(palette.accent, alpha as u8)))
+    });
+
+  let (side_from, side_to) = (from_r * 2.0, to_r * 2.0);
+  let sweep = canvas(
+    |_, _, _| (),
+    move |bounds, _, window, _| {
+      let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
+      let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
+      let r = f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5;
+      if r <= 0.0 {
+        return;
+      }
+      paint_radar_sweep(window, cx, cy, r, sweep_angle, sweep_color);
+    },
+  )
+  .absolute()
+  .left(px(from_cx - side_from * 0.5))
+  .top(px(from_cy - side_from * 0.5))
+  .w(px(side_from))
+  .h(px(side_from))
+  .with_animation("trans-sweep", morph_anim(), move |el, d| {
+    let side = side_from + (side_to - side_from) * d;
+    let cx = from_cx + (to_cx - from_cx) * d;
+    let cy = from_cy + (to_cy - from_cy) * d;
+    let opacity = if to_game {
+      (1.0 - (d - 0.6) / 0.4).clamp(0.0, 1.0)
+    } else {
+      (d / 0.4).clamp(0.0, 1.0)
+    };
+    el.left(px(cx - side * 0.5))
+      .top(px(cy - side * 0.5))
+      .w(px(side))
+      .h(px(side))
+      .opacity(opacity)
+  });
+
+  layer
+    .child(h_line)
+    .child(v_line)
+    .child(sweep)
+    .into_any_element()
+}
+
+fn morph_anim() -> Animation {
+  Animation::new(MORPH_DURATION).with_easing(ease_in_out)
+}
+
+fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, angle: f32, color: Hsla) {
+  let mut path = PathBuilder::fill();
+  path.move_to(point(px(cx), px(cy)));
+  let steps = 24;
+  for i in 0..=steps {
+    let a = angle + (i as f32 / steps as f32) * 0.65;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+  }
+  path.close();
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
+  }
+}
+
 fn paint_ring(window: &mut Window, cx: f32, cy: f32, radius: f32, color: Hsla) {
   let mut path = PathBuilder::stroke(px(1.0));
   let steps = 40;
@@ -436,13 +617,24 @@ pub(super) fn register_font(cx: &mut gpui_kit::App) {
 }
 
 const SPLASH_LOGO: f32 = 142.0;
-const MENU_LOGO: f32 = 94.0;
+pub(super) const MENU_LOGO: f32 = 94.0;
 const BRAND_GAP: f32 = 12.0;
 const BRAND_TITLE_HEIGHT: f32 = 44.0;
 const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
 pub(super) const MENU_TOP: f32 = 12.0;
 pub(super) const MENU_BRAND_TOP: f32 = 14.0;
+
+// The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
+const LOGO_RING_RATIO: f32 = 100.0 / 256.0;
+
+pub(super) fn menu_logo_slot(width: f32) -> (f32, f32, f32) {
+  (
+    width * 0.5,
+    MENU_TOP + MENU_BRAND_TOP + MENU_LOGO * 0.5,
+    MENU_LOGO * LOGO_RING_RATIO,
+  )
+}
 
 pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
   brand_at_size(palette, if splash { SPLASH_LOGO } else { MENU_LOGO })

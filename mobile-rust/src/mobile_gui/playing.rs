@@ -59,9 +59,10 @@ impl MobileGuessGameSonar {
     let grid_height = rows * button_height + (rows - 1.0) * 8.0;
     // Reserve space for the header, clock, attempt meter and range/history card.
     let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
+    let radar_size = mission_assets::radar_size(width).min(radar_height);
     let radar = mission_assets::radar(
       mission,
-      mission_assets::radar_size(width).min(radar_height),
+      radar_size,
       palette,
       movement_time,
       fx,
@@ -113,15 +114,34 @@ impl MobileGuessGameSonar {
       }
     }
 
+    let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => page.into_any_element(),
       ScreenFade::Out => page
-        .with_animation("play-out", content_out_anim(), |el, d| el.opacity(1.0 - d))
+        .with_animation("play-out", content_out_anim_for(fade_duration), |el, d| {
+          el.opacity(1.0 - d)
+        })
         .into_any_element(),
       ScreenFade::In => page
-        .with_animation("play-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation("play-in", content_in_anim_for(fade_duration), |el, d| {
+          el.opacity(d)
+        })
         .into_any_element(),
     }
+  }
+
+  pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {
+    let rows = self.app.mission().map_or(4.0, |mission| {
+      mission.round().current_buttons().len().div_ceil(5) as f32
+    });
+    let compact = height < 760.0;
+    let gap = if compact { 8.0 } else { CONTENT_GAP };
+    let button_height = if compact { 44.0 } else { 52.0 };
+    let grid_height = rows * button_height + (rows - 1.0) * 8.0;
+    let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
+    let size = mission_assets::radar_size(width).min(radar_height);
+    let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + gap + size * 0.5;
+    (width * 0.5, cy, size)
   }
 
   fn render_numberline(

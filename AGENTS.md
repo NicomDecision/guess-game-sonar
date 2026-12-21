@@ -22,11 +22,11 @@ Do not run parallel agents on the same files, worktree, or git index; shared fil
 - **CLI** (Ratatui + crossterm) — `--cli`.
 - **Mobile touch UI** — `mobile-rust/`, hosted by Android and iOS.
 
-Mission presets in src/game/mission.rs: Easy 1–10 / 1 target / unlimited / no time limit; Medium 1–50 / 3 targets / 20 shared attempts / 120 s; Hard 1–100 / 5 targets / 25 attempts / 150 s; Extreme 1–250 / 10 targets / 35 attempts / 180 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
+Mission presets in src/game/mission.rs: Easy 1–10 / 1 target / unlimited / no time limit; Medium 1–50 / 3 targets / 35 shared attempts / 180 s; Hard 1–100 / 5 targets / 25 attempts / 120 s; Extreme 1–250 / 10 targets / 15 attempts / 90 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
 
-GUI and mobile show a fixed 10 choices per turn, or 20 when the range spans at least 50 (Hard, Extreme), sampled from the original mission range; the secret is always included. Wrong guesses reshuffle the same count instead of narrowing forever. A repeated wrong guess costs an extra attempt on Hard and Extreme. History resets per target. The active-range indicator does not filter choices. The CLI accepts any typed number in range. Preserve existing legacy CLI interface and interactive mission mode.
+GUI and mobile show a fixed 10 choices per turn for Easy, 20 for Medium/Hard/Extreme, and for custom missions 10 or 20 when the range spans at least 50, sampled from the original mission range; the secret is always included. Wrong guesses reshuffle the same count instead of narrowing forever. A repeated wrong guess costs an extra attempt on Hard and Extreme. History resets per target. The active-range indicator does not filter choices. The CLI accepts any typed number in range. Preserve existing legacy CLI interface and interactive mission mode.
 
-There is no Mission Intro screen, phase or timer. Selecting a mission enters Playing immediately; the mission clock starts after the first rendered active gameplay frame. Splash appears only on app cold start. Screen transitions last 150–200 ms and must not block interaction.
+There is no Mission Intro screen, phase or timer. Selecting a mission enters Playing immediately; the mission clock starts after the first rendered active gameplay frame. Splash appears only on app cold start. Regular screen transitions last 190 ms (fades) or 170 ms (panels); the restored Home ↔ Gameplay radar morph lasts 600 ms. Transitions must not block interaction.
 
 Rust 2024 edition.
 
@@ -37,7 +37,7 @@ Two independent crates, no workspace:
 - Root — package `neboshchyt`, desktop + CLI.
 - `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
 
-Under `mobile-rust/src/`, the shared `{game,app,gui_theme,i18n,settings}.rs` files and the `game`, `app`, and `gui_theme` test directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
+Under `mobile-rust/src/`, the shared `{game,app,audio,gui_theme,i18n,settings}.rs` files and the `game`, `app`, `audio`, and `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
 
 ## Layout
 
@@ -45,7 +45,7 @@ Under `mobile-rust/src/`, the shared `{game,app,gui_theme,i18n,settings}.rs` fil
 src/            core (game.rs, app.rs), desktop GUI (gui.rs, gui/), CLI (cli.rs),
                 i18n.rs, settings.rs, gui_theme.rs
 mobile-rust/    Android/iOS entry points + mobile_gui/
-locales/        en.yml, uk.yml, fr.yml, es.yml
+locales/        en.yml, uk.yml, fr.yml, es.yml, pl.yml
 android/ ios/   platform hosts
 packaging/ script/  desktop packaging and helper scripts
 ```
@@ -91,7 +91,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 
 ## Localization and settings
 
-- Languages: `en`, `uk`, `fr`, `es`. Flat dotted keys in `locales/*.yml`; keep all four key sets identical (enforced by a test).
+- Languages: `en`, `uk`, `fr`, `es`, `pl`. Flat dotted keys in `locales/*.yml`; keep all five key sets identical (enforced by a test).
 - OS locale via `sys-locale`; unknown locales fall back to English. `rust_i18n` fallback is also `en`.
 - Persisted keys stay canonical English (`Level::stat_key()`, `"Custom"`); localize display only.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
@@ -104,7 +104,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - `gpui-kit` is pinned to a git revision shared with the mobile crate. Moving one pin means moving both.
 - Do not remove the dead-code allowance for non-mobile host builds in `mobile-rust/src/lib.rs`; the mobile UI modules must compile on Linux.
 - Android: JDK 17, minSdk 26, compile/target SDK 35, NDK 27.3.13750724, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
-- Android back gesture requires a second back swipe within 2 seconds to exit (API 34+).
+- Android back gesture requires a second back swipe within 2 seconds to exit (API 33+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
 - iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
 - Preserve app/bundle id `ua.com.nicom.neboshchyt` and release compatibility. User-facing game branding is НЕБОЩИТ; do not change package IDs or native release metadata without an explicit request.

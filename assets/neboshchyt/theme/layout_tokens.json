@@ -9,5 +9,5 @@
   "statistics": {"summary_columns": 2,"summary_card_min_height": 84,"record_row_height": 56},
   "custom": {"input_height": 46,"row_min_height": 58,"start_button_height": 52},
   "splash": {"logo_size": 142,"segment_count": 12,"min_visible_ms": 700,"enter_ms": 220,"exit_ms": 200},
-  "motion": {"screen_ms": 190,"feedback_ms": 260,"hit_ms": 500,"modal_ms": 210,"reduced_motion_ms": 0}
+  "motion": {"screen_ms": 190,"panel_ms": 170,"morph_ms": 600,"feedback_ms": 260,"hit_ms": 500,"modal_ms": 210,"reduced_motion_ms": 0}
 }

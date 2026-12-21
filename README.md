@@ -52,7 +52,7 @@ In the interactive CLI, use arrow keys to navigate, Enter to confirm, Esc to go 
 - Candidates are sampled from the original mission range and always include the target. Misses narrow the displayed active range, not the candidate pool. The CLI also accepts typed guesses within the original mission range.
 - A repeated incorrect guess against the same target costs two attempts in Night Watch and Last Line. Repeat tracking resets when you hit a target; the attempt budget and timer do not.
 - Custom missions let you choose the range, target count, shared attempts, target movement, and time limit.
-- Settings offer system or manual language selection (English, Ukrainian, French, Spanish, Polish), appearance and color themes, reduced motion, and separate controls for retrowave background music and sound effects. Audio is opt-in; default volumes are 50% for music and 70% for effects.
+- Settings offer system or manual language selection (English, Ukrainian, French, Spanish, Polish), appearance and color themes, reduced motion, and separate controls for retrowave background music and sound effects. Audio is opt-in; default volumes are 20% for music and 70% for effects.
 - Desktop settings and mission stats live in `~/.guess-game-sonar/` or `$XDG_DATA_HOME/guess-game-sonar/`. Mission records use `missions.json`; legacy aggregates are not imported.
 
 ## Build from source
