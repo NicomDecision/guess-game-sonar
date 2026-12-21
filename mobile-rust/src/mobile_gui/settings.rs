@@ -6,12 +6,14 @@ use gpui_kit::component::{
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+#[cfg(test)]
+use std::time::Duration;
+use std::time::Instant;
 
 use super::*;
 use crate::game::mission::Movement;
 use crate::gui_theme::on_fill_color;
-use crate::gui_theme::{MissionIcon, mission_icon};
+use crate::gui_theme::{MissionIcon, SWITCH_DURATION, SwitchMotion, mission_icon};
 use crate::i18n::language_option_label;
 
 #[derive(Clone)]
@@ -211,16 +213,15 @@ impl MobileGuessGameSonar {
             .child(t!(key).to_string()),
         )
     };
-    let appearance_switcher = div()
-      .w_full()
-      .flex()
-      .items_center()
-      .p(px(2.0))
-      .rounded(px(12.0))
-      .border_1()
-      .border_color(rgba(border_strong(palette.muted)))
-      .bg(rgb(palette.surface))
-      .children(APPEARANCE_OPTIONS.map(|(appearance, key)| {
+    let appearance_index = APPEARANCE_OPTIONS
+      .iter()
+      .position(|(appearance, _)| *appearance == self.app.settings.appearance)
+      .unwrap_or_default();
+    let appearance_switcher = AppearanceSwitcher {
+      target: appearance_index as f32 / 2.0,
+      reduced_motion: self.app.settings.reduced_motion,
+      palette,
+      buttons: APPEARANCE_OPTIONS.map(|(appearance, key)| {
         let selected = self.app.settings.appearance == appearance;
         Button::new(key)
           .ghost()
@@ -232,20 +233,14 @@ impl MobileGuessGameSonar {
           .px(px(2.0))
           .rounded(px(10.0))
           .text_sm()
-          .bg(if selected {
-            rgba(with_alpha(palette.accent, 0xff))
-          } else {
-            rgba(0)
-          })
-          .text_color(rgb(if selected {
-            on_fill_color(palette.accent)
-          } else {
-            palette.foreground
-          }))
+          .bg(rgba(0))
+          .text_color(rgb(palette.foreground))
           .on_click(
             cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
           )
-      }));
+          .into_any_element()
+      }),
+    };
     let theme_grid = div()
       .flex()
       .flex_col()
@@ -592,60 +587,114 @@ pub(super) fn panel_heading(
     )
 }
 
-const SWITCH_DURATION: Duration = Duration::from_millis(150);
-
-struct SwitchMotion {
-  target: bool,
-  from: f32,
-  started: Instant,
-}
-
-impl SwitchMotion {
-  fn position(&self, now: Instant) -> f32 {
-    let progress = (now.duration_since(self.started).as_secs_f32() / SWITCH_DURATION.as_secs_f32())
-      .clamp(0.0, 1.0);
-    let target = if self.target { 1.0 } else { 0.0 };
-    ((self.from + (target - self.from) * progress) * 4.0).round() / 4.0
-  }
-
-  fn update(&mut self, target: bool, reduced_motion: bool, now: Instant) -> f32 {
-    if reduced_motion {
-      self.target = target;
-      self.from = if target { 1.0 } else { 0.0 };
-      self.started = now - SWITCH_DURATION;
-    } else if target != self.target {
-      self.from = self.position(now);
-      self.target = target;
-      self.started = now;
-    }
-    self.position(now)
-  }
-}
-
 #[cfg(test)]
 #[test]
 fn arcade_switch_steps_reverses_and_stops_for_reduced_motion() {
   let start = Instant::now();
   let mut motion = SwitchMotion {
-    target: false,
+    target: 0.0,
     from: 0.0,
     started: start - SWITCH_DURATION,
   };
-  assert_eq!(motion.update(true, false, start), 0.0);
+  assert_eq!(motion.update(1.0, false, start, false), 0.0);
   let halfway = start + Duration::from_millis(75);
-  assert_eq!(motion.update(true, false, halfway), 0.5);
-  assert_eq!(motion.update(false, false, halfway), 0.5);
-  assert_eq!(motion.update(false, false, halfway + SWITCH_DURATION), 0.0);
+  assert_eq!(motion.update(1.0, false, halfway, false), 0.5);
+  assert_eq!(motion.update(0.0, false, halfway, false), 0.5);
+  assert_eq!(
+    motion.update(0.0, false, halfway + SWITCH_DURATION, false),
+    0.0
+  );
   let restart = halfway + SWITCH_DURATION;
-  assert_eq!(motion.update(true, false, restart), 0.0);
+  assert_eq!(motion.update(1.0, false, restart, false), 0.0);
   assert_eq!(
-    motion.update(true, true, restart + Duration::from_millis(30)),
+    motion.update(1.0, true, restart + Duration::from_millis(30), false),
     1.0
   );
   assert_eq!(
-    motion.update(true, false, restart + Duration::from_millis(30)),
+    motion.update(1.0, false, restart + Duration::from_millis(30), false),
     1.0
   );
+}
+
+#[cfg(test)]
+#[test]
+fn appearance_indicator_retargets_and_respects_reduced_motion() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: 0.0,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  assert_eq!(motion.update(1.0, false, start, true), 0.0);
+  let halfway = start + SWITCH_DURATION / 2;
+  assert_eq!(motion.update(1.0, false, halfway, true), 0.5);
+  assert_eq!(motion.update(0.0, false, halfway, true), 0.5);
+  assert_eq!(
+    motion.update(0.5, false, halfway + SWITCH_DURATION, true),
+    0.0
+  );
+  assert_eq!(
+    motion.update(0.5, false, halfway + SWITCH_DURATION * 2, true),
+    0.5
+  );
+  assert_eq!(
+    motion.update(1.0, true, halfway + SWITCH_DURATION * 2, true),
+    1.0
+  );
+  assert_eq!(
+    motion.update(1.0, false, halfway + SWITCH_DURATION * 2, true),
+    1.0
+  );
+}
+
+#[derive(IntoElement)]
+struct AppearanceSwitcher {
+  target: f32,
+  reduced_motion: bool,
+  palette: GuiPalette,
+  buttons: [gpui::AnyElement; 3],
+}
+
+impl gpui::RenderOnce for AppearanceSwitcher {
+  fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let now = Instant::now();
+    let state = window.use_keyed_state("appearance-switcher", cx, |_, _| SwitchMotion {
+      target: self.target,
+      from: self.target,
+      started: now - SWITCH_DURATION,
+    });
+    let reduced_motion = self.reduced_motion || cx.reduce_motion();
+    let position = state.update(cx, |state, _| {
+      state.update(self.target, reduced_motion, now, true)
+    });
+    if !reduced_motion && now.duration_since(state.read(cx).started) < SWITCH_DURATION {
+      window.request_animation_frame();
+    }
+    div()
+      .w_full()
+      .p(px(2.0))
+      .rounded(px(12.0))
+      .border_1()
+      .border_color(rgba(border_strong(self.palette.muted)))
+      .bg(rgb(self.palette.surface))
+      .child(
+        div()
+          .relative()
+          .flex()
+          .items_center()
+          .child(
+            div()
+              .absolute()
+              .left(gpui::relative(position * 2.0 / 3.0))
+              .w(gpui::relative(1.0 / 3.0))
+              .h(px(44.0))
+              .rounded(px(10.0))
+              .border_1()
+              .border_color(rgb(self.palette.accent)),
+          )
+          .children(self.buttons),
+      )
+  }
 }
 
 #[derive(IntoElement)]
@@ -663,14 +712,19 @@ impl gpui::RenderOnce for ArcadeSwitch {
       (gpui::ElementId::from("arcade-switch"), self.id),
       cx,
       |_, _| SwitchMotion {
-        target: self.enabled,
+        target: if self.enabled { 1.0 } else { 0.0 },
         from: if self.enabled { 1.0 } else { 0.0 },
         started: now - SWITCH_DURATION,
       },
     );
     let reduced_motion = self.reduced_motion || cx.reduce_motion();
     let position = state.update(cx, |state, _| {
-      state.update(self.enabled, reduced_motion, now)
+      state.update(
+        if self.enabled { 1.0 } else { 0.0 },
+        reduced_motion,
+        now,
+        false,
+      )
     });
     if !reduced_motion && now.duration_since(state.read(cx).started) < SWITCH_DURATION {
       window.request_animation_frame();

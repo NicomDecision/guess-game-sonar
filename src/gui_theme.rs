@@ -7,6 +7,47 @@ use gpui_kit::{
   point, px, rgb, rgba,
 };
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+pub(crate) const SWITCH_DURATION: Duration = Duration::from_millis(150);
+
+pub(crate) struct SwitchMotion {
+  pub(crate) target: f32,
+  pub(crate) from: f32,
+  pub(crate) started: Instant,
+}
+
+impl SwitchMotion {
+  fn position(&self, now: Instant, smooth: bool) -> f32 {
+    let progress = (now.duration_since(self.started).as_secs_f32() / SWITCH_DURATION.as_secs_f32())
+      .clamp(0.0, 1.0);
+    if smooth {
+      let eased = progress * progress * (3.0 - 2.0 * progress);
+      self.from + (self.target - self.from) * eased
+    } else {
+      ((self.from + (self.target - self.from) * progress) * 4.0).round() / 4.0
+    }
+  }
+
+  pub(crate) fn update(
+    &mut self,
+    target: f32,
+    reduced_motion: bool,
+    now: Instant,
+    smooth: bool,
+  ) -> f32 {
+    if reduced_motion {
+      self.target = target;
+      self.from = target;
+      self.started = now - SWITCH_DURATION;
+    } else if target != self.target {
+      self.from = self.position(now, smooth);
+      self.target = target;
+      self.started = now;
+    }
+    self.position(now, smooth)
+  }
+}
 
 #[derive(Clone, Copy)]
 pub enum StatEmoji {
@@ -65,6 +106,7 @@ pub enum MissionIcon {
   Night,
   LastLine,
   Check,
+  #[allow(dead_code)] // Used by the mobile home screen.
   Settings,
   ChevronRight,
   Sliders,

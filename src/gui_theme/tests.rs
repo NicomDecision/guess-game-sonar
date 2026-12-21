@@ -1,5 +1,41 @@
 use super::*;
 
+#[test]
+fn smooth_switch_interpolates_and_reverses_without_jumping() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: 0.0,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  assert_eq!(motion.update(1.0, false, start, true), 0.0);
+  let quarter = start + SWITCH_DURATION / 4;
+  let position = motion.update(1.0, false, quarter, true);
+  assert!((position - 0.15625).abs() < 0.0001);
+  assert_eq!(motion.update(0.0, false, quarter, true), position);
+  let reverse_midpoint = motion.update(0.0, false, quarter + SWITCH_DURATION / 2, true);
+  assert!((reverse_midpoint - position / 2.0).abs() < 0.0001);
+  assert_eq!(
+    motion.update(0.0, false, quarter + SWITCH_DURATION, true),
+    0.0
+  );
+}
+
+#[test]
+fn smooth_switch_snaps_and_stays_put_when_motion_is_reduced() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: 0.0,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  motion.update(1.0, false, start, true);
+  let now = start + SWITCH_DURATION / 4;
+  assert_eq!(motion.update(0.5, true, now, true), 0.5);
+  assert_eq!(motion.update(0.5, false, now, true), 0.5);
+  assert_eq!(motion.update(0.5, false, now + SWITCH_DURATION, true), 0.5);
+}
+
 fn contrast(a: u32, b: u32) -> f32 {
   let (la, lb) = (luminance(a), luminance(b));
   let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
