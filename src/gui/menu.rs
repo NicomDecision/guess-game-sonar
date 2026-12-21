@@ -209,7 +209,7 @@ impl GuessGameSonarApp {
         .child(
           footer_button(
             "menu-stats",
-            t!("stats.title").to_string(),
+            t!("menu.statistics").to_string(),
             mission_icon(MissionIcon::Stats, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, window, cx| {
