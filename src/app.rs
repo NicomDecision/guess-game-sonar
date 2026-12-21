@@ -205,6 +205,7 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
+const FEEDBACK_DURATION: Duration = Duration::from_millis(1000);
 pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
 pub fn splash_ready(
   first_frame: Option<Instant>,
@@ -573,6 +574,14 @@ impl AppState {
     self.guess_effect.as_ref()?.progress_at(Instant::now())
   }
 
+  // The in-radar higher/lower indicator holds for about a second after a guess.
+  pub fn feedback_visible(&self) -> bool {
+    self
+      .guess_effect
+      .as_ref()
+      .is_some_and(|effect| effect.started.elapsed() < FEEDBACK_DURATION)
+  }
+
   pub fn result_progress(&self) -> Option<f32> {
     matches!(
       self.outcome(),
@@ -737,11 +746,11 @@ pub fn mission_feedback(mission: &MissionState) -> String {
     .last()
     .filter(|guess| guess.target_index == mission.target_index())
   else {
-    return t!("cli.enter_number").to_string();
+    return String::new();
   };
   match guess.feedback {
-    Feedback::Higher => t!("play.too_low").to_string(),
-    Feedback::Lower => t!("play.too_high").to_string(),
+    // Higher/lower render as the in-radar arrow; only the hit line stays here.
+    Feedback::Higher | Feedback::Lower => String::new(),
     Feedback::Hit => t!("play.won_msg", number = guess.number).to_string(),
   }
 }

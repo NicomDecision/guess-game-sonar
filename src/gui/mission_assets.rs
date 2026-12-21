@@ -1,6 +1,6 @@
 use gpui_kit::{Image, ImageFormat, Img, RenderImage, Styled, SvgRenderer, img, px};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) const TARGET_SIZE: f32 = 32.0;
 
@@ -111,7 +111,7 @@ use crate::game::{
   GuessDirection,
   mission::{MissionState, Movement, Phase},
 };
-use gpui_kit::{AnyElement, IntoElement, ParentElement, PathBuilder, div, point, rgb};
+use gpui_kit::{AnyElement, Hsla, IntoElement, ParentElement, PathBuilder, Window, div, point, rgb};
 use rust_i18n::t;
 
 pub(super) fn page_padding(width: f32) -> f32 {
@@ -145,6 +145,22 @@ pub(super) fn clock(time: Duration, palette: GuiPalette) -> AnyElement {
     .into_any_element()
 }
 
+fn clock_compact(time: Duration, palette: GuiPalette) -> AnyElement {
+  let seconds = time.as_secs() + u64::from(time.subsec_nanos() > 0);
+  div()
+    .flex_none()
+    .text_sm()
+    .text_color(rgb(palette.foreground))
+    .child(
+      t!(
+        "mission.time_remaining",
+        time = format!("{}:{:02}", seconds / 60, seconds % 60)
+      )
+      .to_string(),
+    )
+    .into_any_element()
+}
+
 pub(super) fn mission_heading(mission: &MissionState, palette: GuiPalette) -> impl IntoElement {
   div()
     .font_family("Neboshchyt Pixel")
@@ -161,6 +177,7 @@ pub(super) fn radar(
   movement_time: Option<f32>,
   hit_progress: Option<f32>,
   guess_progress: Option<f32>,
+  feedback_visible: bool,
 ) -> AnyElement {
   let center = size / 2.0;
   let count = mission.config().target_count;
@@ -173,38 +190,73 @@ pub(super) fn radar(
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
     move |bounds, _, window, _| {
-      let center = bounds.center();
+      let cx = f32::from(bounds.center().x).round();
+      let cy = f32::from(bounds.center().y).round();
       let radius = size * 0.48;
-      let mut path = PathBuilder::fill();
-      path.move_to(center);
-      for step in 0..=12 {
-        let angle = motion + step as f32 * 0.04;
-        path.line_to(center + point(px(radius * angle.cos()), px(radius * angle.sin())));
+      // Grid lines: stepped pixel rings instead of smooth anti-aliased circles.
+      for fraction in [0.25, 0.50, 0.75] {
+        paint_ring(
+          window,
+          cx,
+          cy,
+          size * fraction * 0.5,
+          rgb(palette.accent).opacity(0.30).into(),
+        );
       }
-      path.close();
-      if let Ok(path) = path.build() {
-        window.paint_path(path, rgb(palette.accent).opacity(0.12));
+      // Crosshair snapped to whole pixels.
+      let mut cross = PathBuilder::stroke(px(1.0));
+      cross.move_to(point(px(0.0), px(cy)));
+      cross.line_to(point(px(size), px(cy)));
+      cross.move_to(point(px(cx), px(0.0)));
+      cross.line_to(point(px(cx), px(size)));
+      if let Ok(path) = cross.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.25));
       }
+      // Ticks snapped to whole pixels.
       let mut ticks = PathBuilder::stroke(px(1.0));
       for index in 0..32 {
         let angle = index as f32 * std::f32::consts::TAU / 32.0;
         let outer = size * 0.495;
         let inner = outer - if index % 8 == 0 { 9.0 } else { 5.0 };
-        ticks.move_to(center + point(px(inner * angle.cos()), px(inner * angle.sin())));
-        ticks.line_to(center + point(px(outer * angle.cos()), px(outer * angle.sin())));
+        ticks.move_to(point(
+          px((cx + inner * angle.cos()).round()),
+          px((cy + inner * angle.sin()).round()),
+        ));
+        ticks.line_to(point(
+          px((cx + outer * angle.cos()).round()),
+          px((cy + outer * angle.sin()).round()),
+        ));
       }
       if let Ok(path) = ticks.build() {
         window.paint_path(path, rgb(palette.accent));
+      }
+      // Sweep beam with stepped pixel edges.
+      let mut beam = PathBuilder::fill();
+      beam.move_to(point(px(cx), px(cy)));
+      for step in 0..=12 {
+        let angle = motion + step as f32 * 0.04;
+        beam.line_to(point(
+          px((cx + radius * angle.cos()).round()),
+          px((cy + radius * angle.sin()).round()),
+        ));
+      }
+      beam.close();
+      if let Ok(path) = beam.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.12));
       }
     },
   )
   .absolute()
   .size_full();
   use super::gui_theme::{MissionIcon, mission_icon};
-  let direction = match mission.round().last_direction() {
-    Some(GuessDirection::Low) => mission_icon(MissionIcon::Up, 24.0, palette),
-    Some(GuessDirection::High) => mission_icon(MissionIcon::Down, 24.0, palette),
-    _ => None,
+  let feedback = if feedback_visible {
+    match mission.round().last_direction() {
+      Some(GuessDirection::Low) => Some((MissionIcon::Up, t!("play.higher").to_string())),
+      Some(GuessDirection::High) => Some((MissionIcon::Down, t!("play.lower").to_string())),
+      _ => None,
+    }
+  } else {
+    None
   };
   div()
     .relative()
@@ -218,33 +270,6 @@ pub(super) fn radar(
     .flex()
     .items_center()
     .justify_center()
-    .children([0.25, 0.50, 0.75].map(|fraction| {
-      let diameter = size * fraction;
-      div()
-        .absolute()
-        .top(px(center - diameter / 2.0))
-        .left(px(center - diameter / 2.0))
-        .size(px(diameter))
-        .rounded_full()
-        .border_1()
-        .border_color(rgb(palette.accent).opacity(0.30))
-    }))
-    .child(
-      div()
-        .absolute()
-        .top(px(center))
-        .w_full()
-        .h(px(1.0))
-        .bg(rgb(palette.accent).opacity(0.25)),
-    )
-    .child(
-      div()
-        .absolute()
-        .left(px(center))
-        .h_full()
-        .w(px(1.0))
-        .bg(rgb(palette.accent).opacity(0.25)),
-    )
     .child(sweep)
     .children(
       guess_progress.map(|progress| guess_echo(palette, mission.round().proximity(), progress)),
@@ -300,13 +325,45 @@ pub(super) fn radar(
         .rounded_full()
         .bg(rgb(palette.accent)),
     )
-    .children(direction.map(|arrow| {
-      div()
-        .absolute()
-        .top(px(center - 43.0))
-        .child(arrow.size(px(28.0)))
+    .children(feedback.and_then(|(icon, label)| {
+      mission_icon(icon, 28.0, palette).map(|arrow| {
+        div()
+          .absolute()
+          .size_full()
+          .flex()
+          .flex_col()
+          .items_center()
+          .justify_center()
+          .gap(px(3.0))
+          .child(arrow)
+          .child(
+            div()
+              .font_family("Neboshchyt Pixel")
+              .text_size(px(15.0))
+              .text_color(rgb(palette.foreground))
+              .child(label),
+          )
+      })
     }))
     .into_any_element()
+}
+
+fn paint_ring(window: &mut Window, cx: f32, cy: f32, radius: f32, color: Hsla) {
+  let mut path = PathBuilder::stroke(px(1.0));
+  let steps = 40;
+  for i in 0..=steps {
+    let angle = i as f32 / steps as f32 * std::f32::consts::TAU;
+    let x = (cx + radius * angle.cos()).round();
+    let y = (cy + radius * angle.sin()).round();
+    if i == 0 {
+      path.move_to(point(px(x), px(y)));
+    } else {
+      path.line_to(point(px(x), px(y)));
+    }
+  }
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
+  }
 }
 
 pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement {
@@ -322,7 +379,10 @@ pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyE
     _ => (20, 20),
   };
   let segments = meter_segments(count, filled, palette);
-  div()
+  let clock = mission
+    .clock_seconds(Instant::now())
+    .map(|seconds| clock_compact(Duration::from_secs(seconds), palette));
+  let mut row = div()
     .w_full()
     .flex()
     .items_center()
@@ -332,8 +392,11 @@ pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyE
     .text_color(rgb(palette.foreground))
     .child(t!("play.guesses").to_string())
     .child(segments)
-    .child(label)
-    .into_any_element()
+    .child(label);
+  if let Some(clock) = clock {
+    row = row.child(clock);
+  }
+  row.into_any_element()
 }
 
 pub(super) fn meter_segments(count: usize, filled: usize, palette: GuiPalette) -> gpui_kit::Div {

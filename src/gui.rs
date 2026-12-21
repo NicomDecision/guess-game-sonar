@@ -36,6 +36,8 @@ const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(28
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
 const PLAY_TOP_PAD: f32 = 16.0;
 const CONTENT_GAP: f32 = 14.0;
+// Keep the guess history row (track dots + chips) to one row so the page height stays put while playing.
+const RECENT_GUESS_LIMIT: usize = 6;
 
 actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
 
@@ -524,7 +526,7 @@ impl Render for GuessGameSonarApp {
     {
       let numbers = self.chip_numbers.borrow();
       let bounds = self.chip_bounds.borrow();
-      if let Some(index) = numbers.iter().position(|n| *n == Some(flight.number))
+      if let Some(index) = numbers.iter().rposition(|n| *n == Some(flight.number))
         && let Some(bound) = bounds.get(index)
       {
         flight.to = Some(*bound);

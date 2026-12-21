@@ -66,11 +66,9 @@ impl MobileGuessGameSonar {
       movement_time,
       fx,
       progress,
+      self.app.feedback_visible(),
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
-    let clock = mission
-      .clock_seconds(Instant::now())
-      .map(|seconds| mission_assets::clock(std::time::Duration::from_secs(seconds), palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, button_height, cx);
@@ -95,7 +93,6 @@ impl MobileGuessGameSonar {
             .child(mode_pill)
             .child(radar)
             .child(attempts)
-            .children(clock)
             .child(numberline_card)
             .child(candidates_panel),
         ),
@@ -229,6 +226,16 @@ impl MobileGuessGameSonar {
           .child(t!("numberline.empty").to_string()),
       );
     } else {
+      if state.guesses.len() > RECENT_GUESS_LIMIT {
+        chip_numbers.push(None);
+        chips = chips.child(
+          div()
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette.muted))
+            .child("…"),
+        );
+      }
       for &g in state.guesses.iter().take(RECENT_GUESS_LIMIT).rev() {
         chip_numbers.push(Some(g));
         let hidden = self.flight.as_ref().is_some_and(|f| f.number == g);
@@ -392,9 +399,14 @@ impl MobileGuessGameSonar {
                 .position(|n| *n == number)
                 .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
             };
+            let repeated = this
+              .app
+              .mission()
+              .is_some_and(|mission| mission.round().guesses.contains(&number));
             let accepted = this.guess(number, cx);
             if let Some(from) = from
               && accepted
+              && !repeated
               && this.app.accepts_guesses()
               && !(cx.reduce_motion() || this.app.settings.reduced_motion)
             {

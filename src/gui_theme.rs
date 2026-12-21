@@ -403,11 +403,18 @@ pub fn theme_radio(selected: bool, palette: GuiPalette) -> impl IntoElement {
 
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
   let mut path = PathBuilder::stroke(px(width));
-  path.move_to(point(px(cx + r), px(cy)));
-  let steps = 48;
-  for i in 1..=steps {
+  // Snapped to whole pixels and fewer steps so the echo reads as pixel art,
+  // not a smooth anti-aliased circle.
+  let steps = 32;
+  for i in 0..=steps {
     let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+    let x = (cx + r * a.cos()).round();
+    let y = (cy + r * a.sin()).round();
+    if i == 0 {
+      path.move_to(point(px(x), px(y)));
+    } else {
+      path.line_to(point(px(x), px(y)));
+    }
   }
   if let Ok(path) = path.build() {
     window.paint_path(path, color);
