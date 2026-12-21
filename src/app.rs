@@ -193,7 +193,7 @@ impl Transition {
     // Settings may open over Stats, so Back should retreat one layer.
     let depth = |screen: &Screen| match screen {
       Screen::Settings => 2,
-      Screen::Stats => 1,
+      Screen::Stats | Screen::CustomSetup(_) => 1,
       _ => 0,
     };
     match depth(&self.target).cmp(&depth(source)) {
@@ -325,9 +325,9 @@ impl AppState {
     self.start_mission(MissionConfig::preset(level), animate);
   }
 
-  pub fn open_custom_setup(&mut self) {
-    if self.transition.is_none() && matches!(self.screen, Screen::Menu { .. }) {
-      self.screen = Screen::CustomSetup(MissionConfig {
+  pub fn custom_setup_target(&self) -> Option<Screen> {
+    (self.transition.is_none() && matches!(self.screen, Screen::Menu { .. })).then_some(
+      Screen::CustomSetup(MissionConfig {
         level: None,
         min: CUSTOM_DEFAULT_MIN,
         max: CUSTOM_DEFAULT_MAX,
@@ -335,8 +335,8 @@ impl AppState {
         attempt_budget: CUSTOM_DEFAULT_ATTEMPTS,
         movement: Movement::Still,
         time_limit: None,
-      });
-    }
+      }),
+    )
   }
 
   pub fn step_custom(&mut self, field: CustomField, step: Step) {

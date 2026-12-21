@@ -142,7 +142,8 @@ fn settings_suspend_the_clock_and_restore_the_same_mission() {
 #[test]
 fn leaves_an_abandoned_mission_out_of_stats_and_replays_the_custom_setup() {
   let mut app = app();
-  app.open_custom_setup();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, false);
   for _ in 0..99 {
     app.step_custom(CustomField::Min, Step::Up);
   }
@@ -175,7 +176,8 @@ fn leaves_an_abandoned_mission_out_of_stats_and_replays_the_custom_setup() {
 #[test]
 fn custom_steppers_respect_bundled_capacity_and_can_turn_off_the_timer() {
   let mut app = app();
-  app.open_custom_setup();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, false);
   let capacity = MissionLimits::bundled().target_capacity();
   for _ in 0..=capacity {
     app.step_custom(CustomField::Targets, Step::Up);
@@ -237,9 +239,19 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
     stats.panel_frame(&Screen::Settings, PANEL_DURATION * 2),
     Some((-1.0, 1.0))
   );
+  let custom = transition(Screen::CustomSetup(config(1, None)));
+  assert_eq!(custom.panel_frame(&menu, Duration::ZERO), Some((1.0, 0.0)));
+  assert_eq!(
+    custom.panel_frame(&menu, PANEL_DURATION / 2),
+    Some((1.0, 0.5))
+  );
   let back = transition(menu);
   assert_eq!(
     back.panel_frame(&Screen::Stats, Duration::ZERO),
+    Some((-1.0, 0.0))
+  );
+  assert_eq!(
+    back.panel_frame(&Screen::CustomSetup(config(1, None)), Duration::ZERO),
     Some((-1.0, 0.0))
   );
   assert!(
@@ -247,6 +259,18 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
       .panel_frame(&Screen::Menu { selected: 0 }, Duration::ZERO)
       .is_none()
   );
+}
+
+#[test]
+fn custom_setup_opens_with_the_shared_panel_transition() {
+  let mut app = app();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, true);
+  assert!(matches!(app.screen, Screen::Menu { .. }));
+  let transition = app.transition.as_ref().unwrap();
+  assert!(matches!(transition.target, Screen::CustomSetup(_)));
+  assert!(app.finish_transition());
+  assert!(matches!(app.screen, Screen::CustomSetup(_)));
 }
 
 #[test]

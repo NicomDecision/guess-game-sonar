@@ -236,9 +236,13 @@ impl GuessGameSonarApp {
             t!("custom.title").to_string(),
             mission_icon(MissionIcon::Sliders, 24.0, palette),
           )
-          .on_click(cx.listener(|this, _, _, cx| {
-            this.app.open_custom_setup();
-            cx.notify();
+          .on_click(cx.listener(|this, _, window, cx| {
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(window, cx);
+            }
+            if let Some(target) = this.app.custom_setup_target() {
+              this.begin_transition(target, window, cx);
+            }
           })),
         )
         .child(

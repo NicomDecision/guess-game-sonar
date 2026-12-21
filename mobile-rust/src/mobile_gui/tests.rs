@@ -332,7 +332,8 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
   });
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    app.open_custom_setup();
+    let target = app.custom_setup_target().unwrap();
+    app.begin_transition(target, false);
     MobileGuessGameSonar::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
