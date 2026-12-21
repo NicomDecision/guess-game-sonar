@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Sonar: Guess the Number
+Name=НЕБОЩИТ
 GenericName=Number Guessing Game
 Comment=Guess the hidden number across Easy, Medium, Hard, and Extreme levels
 Exec=guess-game-sonar
@@ -8,6 +8,6 @@ TryExec=guess-game-sonar
 Icon=ua.com.nicom.neboshchyt
 Terminal=false
 Categories=Game;LogicGame;
-Keywords=guess;number;game;puzzle;sonar;
+Keywords=guess;number;game;puzzle;neboshchyt;
 StartupNotify=true
 StartupWMClass=ua.com.nicom.neboshchyt

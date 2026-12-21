@@ -67,6 +67,8 @@ grep -q 'existing installation' "$tmp_test/prefix/bin/guess-game-sonar"
 
 printf '%s  guess-game-sonar-linux\n' "${digest%% *}" >"$tmp_test/checksums"
 run_installer success
+grep -q 'НЕБОЩИТ installer' "$tmp_test/output"
+grep -q 'НЕБОЩИТ is installed!' "$tmp_test/output"
 [ -e "$tmp_test/executed" ]
 cmp "$tmp_test/asset" "$tmp_test/prefix/bin/guess-game-sonar"
 echo 'installer checksum tests passed'

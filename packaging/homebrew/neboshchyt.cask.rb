@@ -6,7 +6,7 @@ cask "neboshchyt" do
   depends_on arch: :arm64
 
   url "https://github.com/NicomUA/neboshchyt/releases/download/v#{version}/guess-game-sonar-macos.zip"
-  name "Neboshchyt"
+  name "НЕБОЩИТ"
   desc "Number-guessing game with GPUI desktop and Ratatui terminal interfaces"
   homepage "https://github.com/NicomUA/neboshchyt"
 

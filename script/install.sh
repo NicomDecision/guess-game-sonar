@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install guess-game-sonar from the latest GitHub release.
+# Install НЕБОЩИТ from the latest GitHub release.
 #
 #   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomUA/neboshchyt/HEAD/script/install.sh)"
 #
@@ -76,7 +76,7 @@ progress_render() {
 
 usage() {
   cat <<'EOF'
-Install guess-game-sonar from the latest GitHub release.
+Install НЕБОЩИТ from the latest GitHub release.
 
   install.sh [--prefix DIR] [--uninstall]
 
@@ -213,7 +213,7 @@ trap 'rm -rf "$tmp"' EXIT
 version="$(latest_version)"
 
 say ""
-say "🚀 ${c_bold}guess-game-sonar${c_reset} installer"
+say "🚀 ${c_bold}НЕБОЩИТ${c_reset} installer"
 say "   🖥️  ${platform} ${arch}"
 if [ -n "$version" ]; then
   say "   🔖 Installing ${c_bold}$version${c_reset}"
@@ -435,7 +435,7 @@ else
 fi
 
 say ""
-ok "${c_bold}guess-game-sonar is installed! 🎉${c_reset}"
+ok "${c_bold}НЕБОЩИТ is installed! 🎉${c_reset}"
 if [ "$platform" = Darwin ]; then
   say "   🖥️  ${c_dim}$app_bundle${c_reset}"
   say "   📦 ${c_dim}$dest${c_reset}"
