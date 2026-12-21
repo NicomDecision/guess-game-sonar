@@ -214,7 +214,6 @@ impl MobileGuessGameSonar {
   fn start_game(&mut self, level: Level, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return;
     }
     self.flight = None;
     self.app.start_game(level, true);
@@ -224,24 +223,19 @@ impl MobileGuessGameSonar {
   fn replay(&mut self, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return;
     }
     self.app.replay();
     self.flight = None;
     cx.notify();
   }
 
-  // A tap during a transition completes it without activating another control.
   fn begin_transition(&mut self, target: Screen, cx: &mut Context<Self>) {
-    if self.app.transition.is_some() {
-      self.finish_transition(cx);
-    } else {
-      self.flight = None;
-      self.app.begin_transition(
-        target,
-        !(cx.reduce_motion() || self.app.settings.reduced_motion),
-      );
-    }
+    self.finish_transition(cx);
+    self.flight = None;
+    self.app.begin_transition(
+      target,
+      !(cx.reduce_motion() || self.app.settings.reduced_motion),
+    );
     cx.notify();
   }
 
@@ -271,7 +265,6 @@ impl MobileGuessGameSonar {
   fn guess(&mut self, number: u8, cx: &mut Context<Self>) -> bool {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return false;
     }
     let accepted = self.app.guess(number).is_some();
     cx.notify();
@@ -281,6 +274,9 @@ impl MobileGuessGameSonar {
   fn open_settings(&mut self, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
+    }
+    if matches!(self.app.screen, Screen::Settings) {
+      return;
     }
     self.app.remember_settings_return();
     self.begin_transition(Screen::Settings, cx);
@@ -385,6 +381,7 @@ impl MobileGuessGameSonar {
   }
 
   fn start_custom_game(&mut self, cx: &mut Context<Self>) {
+    self.finish_transition(cx);
     self.flight = None;
     self.app.start_custom_game();
     cx.notify();

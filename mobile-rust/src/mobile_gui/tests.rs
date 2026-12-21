@@ -376,6 +376,54 @@ fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestA
 }
 
 #[gpui::test]
+fn actions_complete_active_transitions_before_running(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+
+  cx.update(gpui_kit::init);
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|_, cx| {
+    game.update(cx, |game, cx| {
+      game.begin_transition(Screen::Stats, cx);
+      game.show_menu(cx);
+      assert!(matches!(game.app.screen, Screen::Stats));
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Menu { .. }
+      ));
+
+      game.start_game(Level::Medium, cx);
+      assert!(matches!(
+        game.app.mission().unwrap().config().level,
+        Some(Level::Medium)
+      ));
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Playing
+      ));
+      game.finish_transition(cx);
+      game.app.mark_playing_frame(std::time::Instant::now());
+      let secret = game.app.mission().unwrap().round().secret;
+
+      game.open_settings(cx);
+      game.close_settings(cx);
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Playing
+      ));
+      assert!(game.guess(secret, cx));
+      assert_eq!(game.app.mission().unwrap().round().attempts, 1);
+
+      game.begin_transition(Screen::Playing, cx);
+      game.replay(cx);
+      assert_eq!(game.app.mission().unwrap().round().attempts, 0);
+    });
+  });
+}
+
+#[gpui::test]
 fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
   cx: &mut gpui::TestAppContext,
 ) {

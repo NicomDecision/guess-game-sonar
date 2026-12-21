@@ -5,7 +5,7 @@ use crate::game::{
   mission::{MissionConfig, MissionStats, Outcome, Phase, mission_stats_path},
 };
 use crate::i18n::{self, Lang};
-use crate::settings::{Settings, default_settings_path};
+use crate::settings::{Settings, default_settings_path, write_json_reset};
 use crossterm::{
   event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
   execute,
@@ -15,7 +15,7 @@ use ratatui::{
   layout::{Alignment, Constraint, Layout, Rect},
   style::{Color, Modifier, Style},
   text::{Line, Span},
-  widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
+  widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 use rust_i18n::t;
 use std::{
@@ -299,11 +299,52 @@ fn draw(
         .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
         .map(|index| index + 1)
         .unwrap_or(0);
-      let mut lines = vec![
-        Line::from(t!("cli.settings_current", language = language_label(settings)).to_string()),
-        Line::from(""),
-      ];
-      for (index, label) in options.iter().enumerate() {
+      let help = t!("cli.settings_help")
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n");
+      let width = area.width.min(54).saturating_sub(2) as usize;
+      let help_height: usize = help
+        .lines()
+        .map(|line| {
+          let mut rows = 1;
+          let mut used = 0;
+          for word in line.split_whitespace() {
+            let len = Line::from(word).width();
+            if used > 0 && used + 1 + len > width {
+              rows += 1;
+              used = 0;
+            }
+            if width > 0 && len > width {
+              rows += (len - 1) / width;
+              used = (len - 1) % width + 1;
+            } else {
+              used += usize::from(used > 0) + len;
+            }
+          }
+          rows
+        })
+        .sum();
+      let full_height = options.len() + help_height + 5;
+      let popup = popup_rect(area, 54, full_height.min(u16::MAX as usize) as u16);
+      let inner = popup.height.saturating_sub(2) as usize;
+      let help_rows = help_height.min(inner.saturating_sub(1));
+      let compact = inner < full_height - 2;
+      let option_rows = if compact {
+        inner.saturating_sub(help_rows)
+      } else {
+        options.len()
+      };
+      let start = selected.saturating_add(1).saturating_sub(option_rows);
+      let mut lines = Vec::new();
+      if !compact {
+        lines.push(Line::from(
+          t!("cli.settings_current", language = language_label(settings)).to_string(),
+        ));
+        lines.push(Line::from(""));
+      }
+      for (index, label) in options.iter().enumerate().skip(start).take(option_rows) {
         let style = if index == *selected {
           Style::default()
             .fg(Color::Yellow)
@@ -320,26 +361,51 @@ fn draw(
         };
         lines.push(Line::from(Span::styled(format!("{mark} {label}"), style)));
       }
-      lines.push(Line::from(""));
-      let help = t!("cli.settings_help");
-      lines.extend(help.lines().map(|line| Line::from(line.to_owned())));
-      let popup = popup_rect(area, 54, 13);
+      if !compact {
+        lines.push(Line::from(""));
+      }
       frame.render_widget(Clear, popup);
       frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center).block(
-          Block::default()
-            .title(t!("cli.settings_title").to_string())
-            .borders(Borders::ALL)
-            .border_set(mode.border_set()),
-        ),
+        Block::default()
+          .title(t!("cli.settings_title").to_string())
+          .borders(Borders::ALL)
+          .border_set(mode.border_set()),
         popup,
+      );
+      let content = Rect::new(
+        popup.x.saturating_add(1),
+        popup.y.saturating_add(1),
+        popup.width.saturating_sub(2),
+        popup.height.saturating_sub(2),
+      );
+      let help_area = Rect::new(
+        content.x,
+        content.bottom().saturating_sub(help_rows as u16),
+        content.width,
+        help_rows as u16,
+      );
+      let options_area = Rect::new(
+        content.x,
+        content.y,
+        content.width,
+        content.height.saturating_sub(help_rows as u16),
+      );
+      frame.render_widget(
+        Paragraph::new(lines).alignment(Alignment::Center),
+        options_area,
+      );
+      frame.render_widget(
+        Paragraph::new(help)
+          .alignment(Alignment::Center)
+          .wrap(Wrap { trim: true }),
+        help_area,
       );
     }
   }
   if confirm_quit {
     draw_confirm(frame, area, mode);
   }
-  if !matches!(screen, Screen::Mission(_)) {
+  if !matches!(screen, Screen::Mission(_) | Screen::Settings { .. }) {
     draw_version(frame, area);
   }
   if !mode.color {
@@ -437,7 +503,7 @@ fn handle_key(
       if matches!(code, KeyCode::Char('r') | KeyCode::Char('R')) {
         *stats = MissionStats::default();
         if let Some(path) = stats_path {
-          stats.save(path);
+          write_json_reset(path, stats);
         }
       }
     }

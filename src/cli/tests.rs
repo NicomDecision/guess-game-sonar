@@ -272,6 +272,29 @@ fn custom_fields_start_a_timed_multi_target_mission_with_equal_bounds_and_no_bud
 }
 
 #[test]
+fn settings_popup_shows_all_options_and_keyboard_help() {
+  let screen = Screen::Settings { selected: 0 };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("settings.ambient_sound").as_ref()));
+  for line in t!("cli.settings_help").lines() {
+    let normalized = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(rendered.contains(&normalized), "missing help: {line}");
+  }
+}
+
+#[test]
+fn compact_settings_keeps_selected_option_and_wrapped_help_visible() {
+  let screen = Screen::Settings {
+    selected: AMBIENT_SETTING,
+  };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 40, 10)).join("\n");
+  assert!(rendered.contains(t!("settings.ambient_sound").as_ref()));
+  for word in t!("cli.settings_help").split_whitespace() {
+    assert!(rendered.contains(word), "missing help word: {word}");
+  }
+}
+
+#[test]
 fn interactive_audio_preferences_start_disabled_and_toggle_independently() {
   let mut settings = Settings::default();
   let mut stats = MissionStats::default();

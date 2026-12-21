@@ -170,7 +170,6 @@ impl GuessGameSonarApp {
   fn start_game(&mut self, level: Level, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.win_selected = 0;
@@ -184,7 +183,6 @@ impl GuessGameSonarApp {
   fn replay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     self.app.replay();
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
@@ -196,6 +194,7 @@ impl GuessGameSonarApp {
   }
 
   fn begin_transition(&mut self, target: Screen, window: &mut Window, cx: &mut Context<Self>) {
+    self.finish_transition(window, cx);
     self.flight = None;
     self.app.begin_transition(
       target,
@@ -228,7 +227,6 @@ impl GuessGameSonarApp {
   fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     if !matches!(self.app.screen, Screen::Menu { .. }) {
       self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
@@ -238,7 +236,6 @@ impl GuessGameSonarApp {
   fn guess(&mut self, number: u8, window: &mut Window, cx: &mut Context<Self>) -> bool {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return false;
     }
     let accepted = self.app.guess(number).is_some();
     if accepted {
@@ -249,6 +246,7 @@ impl GuessGameSonarApp {
   }
 
   fn start_custom_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    self.finish_transition(window, cx);
     self.win_selected = 0;
     self.candidate_selected = None;
     self.flight = None;
@@ -325,7 +323,7 @@ impl GuessGameSonarApp {
 
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
-    if matches!(self.app.screen, Screen::Splash) {
+    if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       return;
     }
 
