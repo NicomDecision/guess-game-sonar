@@ -6,6 +6,7 @@ use gpui_kit::component::{
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::game::mission::Movement;
@@ -303,6 +304,7 @@ impl MobileGuessGameSonar {
                   },
                   enabled && suffix.is_none(),
                   palette,
+                  Some(self.app.settings.reduced_motion),
                   cx,
                 )
                 .accessibility_label(switch_label.clone())
@@ -413,6 +415,7 @@ impl MobileGuessGameSonar {
       CustomField::TimeLimit.label(),
       config.time_limit.is_some(),
       palette,
+      None,
       cx,
     )
     .on_click(cx.listener(|this, _, _, cx| {
@@ -587,11 +590,134 @@ pub(super) fn panel_heading(
     )
 }
 
+const SWITCH_DURATION: Duration = Duration::from_millis(150);
+
+struct SwitchMotion {
+  target: bool,
+  from: f32,
+  started: Instant,
+}
+
+impl SwitchMotion {
+  fn position(&self, now: Instant) -> f32 {
+    let progress = (now.duration_since(self.started).as_secs_f32() / SWITCH_DURATION.as_secs_f32())
+      .clamp(0.0, 1.0);
+    let target = if self.target { 1.0 } else { 0.0 };
+    ((self.from + (target - self.from) * progress) * 4.0).round() / 4.0
+  }
+
+  fn update(&mut self, target: bool, reduced_motion: bool, now: Instant) -> f32 {
+    if reduced_motion {
+      self.target = target;
+      self.from = if target { 1.0 } else { 0.0 };
+      self.started = now - SWITCH_DURATION;
+    } else if target != self.target {
+      self.from = self.position(now);
+      self.target = target;
+      self.started = now;
+    }
+    self.position(now)
+  }
+}
+
+#[cfg(test)]
+#[test]
+fn arcade_switch_steps_reverses_and_stops_for_reduced_motion() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: false,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  assert_eq!(motion.update(true, false, start), 0.0);
+  let halfway = start + Duration::from_millis(75);
+  assert_eq!(motion.update(true, false, halfway), 0.5);
+  assert_eq!(motion.update(false, false, halfway), 0.5);
+  assert_eq!(motion.update(false, false, halfway + SWITCH_DURATION), 0.0);
+  let restart = halfway + SWITCH_DURATION;
+  assert_eq!(motion.update(true, false, restart), 0.0);
+  assert_eq!(
+    motion.update(true, true, restart + Duration::from_millis(30)),
+    1.0
+  );
+  assert_eq!(
+    motion.update(true, false, restart + Duration::from_millis(30)),
+    1.0
+  );
+}
+
+#[derive(IntoElement)]
+struct ArcadeSwitch {
+  id: &'static str,
+  enabled: bool,
+  reduced_motion: bool,
+  palette: GuiPalette,
+}
+
+impl gpui::RenderOnce for ArcadeSwitch {
+  fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let now = Instant::now();
+    let state = window.use_keyed_state(
+      (gpui::ElementId::from("arcade-switch"), self.id),
+      cx,
+      |_, _| SwitchMotion {
+        target: self.enabled,
+        from: if self.enabled { 1.0 } else { 0.0 },
+        started: now - SWITCH_DURATION,
+      },
+    );
+    let reduced_motion = self.reduced_motion || cx.reduce_motion();
+    let position = state.update(cx, |state, _| {
+      state.update(self.enabled, reduced_motion, now)
+    });
+    if !reduced_motion && now.duration_since(state.read(cx).started) < SWITCH_DURATION {
+      window.request_animation_frame();
+    }
+    div()
+      .relative()
+      .flex_none()
+      .w(px(48.0))
+      .h(px(26.0))
+      .border_1()
+      .border_color(rgb(if self.enabled {
+        self.palette.accent
+      } else {
+        self.palette.muted
+      }))
+      .bg(rgb(if self.enabled {
+        self.palette.accent
+      } else {
+        self.palette.surface
+      }))
+      .child(
+        div()
+          .absolute()
+          .left(px(3.0 + 22.0 * position))
+          .top(px(3.0))
+          .w(px(20.0))
+          .h(px(18.0))
+          .bg(rgb(if self.enabled {
+            on_fill_color(self.palette.accent)
+          } else {
+            self.palette.muted
+          }))
+          .child(
+            div()
+              .mx(px(2.0))
+              .mt(px(2.0))
+              .h(px(2.0))
+              .bg(rgb(self.palette.foreground).opacity(0.45)),
+          ),
+      )
+  }
+}
+
 fn switch_row(
   id: &'static str,
   label: String,
   enabled: bool,
   palette: GuiPalette,
+  reduced_motion: Option<bool>,
   cx: &App,
 ) -> Button {
   let track = div()
@@ -640,6 +766,14 @@ fn switch_row(
         .when(!label.is_empty(), |row| {
           row.child(div().min_w(px(0.0)).child(label))
         })
-        .child(track),
+        .when_some(reduced_motion, |row, reduced_motion| {
+          row.child(ArcadeSwitch {
+            id,
+            enabled,
+            reduced_motion,
+            palette,
+          })
+        })
+        .when(reduced_motion.is_none(), |row| row.child(track)),
     )
 }
