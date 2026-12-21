@@ -111,7 +111,10 @@ use crate::game::{
   GuessDirection,
   mission::{MissionState, Movement, Phase},
 };
-use gpui_kit::{AnyElement, Hsla, IntoElement, ParentElement, PathBuilder, Window, div, point, rgb};
+use gpui_kit::{
+  AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Window, canvas, div, fill,
+  point, rgb, size,
+};
 use rust_i18n::t;
 
 pub(super) fn page_padding(width: f32) -> f32 {
@@ -477,20 +480,190 @@ fn brand_at_size(palette: GuiPalette, logo_size: f32) -> AnyElement {
     .into_any_element()
 }
 
-fn skyline(palette: GuiPalette) -> Option<Img> {
-  static DARK: Sprite = OnceLock::new();
-  static LIGHT: Sprite = OnceLock::new();
-  if palette.background < 0x808080 {
-    sprite(
-      &DARK,
-      include_bytes!("../../assets/neboshchyt/branding/skyline_dark.png"),
-    )
-  } else {
-    sprite(
-      &LIGHT,
-      include_bytes!("../../assets/neboshchyt/branding/skyline_light.png"),
-    )
+pub(super) const CITY_LIGHT_DURATION: Duration = Duration::from_millis(1300);
+
+// City silhouette traced from docs/design/final/01_home.png, shared by Splash and Home.
+// Rectangles are in reference pixels; the last tuple value selects the recessed tone.
+type CityRect = (u16, u16, u16, u16, bool);
+
+const CITY_BUILDINGS: [CityRect; 25] = [
+  (0, 58, 16, 83, false),
+  (17, 63, 26, 83, false),
+  (27, 50, 51, 83, false),
+  (52, 58, 58, 83, false),
+  (60, 38, 93, 83, false),
+  (70, 34, 83, 83, false),
+  (94, 58, 99, 83, false),
+  (100, 50, 122, 83, false),
+  (123, 58, 143, 83, false),
+  (144, 65, 164, 83, false),
+  (165, 58, 177, 83, false),
+  (178, 50, 192, 83, false),
+  (193, 41, 230, 83, false),
+  (231, 50, 245, 83, false),
+  (246, 59, 272, 83, false),
+  (273, 52, 295, 83, false),
+  (296, 39, 324, 83, false),
+  (325, 45, 330, 83, false),
+  (331, 23, 352, 83, false),
+  (346, 17, 352, 83, false),
+  (353, 25, 356, 83, false),
+  (357, 26, 364, 83, false),
+  (365, 45, 394, 83, false),
+  (395, 58, 407, 83, false),
+  (408, 53, 427, 83, false),
+];
+
+#[derive(Clone, Copy)]
+enum WindowTint {
+  Warm,
+  Accent,
+  Dim,
+}
+
+#[derive(Clone, Copy)]
+struct CityWindow {
+  x: u16,
+  y: u16,
+  size: u16,
+  tint: WindowTint,
+  delay_ms: u16,
+}
+
+const fn window(x: u16, y: u16, size: u16, tint: WindowTint, delay_ms: u16) -> CityWindow {
+  CityWindow {
+    x,
+    y,
+    size,
+    tint,
+    delay_ms,
   }
+}
+
+const fn dim_window(x: u16, y: u16, size: u16) -> CityWindow {
+  window(x, y, size, WindowTint::Dim, 0)
+}
+
+const CITY_WINDOWS: [CityWindow; 10] = [
+  window(69, 50, 6, WindowTint::Accent, 150),
+  window(81, 61, 6, WindowTint::Accent, 430),
+  window(339, 34, 6, WindowTint::Warm, 760),
+  window(350, 42, 6, WindowTint::Warm, 1120),
+  dim_window(40, 62, 6),
+  dim_window(110, 61, 6),
+  dim_window(219, 57, 6),
+  dim_window(311, 56, 6),
+  dim_window(350, 52, 6),
+  dim_window(378, 56, 6),
+];
+
+#[derive(Clone, Copy)]
+struct CityLayout {
+  width: f32,
+  height: f32,
+  buildings: &'static [CityRect],
+  windows: &'static [CityWindow],
+}
+
+const CITY_LAYOUT: CityLayout = CityLayout {
+  width: 428.0,
+  height: 84.0,
+  buildings: &CITY_BUILDINGS,
+  windows: &CITY_WINDOWS,
+};
+
+fn window_lit(window: CityWindow, elapsed: Option<Duration>) -> bool {
+  match window.tint {
+    WindowTint::Dim => false,
+    _ => elapsed.is_none_or(|elapsed| elapsed >= Duration::from_millis(window.delay_ms.into())),
+  }
+}
+
+fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
+  let amount = amount.clamp(0.0, 1.0);
+  let channel = |shift: u32| {
+    let from = ((toward >> shift) & 0xff) as f32;
+    let to = ((color >> shift) & 0xff) as f32;
+    ((from + (to - from) * amount).round() as u32) << shift
+  };
+  channel(16) | channel(8) | channel(0)
+}
+
+pub(super) fn splash_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
+  city(palette, CITY_LAYOUT, elapsed, 1.0)
+}
+
+pub(super) fn home_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
+  city(palette, CITY_LAYOUT, elapsed, 0.5)
+}
+
+fn city(
+  palette: GuiPalette,
+  layout: CityLayout,
+  elapsed: Option<Duration>,
+  base_opacity: f32,
+) -> AnyElement {
+  let base_opacity = base_opacity.clamp(0.0, 1.0);
+  let tones = if palette.background < 0x808080 {
+    [0x203A48, 0x142838]
+  } else {
+    [0x93B4BE, 0xB6CBD6]
+  };
+  let tones = tones.map(|color| blend_toward(color, palette.background, base_opacity));
+  let dim = blend_toward(palette.accent, tones[0], 0.15 + 0.15 * (1.0 - base_opacity));
+  let width = layout.width;
+  let height = layout.height;
+  let buildings = layout.buildings;
+  let windows = layout.windows;
+  canvas(
+    |_, _, _| (),
+    move |bounds, _, window, _| {
+      let origin_x = f32::from(bounds.origin.x);
+      let origin_y = f32::from(bounds.origin.y);
+      let scale_x = f32::from(bounds.size.width) / width;
+      let scale_y = f32::from(bounds.size.height) / height;
+      let mut paint = |x: f32, y: f32, rect_width: f32, rect_height: f32, color| {
+        window.paint_quad(fill(
+          Bounds {
+            origin: point(px(origin_x + x * scale_x), px(origin_y + y * scale_y)),
+            size: size(px(rect_width * scale_x), px(rect_height * scale_y)),
+          },
+          color,
+        ));
+      };
+      for &(x0, y0, x1, y1, recessed) in buildings {
+        paint(
+          f32::from(x0),
+          f32::from(y0),
+          f32::from(x1 - x0 + 1),
+          f32::from(y1 - y0 + 1),
+          rgb(tones[usize::from(recessed)]),
+        );
+      }
+      for &window_slot in windows {
+        let color = if window_lit(window_slot, elapsed) {
+          match window_slot.tint {
+            WindowTint::Warm => palette.warm,
+            WindowTint::Accent => palette.accent,
+            WindowTint::Dim => dim,
+          }
+        } else {
+          dim
+        };
+        let window_size = f32::from(window_slot.size);
+        paint(
+          f32::from(window_slot.x),
+          f32::from(window_slot.y),
+          window_size,
+          window_size,
+          rgb(color),
+        );
+      }
+    },
+  )
+  .w_full()
+  .aspect_ratio(width / height)
+  .into_any_element()
 }
 
 pub(super) fn flying_brand(palette: GuiPalette, progress: f32) -> AnyElement {
@@ -517,8 +690,10 @@ pub(super) fn splash(
   elapsed: Option<Duration>,
   bottom: f32,
   flying: bool,
+  reduced_motion: bool,
 ) -> AnyElement {
   let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
+  let city_elapsed = (!reduced_motion).then(|| elapsed.unwrap_or(Duration::ZERO));
 
   div()
     .relative()
@@ -529,8 +704,8 @@ pub(super) fn splash(
     .flex()
     .items_center()
     .justify_center()
-    .children(skyline(palette).map(|image| {
-      image
+    .child(
+      div()
         .absolute()
         .bottom(px(bottom))
         .left_0()
@@ -538,9 +713,8 @@ pub(super) fn splash(
         .mx_auto()
         .w_full()
         .max_w(px(430.0))
-        .h(px(108.0))
-        .opacity(0.48)
-    }))
+        .child(splash_city(palette, city_elapsed)),
+    )
     .child(
       div()
         .relative()
@@ -568,4 +742,66 @@ pub(super) fn splash(
         }))),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn lit_count(windows: &[CityWindow], elapsed: Option<Duration>) -> usize {
+    windows
+      .iter()
+      .filter(|window| window_lit(**window, elapsed))
+      .count()
+  }
+
+  #[test]
+  fn city_windows_light_progressively() {
+    let count = |ms| lit_count(&CITY_WINDOWS, Some(Duration::from_millis(ms)));
+    assert_eq!(count(0), 0);
+    assert_eq!(count(150), 1);
+    assert_eq!(count(430), 2);
+    assert_eq!(count(760), 3);
+    assert_eq!(count(1120), 4);
+    assert_eq!(lit_count(&CITY_WINDOWS, None), 4);
+    let mut previous = 0;
+    for step in 0..=CITY_LIGHT_DURATION.as_millis() / 50 {
+      let count = lit_count(&CITY_WINDOWS, Some(Duration::from_millis(step as u64 * 50)));
+      assert!(count >= previous);
+      previous = count;
+    }
+    assert_eq!(previous, 4);
+  }
+
+  #[test]
+  fn city_windows_sit_on_their_buildings() {
+    let layout = CITY_LAYOUT;
+    let width = layout.width as usize;
+    let height = layout.height as usize;
+    let mut grid = vec![false; width * height];
+    for &(x0, y0, x1, y1, _) in layout.buildings {
+      assert!(x0 <= x1 && x1 < layout.width as u16);
+      assert!(y0 <= y1 && y1 < layout.height as u16);
+      for y in y0..=y1 {
+        for x in x0..=x1 {
+          grid[y as usize * width + x as usize] = true;
+        }
+      }
+    }
+    for window in layout.windows {
+      for dy in 0..window.size {
+        for dx in 0..window.size {
+          let x = (window.x + dx) as usize;
+          let y = (window.y + dy) as usize;
+          assert!(x < width && y < height);
+          assert!(
+            grid[y * width + x],
+            "window {},{} is outside the city silhouette",
+            window.x,
+            window.y
+          );
+        }
+      }
+    }
+  }
 }

@@ -62,15 +62,17 @@ impl GuessGameSonarApp {
     fade: ScreenFade,
     cx: &mut Context<Self>,
   ) -> AnyElement {
+    let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
     match screen {
       Screen::Splash => mission_assets::splash(
         palette,
         self
           .splash_frame
-          .filter(|_| !(cx.reduce_motion() || self.app.settings.reduced_motion))
+          .filter(|_| !reduced_motion)
           .map(|frame| frame.elapsed()),
         0.0,
         self.app.transition.is_some(),
+        reduced_motion,
       ),
       Screen::Menu { selected } => self.render_menu(palette, *selected, cx, fade),
       Screen::Playing => self.render_playing(width, palette, cx, fade),
