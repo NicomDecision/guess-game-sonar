@@ -64,8 +64,8 @@ impl GuessGameSonarApp {
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
     let clock = mission
-      .time_remaining(Instant::now())
-      .map(|time| mission_assets::clock(time, palette));
+      .clock_seconds(Instant::now())
+      .map(|seconds| mission_assets::clock(std::time::Duration::from_secs(seconds), palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
@@ -103,7 +103,6 @@ impl GuessGameSonarApp {
               .child(
                 div()
                   .text_center()
-                  .font_family(MONO_FONT)
                   .text_xs()
                   .text_color(rgb(palette.muted))
                   .child(crate::app::mission_feedback(mission)),
@@ -262,7 +261,6 @@ impl GuessGameSonarApp {
               rgba(border_strong(palette.accent))
             })
             .bg(rgb(palette.surface))
-            .font_family(MONO_FONT)
             .text_xs()
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(color))
@@ -295,7 +293,6 @@ impl GuessGameSonarApp {
           .flex()
           .items_center()
           .justify_between()
-          .font_family(MONO_FONT)
           .text_xs()
           .child(
             div()
@@ -332,7 +329,6 @@ impl GuessGameSonarApp {
               .w_full()
               .flex()
               .justify_between()
-              .font_family(MONO_FONT)
               .text_size(px(11.0))
               .text_color(rgb(palette.muted))
               .child(state.min.to_string())
@@ -483,7 +479,6 @@ impl GuessGameSonarApp {
       .items_center()
       .justify_center()
       .overflow_hidden()
-      .font_family(MONO_FONT)
       .text_base()
       .font_weight(FontWeight::EXTRA_BOLD)
       .text_color(rgb(palette.foreground))

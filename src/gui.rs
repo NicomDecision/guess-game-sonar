@@ -21,6 +21,7 @@ mod playing;
 mod settings;
 mod shell;
 mod stats;
+mod volume;
 use gpui_kit::{
   component::{TitleBar, theme::Theme},
   *,
@@ -31,11 +32,6 @@ use gui_theme::{
   stat_emoji, theme_preview, theme_radio, with_alpha,
 };
 
-const MONO_FONT: &str = if cfg!(target_os = "macos") {
-  "Menlo"
-} else {
-  "monospace"
-};
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
 const PLAY_TOP_PAD: f32 = 16.0;
@@ -89,6 +85,7 @@ pub struct GuessGameSonarApp {
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
   win_selected: usize,
@@ -114,6 +111,7 @@ impl GuessGameSonarApp {
       Theme::global(cx).is_dark(),
     );
     let mut this = Self {
+      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
       app,
       loading: true,
       splash_frame: None,
@@ -153,6 +151,7 @@ impl GuessGameSonarApp {
       let _ = entity.update_in(cx, |this, window, cx| {
         Self::sync_appearance(app.settings.appearance, window, cx);
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
+        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
         this.app = app;
         this.loading = false;
@@ -606,7 +605,6 @@ impl Render for GuessGameSonarApp {
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0))
-          .font_family(MONO_FONT)
           .text_xs()
           .text_color(rgb(palette.muted))
           .child(VERSION_LABEL),

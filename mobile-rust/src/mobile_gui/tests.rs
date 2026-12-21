@@ -52,6 +52,166 @@ fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn all_twenty_candidates_fit_in_a_short_viewport(cx: &mut gpui::TestAppContext) {
+  use super::{Level, MobileGuessGameSonar};
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("short-gameplay");
+  let viewport = size(px(320.0), px(600.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let mut app = test_state(settings, stats);
+    app.start_game(Level::Medium, false);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(cx, |game, _, _| {
+      let buttons = game.candidate_bounds.borrow();
+      assert_eq!(buttons.len(), 20);
+      assert!(
+        buttons
+          .iter()
+          .all(|bounds| { bounds.size.height >= px(44.0) && bounds.bottom() <= viewport.height }),
+        "candidate bounds: {buttons:?}"
+      );
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+  use crate::gui_theme::GuiPalette;
+  use gpui::{VisualTestContext, px, rgb, size};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
+  });
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.start_game(Level::Easy, false);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+    let accent = rgb(GuiPalette::new(false).accent).into();
+    let segment_height = 8.0 * window.scale_factor();
+    let segments = window.painted_quads().into_iter().filter(|quad| {
+      quad.background.as_solid() == Some(accent)
+        && quad.bounds.size.height.0 == segment_height
+        && quad.bounds.size.width.0 > 0.0
+    });
+    assert_eq!(segments.count(), 20);
+  });
+}
+
+#[gpui::test]
+fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use crate::settings::Settings;
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("volume-sliders");
+  let window = cx.open_window(size(px(320.0), px(900.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), Some(stats));
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(cx, |game, window, cx| {
+      let [music, effects] = game
+        .volume_sliders
+        .each_ref()
+        .map(|slider| slider.read(cx).bounds());
+      assert_eq!(music.left(), effects.left());
+      assert_eq!(music.right(), effects.right());
+      assert!(music.size.width <= px(110.0));
+      for (slider, value) in game.volume_sliders.iter().zip([0.0, 100.0]) {
+        let bounds = slider.read(cx).bounds();
+        assert!(bounds.size.width > px(0.0));
+        assert!(bounds.size.height >= px(44.0));
+        assert!(bounds.right() <= px(320.0));
+        slider.update(cx, |slider, cx| slider.set_value(value, window, cx));
+      }
+    })
+    .unwrap();
+  let saved = Settings::load(&settings);
+  assert_eq!((saved.music_volume, saved.effects_volume), (0, 100));
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn volume_bar_accepts_clicks(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, GuiPalette, Screen, volume};
+  use gpui::{
+    Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled, VisualTestContext,
+    Window, div, point, px, size,
+  };
+  use gpui_kit::base::slider::SliderState;
+
+  struct Fixture {
+    app: AppState,
+    sliders: [Entity<SliderState>; 2],
+  }
+  impl Render for Fixture {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+      div()
+        .w(px(300.0))
+        .flex()
+        .items_center()
+        .children(volume::volume_control(
+          &self.sliders[0],
+          "Music".into(),
+          true,
+          true,
+          GuiPalette::new(false),
+          cx,
+        ))
+    }
+  }
+
+  cx.update(gpui_kit::init);
+  let window = cx.open_window(size(px(320.0), px(100.0)), |_, cx| {
+    let app = AppState::with_paths(Screen::Settings, None, None);
+    Fixture {
+      sliders: volume::volume_sliders(&app, |this: &mut Fixture| &mut this.app, cx),
+      app,
+    }
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let bounds = window
+    .update(&mut visual, |game, _, cx| game.sliders[0].read(cx).bounds())
+    .unwrap();
+  let left = point(bounds.left() + px(1.0), bounds.center().y);
+  let right = point(bounds.right() - px(1.0), bounds.center().y);
+  visual.simulate_click(left, Modifiers::default());
+  assert_eq!(
+    window
+      .update(&mut visual, |game, _, _| game.app.settings.music_volume)
+      .unwrap(),
+    0
+  );
+  visual.simulate_click(right, Modifiers::default());
+  assert_eq!(
+    window
+      .update(&mut visual, |game, _, _| game.app.settings.music_volume)
+      .unwrap(),
+    100
+  );
+}
+
+#[gpui::test]
 fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestAppContext) {
   use super::{AppState, Lang, MobileGuessGameSonar, Screen};
   use crate::settings::Settings;
@@ -179,6 +339,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
     let _ = window.draw(cx);
     let edge = window.scale_factor() * MIN_TOUCH_SIZE;
     let background: gpui::Hsla = rgb(GuiPalette::new(false).surface).into();
+
     let targets = window.painted_quads().into_iter().filter(|quad| {
       quad.background.as_solid() == Some(background)
         && quad.bounds.size.width.0 == edge

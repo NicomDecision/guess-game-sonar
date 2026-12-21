@@ -5,7 +5,7 @@ use crate::app::{
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
 use crate::gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
+  self, APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
   THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
   stat_emoji, theme_preview, theme_radio, with_alpha,
 };
@@ -34,10 +34,11 @@ mod playing;
 mod settings;
 mod shell;
 mod stats;
+#[path = "../../src/gui/volume.rs"]
+mod volume;
 
 icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
 
-const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
 #[cfg(target_os = "android")]
@@ -83,6 +84,7 @@ pub struct MobileGuessGameSonar {
   splash_frame: Option<Instant>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
@@ -123,6 +125,7 @@ impl MobileGuessGameSonar {
           Theme::change(mode, None, cx);
         }
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
+        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
         this.app = app;
         this.loading = false;
@@ -140,6 +143,7 @@ impl MobileGuessGameSonar {
     }
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let mut this = Self {
+      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
       app,
       loading: false,
       splash_frame: None,
@@ -513,10 +517,14 @@ impl Render for MobileGuessGameSonar {
     });
 
     let top_pad = status_bar_inset() + 8.0;
-    let width = f32::from(window.viewport_size().width);
+    let viewport = window.viewport_size();
+    let available = (
+      f32::from(viewport.width),
+      f32::from(viewport.height) - top_pad - bottom_inset(),
+    );
     let body = match &self.app.transition {
-      Some(trans) => self.render_transition(trans, width, palette, cx),
-      None => self.render_screen(&self.app.screen, width, palette, cx, ScreenFade::None),
+      Some(trans) => self.render_transition(trans, available, palette, cx),
+      None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
@@ -570,7 +578,6 @@ impl Render for MobileGuessGameSonar {
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0 + bottom_inset()))
-          .font_family(MONO_FONT)
           .text_xs()
           .text_color(rgb(palette.muted))
           .child(VERSION_LABEL),
@@ -618,7 +625,6 @@ fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Di
     .bg(rgb(palette.surface))
     .border_1()
     .border_color(rgba(border_subtle(palette.muted)))
-    .font_family(MONO_FONT)
     .text_xs()
     .font_weight(FontWeight::BOLD)
     .text_color(rgb(palette.foreground))

@@ -61,7 +61,7 @@ impl GuessGameSonarApp {
         .gap(px(10.0))
         .border_l(px(4.0))
         .border_color(rgb(stripe))
-        .child(stat_icon(icon, StatEmoji::Best, 32.0))
+        .child(stat_icon(icon, StatEmoji::Best, 32.0, palette))
         .child(
           div()
             .min_w(px(0.0))
@@ -123,7 +123,7 @@ impl GuessGameSonarApp {
                 t!("menu.stats_compact", count = totals.completed()).to_string(),
                 totals.completed(),
                 palette.warm,
-                stat_icon(MissionIcon::Patrol, StatEmoji::Played, 28.0).into_any_element(),
+                stat_icon(MissionIcon::Patrol, StatEmoji::Played, 28.0, palette).into_any_element(),
               )),
           )
           .child(
@@ -134,7 +134,7 @@ impl GuessGameSonarApp {
                 t!("win.badge").to_string(),
                 totals.won,
                 palette.win,
-                stat_icon(MissionIcon::Check, StatEmoji::Wins, 24.0).into_any_element(),
+                stat_icon(MissionIcon::Check, StatEmoji::Wins, 24.0, palette).into_any_element(),
               ))
               .child(card(
                 t!("loss.badge").to_string(),
@@ -142,7 +142,7 @@ impl GuessGameSonarApp {
                 palette.hot,
                 div()
                   .text_color(rgb(palette.hot))
-                  .children(mission_icon(MissionIcon::Close, 24.0))
+                  .children(mission_icon(MissionIcon::Close, 24.0, palette))
                   .into_any_element(),
               )),
           )
@@ -151,7 +151,12 @@ impl GuessGameSonarApp {
               .min_h(px(56.0))
               .items_center()
               .justify_between()
-              .child(stat_icon(MissionIcon::Trophy, StatEmoji::Rate, 28.0))
+              .child(stat_icon(
+                MissionIcon::Trophy,
+                StatEmoji::Rate,
+                28.0,
+                palette,
+              ))
               .child(stat_value(rate, palette.accent)),
           )
           .child(
@@ -209,6 +214,6 @@ fn stat_value(value: String, color: u32) -> gpui::Div {
     .child(value)
 }
 
-fn stat_icon(icon: MissionIcon, fallback: StatEmoji, size: f32) -> gpui::Img {
-  mission_icon(icon, size).unwrap_or_else(|| stat_emoji(fallback, size))
+fn stat_icon(icon: MissionIcon, fallback: StatEmoji, size: f32, palette: GuiPalette) -> gpui::Img {
+  mission_icon(icon, size, palette).unwrap_or_else(|| stat_emoji(fallback, size))
 }

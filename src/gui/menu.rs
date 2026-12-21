@@ -48,7 +48,7 @@ impl GuessGameSonarApp {
       .rounded(px(12.0))
       .cursor_pointer()
       .hover(|s| s.border_color(rgb(palette.accent)))
-      .children(menu_png!("icons/settings.png").map(|icon| icon.size(px(26.0))))
+      .children(mission_icon(MissionIcon::Settings, 26.0, palette))
       .on_click(cx.listener(|this, _, window, cx| this.open_settings(window, cx)));
 
     let skyline = if palette.background < 0x808080 {
@@ -130,7 +130,7 @@ impl GuessGameSonarApp {
               .rounded(px(14.0))
               .bg(rgb(accent)),
           )
-          .children(mission_icon(icon, 44.0))
+          .children(mission_icon(icon, 44.0, palette))
           .child(
             div()
               .flex_1()
@@ -157,9 +157,7 @@ impl GuessGameSonarApp {
                 t!("play.guesses")
               )),
           )
-          .children(
-            menu_png!("icons/chevron_right.png").map(|icon| icon.size(px(18.0)).flex_none()),
-          )
+          .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
           .on_click(cx.listener(move |this, _, window, cx| this.start_game(level, window, cx))),
       );
     }
@@ -195,7 +193,7 @@ impl GuessGameSonarApp {
           footer_button(
             "menu-custom",
             t!("custom.title").to_string(),
-            menu_png!("icons/sliders.png"),
+            mission_icon(MissionIcon::Sliders, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, _, cx| {
             this.app.open_custom_setup();
@@ -206,7 +204,7 @@ impl GuessGameSonarApp {
           footer_button(
             "menu-stats",
             t!("stats.title").to_string(),
-            menu_png!("icons/stats.png"),
+            mission_icon(MissionIcon::Stats, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, window, cx| {
             this.begin_transition(Screen::Stats, window, cx);

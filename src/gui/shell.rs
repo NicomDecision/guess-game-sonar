@@ -2,9 +2,6 @@ use gpui_kit::component::{Icon, IconName};
 
 use super::*;
 
-// Brand wordmark; not a locale key, like `main::APP_NAME`.
-const WORDMARK: &str = "НЕБОЩИТ";
-
 impl GuessGameSonarApp {
   pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> TitleBar {
     let mut actions = div()
@@ -51,7 +48,7 @@ impl GuessGameSonarApp {
             .font_family("Neboshchyt Pixel")
             .text_sm()
             .whitespace_nowrap()
-            .child(WORDMARK),
+            .child(crate::i18n::app_name()),
         ),
       )
       .child(actions)

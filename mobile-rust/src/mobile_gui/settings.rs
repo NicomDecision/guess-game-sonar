@@ -1,6 +1,6 @@
 use gpui::{App, Image, ImageFormat, ImageSource, RenderImage, SharedString, SvgRenderer, img};
 use gpui_kit::component::{
-  FocusableExt, IndexPath, Sizable, Size,
+  Disableable, FocusableExt, IndexPath, Sizable, Size,
   button::{Button, ButtonCustomVariant, ButtonVariants},
   menu::{DropdownMenu, PopupMenuItem},
   select::{Select, SelectEvent, SelectItem, SelectState},
@@ -57,7 +57,8 @@ impl LanguageOption {
 
 fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
   // Mobile font stacks don't consistently render flag emoji or the globe.
-  static ICONS: [OnceLock<Arc<RenderImage>>; 5] = [const { OnceLock::new() }; 5];
+  static ICONS: [OnceLock<Arc<RenderImage>>; Lang::ALL.len() + 1] =
+    [const { OnceLock::new() }; Lang::ALL.len() + 1];
   let (index, shapes) = match language {
     None => (
       0,
@@ -78,6 +79,10 @@ fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
     Some(Lang::Es) => (
       4,
       r##"<path fill="#AA151B" d="M0 4h24v16H0z"/><path fill="#F1BF00" d="M0 8h24v8H0z"/>"##,
+    ),
+    Some(Lang::Pl) => (
+      5,
+      r##"<path fill="white" d="M0 4h24v8H0z"/><path fill="#DC143C" d="M0 12h24v8H0z"/>"##,
     ),
   };
   ICONS[index]
@@ -277,18 +282,61 @@ impl MobileGuessGameSonar {
                 ("settings.reduced_motion", self.app.settings.reduced_motion),
               ]
               .map(|(id, enabled)| {
-                switch_row(id, t!(id).to_string(), enabled, palette, cx).on_click(cx.listener(
-                  move |this, _, _, cx| {
-                    match id {
-                      "settings.ambient_sound" => this.app.settings.ambient_sound = !enabled,
-                      "settings.sound_effects" => this.app.settings.audio_enabled = !enabled,
-                      _ => this.app.settings.reduced_motion = !enabled,
-                    }
-                    this.app.persist_settings();
-                    this.app.sync_audio();
-                    cx.notify();
+                use crate::audio::Availability;
+
+                let audio = id != "settings.reduced_motion";
+                let music = id == "settings.ambient_sound";
+                let label = t!(id).to_string();
+                let suffix = match self.app.audio_availability() {
+                  Availability::Unavailable if audio => Some("settings.audio_unavailable"),
+                  _ => None,
+                };
+                let switch_label =
+                  suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+                let toggle = switch_row(
+                  id,
+                  if audio {
+                    String::new()
+                  } else {
+                    switch_label.clone()
                   },
-                ))
+                  enabled && suffix.is_none(),
+                  palette,
+                  cx,
+                )
+                .accessibility_label(switch_label.clone())
+                .disabled(suffix.is_some())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                  if audio {
+                    this.app.toggle_audio_setting(music);
+                  } else {
+                    this.app.settings.reduced_motion = !enabled;
+                    this.app.persist_settings();
+                  }
+                  cx.notify();
+                }));
+
+                let row = div()
+                  .border_b_1()
+                  .border_color(rgba(border_strong(palette.muted)));
+                if audio {
+                  row
+                    .flex()
+                    .items_center()
+                    .py(px(6.0))
+                    .gap(px(8.0))
+                    .children(super::volume::volume_control(
+                      &self.volume_sliders[usize::from(!music)],
+                      switch_label,
+                      enabled,
+                      suffix.is_none(),
+                      palette,
+                      cx,
+                    ))
+                    .child(toggle.w(px(48.0)).flex_none())
+                } else {
+                  row.child(toggle)
+                }
               }),
             ),
           ),
@@ -322,23 +370,6 @@ impl MobileGuessGameSonar {
       .text_lg()
       .label(t!("custom.start").to_string())
       .on_click(cx.listener(|this, _, _, cx| this.start_custom_game(cx)));
-
-    let step_button = |id, symbol| {
-      div()
-        .id(id)
-        .size(px(44.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .rounded(px(10.0))
-        .bg(rgb(palette.surface))
-        .text_size(px(22.0))
-        .text_color(rgb(palette.accent))
-        .hover(|style| style.bg(rgba(accent_soft(palette.accent))))
-        .child(symbol)
-    };
 
     let movement_picker = {
       let app = cx.weak_entity();
@@ -414,7 +445,14 @@ impl MobileGuessGameSonar {
               .enumerate()
               .map(|(index, field)| {
                 let step = |direction, id, symbol| {
-                  step_button((id, index), symbol).on_click(cx.listener(move |this, _, _, cx| {
+                  super::volume::step_button(
+                    (id, index),
+                    symbol,
+                    format!("{} {symbol}", field.label()),
+                    palette,
+                    cx,
+                  )
+                  .on_click(cx.listener(move |this, _, _, cx| {
                     this.app.step_custom(field, direction);
                     cx.notify();
                   }))
@@ -490,7 +528,7 @@ pub(super) fn panel_back(id: &'static str, palette: GuiPalette) -> Button {
     .border_color(rgba(border_strong(palette.muted)))
     .text_color(rgb(palette.foreground))
     .accessibility_label(t!("common.back").to_string())
-    .child(mission_icon(MissionIcon::Back, 20.0).map_or_else(
+    .child(mission_icon(MissionIcon::Back, 20.0, palette).map_or_else(
       || div().child("←").into_any_element(),
       IntoElement::into_any_element,
     ))
@@ -588,8 +626,6 @@ fn switch_row(
     .px(px(0.0))
     .py(px(6.0))
     .rounded_none()
-    .border_b_1()
-    .border_color(rgba(border_strong(palette.muted)))
     .child(
       div()
         .w_full()
@@ -598,7 +634,9 @@ fn switch_row(
         .justify_between()
         .gap(px(8.0))
         .text_size(px(15.0))
-        .child(div().min_w(px(0.0)).child(label))
+        .when(!label.is_empty(), |row| {
+          row.child(div().min_w(px(0.0)).child(label))
+        })
         .child(track),
     )
 }

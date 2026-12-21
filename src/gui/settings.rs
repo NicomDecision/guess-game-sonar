@@ -230,27 +230,59 @@ impl GuessGameSonarApp {
                 use crate::audio::Availability;
 
                 let audio = id != "settings.reduced_motion";
+                let music = id == "settings.ambient_sound";
                 let label = t!(id).to_string();
-                let status = self.app.audio_availability();
-                let suffix = match status {
+                let suffix = match self.app.audio_availability() {
                   Availability::Checking if audio => Some("settings.audio_checking"),
                   Availability::Unavailable if audio => Some("settings.audio_unavailable"),
                   _ => None,
                 };
-                let label = suffix.map_or(label.clone(), |key| format!("{label} · {}", t!(key)));
-                switch_row(id, label, enabled && suffix.is_none(), palette, cx)
-                  .disabled(suffix.is_some())
-                  .on_click(cx.listener(move |this, _, _, cx| {
-                    if audio {
-                      this
-                        .app
-                        .toggle_audio_setting(id == "settings.ambient_sound");
-                    } else {
-                      this.app.settings.reduced_motion = !enabled;
-                      this.app.persist_settings();
-                    }
-                    cx.notify();
-                  }))
+                let switch_label =
+                  suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+                let toggle = switch_row(
+                  id,
+                  if audio {
+                    String::new()
+                  } else {
+                    switch_label.clone()
+                  },
+                  enabled && suffix.is_none(),
+                  palette,
+                  cx,
+                )
+                .accessibility_label(switch_label.clone())
+                .disabled(suffix.is_some())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                  if audio {
+                    this.app.toggle_audio_setting(music);
+                  } else {
+                    this.app.settings.reduced_motion = !enabled;
+                    this.app.persist_settings();
+                  }
+                  cx.notify();
+                }));
+
+                let row = div()
+                  .border_b_1()
+                  .border_color(rgba(border_strong(palette.muted)));
+                if audio {
+                  row
+                    .flex()
+                    .items_center()
+                    .py(px(6.0))
+                    .gap(px(8.0))
+                    .children(super::volume::volume_control(
+                      &self.volume_sliders[usize::from(!music)],
+                      switch_label,
+                      enabled,
+                      suffix.is_none(),
+                      palette,
+                      cx,
+                    ))
+                    .child(toggle.w(px(48.0)).flex_none())
+                } else {
+                  row.child(toggle)
+                }
               }),
             ),
           ),
@@ -284,23 +316,6 @@ impl GuessGameSonarApp {
       .text_lg()
       .label(t!("custom.start").to_string())
       .on_click(cx.listener(|this, _, window, cx| this.start_custom_game(window, cx)));
-
-    let step_button = |id, symbol| {
-      div()
-        .id(id)
-        .size(px(44.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .rounded(px(10.0))
-        .bg(rgb(palette.surface))
-        .text_size(px(22.0))
-        .text_color(rgb(palette.accent))
-        .hover(|style| style.bg(rgba(accent_soft(palette.accent))))
-        .child(symbol)
-    };
 
     let movement_picker = {
       let app = cx.weak_entity();
@@ -376,7 +391,14 @@ impl GuessGameSonarApp {
               .enumerate()
               .map(|(index, field)| {
                 let step = |direction, id, symbol| {
-                  step_button((id, index), symbol).on_click(cx.listener(move |this, _, _, cx| {
+                  super::volume::step_button(
+                    (id, index),
+                    symbol,
+                    format!("{} {symbol}", field.label()),
+                    palette,
+                    cx,
+                  )
+                  .on_click(cx.listener(move |this, _, _, cx| {
                     this.app.step_custom(field, direction);
                     cx.notify();
                   }))
@@ -452,7 +474,7 @@ pub(super) fn panel_back(id: &'static str, palette: GuiPalette) -> Button {
     .border_color(rgba(border_strong(palette.muted)))
     .text_color(rgb(palette.foreground))
     .accessibility_label(t!("common.back").to_string())
-    .child(mission_icon(MissionIcon::Back, 20.0).map_or_else(
+    .child(mission_icon(MissionIcon::Back, 20.0, palette).map_or_else(
       || div().child("←").into_any_element(),
       IntoElement::into_any_element,
     ))
@@ -461,7 +483,8 @@ pub(super) fn panel_back(id: &'static str, palette: GuiPalette) -> Button {
 pub(super) fn panel_scroll(id: &'static str) -> gpui::Stateful<gpui::Div> {
   div()
     .id(id)
-    .size_full()
+    .w_full()
+    .flex_1()
     .min_h(px(0.0))
     .overflow_y_scroll()
     .flex()
@@ -550,8 +573,6 @@ fn switch_row(
     .px(px(0.0))
     .py(px(6.0))
     .rounded_none()
-    .border_b_1()
-    .border_color(rgba(border_strong(palette.muted)))
     .child(
       div()
         .w_full()
@@ -560,7 +581,9 @@ fn switch_row(
         .justify_between()
         .gap(px(8.0))
         .text_size(px(15.0))
-        .child(div().min_w(px(0.0)).child(label))
+        .when(!label.is_empty(), |row| {
+          row.child(div().min_w(px(0.0)).child(label))
+        })
         .child(track),
     )
 }

@@ -67,20 +67,45 @@ pub enum MissionIcon {
   Trophy,
   Check,
   Close,
+  Settings,
+  ChevronRight,
+  Sliders,
+  Stats,
+  Up,
+  Down,
 }
 
-pub fn mission_icon(kind: MissionIcon, size: f32) -> Option<Img> {
-  static ICONS: [OnceLock<Option<Arc<RenderImage>>>; 8] = [const { OnceLock::new() }; 8];
-  let image = ICONS[kind as usize].get_or_init(|| {
+pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option<Img> {
+  const COUNT: usize = MissionIcon::Down as usize + 1;
+  static ICONS: [[OnceLock<Option<Arc<RenderImage>>>; COUNT]; 2] =
+    [const { [const { OnceLock::new() }; COUNT] }; 2];
+  let light = luminance(palette.background) >= 0.179;
+  let image = ICONS[usize::from(light)][kind as usize].get_or_init(|| {
+    macro_rules! icon {
+      ($name:literal) => {{
+        let dark: &[u8] = include_bytes!(concat!("../assets/neboshchyt/icons/", $name, ".png"));
+        if light {
+          include_bytes!(concat!("../assets/neboshchyt/icons/", $name, "_light.png"))
+        } else {
+          dark
+        }
+      }};
+    }
     let bytes: &[u8] = match kind {
-      MissionIcon::Back => include_bytes!("../assets/neboshchyt/icons/back.png"),
+      MissionIcon::Back => icon!("back"),
+      MissionIcon::Night => icon!("night"),
+      MissionIcon::LastLine => icon!("radar"),
+      MissionIcon::Trophy => icon!("trophy"),
+      MissionIcon::Check => icon!("check"),
+      MissionIcon::Close => icon!("close"),
+      MissionIcon::Settings => icon!("settings"),
+      MissionIcon::ChevronRight => icon!("chevron_right"),
+      MissionIcon::Sliders => icon!("sliders"),
+      MissionIcon::Stats => icon!("stats"),
+      MissionIcon::Up => icon!("up"),
+      MissionIcon::Down => icon!("down"),
       MissionIcon::Training => include_bytes!("../assets/neboshchyt/icons/training.png"),
       MissionIcon::Patrol => include_bytes!("../assets/neboshchyt/icons/patrol.png"),
-      MissionIcon::Night => include_bytes!("../assets/neboshchyt/icons/night.png"),
-      MissionIcon::LastLine => include_bytes!("../assets/neboshchyt/icons/radar.png"),
-      MissionIcon::Trophy => include_bytes!("../assets/neboshchyt/icons/trophy.png"),
-      MissionIcon::Check => include_bytes!("../assets/neboshchyt/icons/check.png"),
-      MissionIcon::Close => include_bytes!("../assets/neboshchyt/icons/close.png"),
     };
     Image::from_bytes(ImageFormat::Png, bytes.to_vec())
       .to_image_data(SvgRenderer::new(Arc::new(())))
@@ -366,10 +391,10 @@ pub fn theme_preview(theme: ThemePref) -> impl IntoElement {
     }))
 }
 
-pub fn theme_radio(selected: bool, _palette: GuiPalette) -> impl IntoElement {
+pub fn theme_radio(selected: bool, palette: GuiPalette) -> impl IntoElement {
   div().flex_none().size(px(20.0)).children(
     selected
-      .then(|| mission_icon(MissionIcon::Check, 20.0))
+      .then(|| mission_icon(MissionIcon::Check, 20.0, palette))
       .flatten(),
   )
 }

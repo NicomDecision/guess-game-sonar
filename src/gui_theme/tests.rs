@@ -219,7 +219,15 @@ fn mission_panel_icons_are_available() {
     MissionIcon::Trophy,
     MissionIcon::Check,
     MissionIcon::Close,
+    MissionIcon::Settings,
+    MissionIcon::ChevronRight,
+    MissionIcon::Sliders,
+    MissionIcon::Stats,
+    MissionIcon::Up,
+    MissionIcon::Down,
   ] {
-    assert!(mission_icon(icon, 24.0).is_some());
+    for dark in [true, false] {
+      assert!(mission_icon(icon, 24.0, GuiPalette::new(dark)).is_some());
+    }
   }
 }

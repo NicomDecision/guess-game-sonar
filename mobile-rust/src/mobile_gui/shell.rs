@@ -4,7 +4,7 @@ impl MobileGuessGameSonar {
   pub(super) fn render_screen(
     &self,
     screen: &Screen,
-    width: f32,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
     fade: ScreenFade,
@@ -19,7 +19,7 @@ impl MobileGuessGameSonar {
         bottom_inset(),
       ),
       Screen::Menu { .. } => self.render_menu(palette, cx, fade),
-      Screen::Playing => self.render_playing(width, palette, cx, fade),
+      Screen::Playing => self.render_playing(available, palette, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
       Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),
       Screen::Settings => self.render_settings(palette, cx),
@@ -29,7 +29,7 @@ impl MobileGuessGameSonar {
   pub(super) fn render_transition(
     &self,
     trans: &Transition,
-    width: f32,
+    available: (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
@@ -51,7 +51,7 @@ impl MobileGuessGameSonar {
         .size_full()
         .flex()
         .flex_col()
-        .child(self.render_screen(screen, width, palette, cx, fade));
+        .child(self.render_screen(screen, available, palette, cx, fade));
       if splash {
         let progress = trans.splash_fade();
         content

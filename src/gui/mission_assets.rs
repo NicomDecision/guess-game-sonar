@@ -200,16 +200,10 @@ pub(super) fn radar(
   )
   .absolute()
   .size_full();
-  static UP: Sprite = OnceLock::new();
-  static DOWN: Sprite = OnceLock::new();
+  use super::gui_theme::{MissionIcon, mission_icon};
   let direction = match mission.round().last_direction() {
-    Some(GuessDirection::Low) => {
-      sprite(&UP, include_bytes!("../../assets/neboshchyt/icons/up.png"))
-    }
-    Some(GuessDirection::High) => sprite(
-      &DOWN,
-      include_bytes!("../../assets/neboshchyt/icons/down.png"),
-    ),
+    Some(GuessDirection::Low) => mission_icon(MissionIcon::Up, 24.0, palette),
+    Some(GuessDirection::High) => mission_icon(MissionIcon::Down, 24.0, palette),
     _ => None,
   };
   div()
@@ -317,47 +311,62 @@ pub(super) fn radar(
 
 pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement {
   let label = crate::app::mission_attempts(mission);
-  let segments = mission.config().attempt_budget.map(|budget| {
-    let count = budget.min(20);
-    let remaining = mission.attempts_remaining().unwrap_or(0);
-    let filled = remaining.saturating_mul(count).div_ceil(budget);
-    div()
-      .flex()
-      .flex_1()
-      .gap(px(2.0))
-      .children((0..count).map(|index| {
-        div()
-          .flex_1()
-          .h(px(8.0))
-          .rounded(px(2.0))
-          .bg(if index < filled {
-            rgb(palette.accent)
-          } else {
-            rgb(palette.muted).opacity(0.35)
-          })
-      }))
-  });
+  let (count, filled) = match (
+    mission.config().attempt_budget,
+    mission.attempts_remaining(),
+  ) {
+    (Some(budget), Some(remaining)) => {
+      let count = budget.min(20);
+      (count, remaining.saturating_mul(count).div_ceil(budget))
+    }
+    _ => (20, 20),
+  };
+  let segments = meter_segments(count, filled, palette);
   div()
     .w_full()
     .flex()
     .items_center()
     .justify_between()
     .gap(px(8.0))
-    .font_family(super::MONO_FONT)
     .text_sm()
     .text_color(rgb(palette.foreground))
     .child(t!("play.guesses").to_string())
-    .children(segments)
+    .child(segments)
     .child(label)
     .into_any_element()
 }
 
+pub(super) fn meter_segments(count: usize, filled: usize, palette: GuiPalette) -> gpui_kit::Div {
+  div()
+    .flex()
+    .flex_1()
+    .gap(px(2.0))
+    .children((0..count).map(|index| {
+      div()
+        .flex_1()
+        .h(px(8.0))
+        .rounded(px(2.0))
+        .bg(if index < filled {
+          rgb(palette.accent)
+        } else {
+          rgb(palette.muted).opacity(0.35)
+        })
+    }))
+}
+
 pub(super) fn register_font(cx: &mut gpui_kit::App) {
-  let _ = cx
+  if cx
     .text_system()
     .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
       "../../assets/neboshchyt/fonts/NeboshchytPixel-Regular.ttf"
-    ))]);
+    ))])
+    .is_ok()
+  {
+    gpui_kit::component::Theme::update(cx, |theme| {
+      theme.font_family = "Neboshchyt Pixel".into();
+      theme.mono_font_family = theme.font_family.clone();
+    });
+  }
 }
 
 pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
@@ -387,7 +396,7 @@ pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
         .font_family("Neboshchyt Pixel")
         .text_size(px(36.0))
         .text_color(rgb(palette.foreground))
-        .child(t!("menu.brand").to_string()),
+        .child(crate::i18n::app_name()),
     )
     .into_any_element()
 }
