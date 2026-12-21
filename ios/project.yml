@@ -33,7 +33,6 @@ targets:
           - "$(PROJECT_DIR)"
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGNING_ALLOWED: NO
         ENABLE_DEBUG_DYLIB: NO
         DEAD_CODE_STRIPPING: NO
         ARCHS: arm64
