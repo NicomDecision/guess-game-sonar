@@ -430,11 +430,6 @@ impl AppState {
         self.save_stats();
       }
       if let Some(cue) = cue {
-        self.play_cue(cue);
-      }
-    }
-  }
-
         #[cfg(any(target_os = "android", target_os = "ios"))]
         if self.settings.vibration_enabled {
           crate::haptics::play(match cue {
@@ -442,6 +437,11 @@ impl AppState {
             _ => crate::haptics::Haptic::Loss,
           });
         }
+        self.play_cue(cue);
+      }
+    }
+  }
+
   pub fn advance_mission(&mut self, now: Instant, reduce_motion: bool) {
     if !self.on_mission_screen() {
       return;
@@ -541,15 +541,15 @@ impl AppState {
     let mut feedback = None;
     self.update_mission(now, |mission| feedback = mission.guess(number, now));
     if let Some(feedback) = feedback {
+      #[cfg(any(target_os = "android", target_os = "ios"))]
+      if self.settings.vibration_enabled && feedback == Feedback::Hit {
+        crate::haptics::play(crate::haptics::Haptic::Hit);
+      }
       if self.outcome().is_none() {
         self.play_cue(match feedback {
           Feedback::Higher => Cue::Low,
           Feedback::Lower => Cue::High,
           Feedback::Hit => Cue::Hit,
-      #[cfg(any(target_os = "android", target_os = "ios"))]
-      if self.settings.vibration_enabled && feedback == Feedback::Hit {
-        crate::haptics::play(crate::haptics::Haptic::Hit);
-      }
         });
       }
       let start_range = self
@@ -649,16 +649,16 @@ impl AppState {
     self.audio.watch_availability()
   }
 
-  pub fn toggle_audio_setting(&mut self, ambient: bool) {
-    if self.audio_availability() == Availability::Unavailable {
-      return;
-    }
-    if ambient {
   pub fn toggle_vibration_setting(&mut self) {
     self.settings.vibration_enabled = !self.settings.vibration_enabled;
     self.persist_settings();
   }
 
+  pub fn toggle_audio_setting(&mut self, ambient: bool) {
+    if self.audio_availability() == Availability::Unavailable {
+      return;
+    }
+    if ambient {
       self.settings.ambient_sound = !self.settings.ambient_sound;
     } else {
       self.settings.audio_enabled = !self.settings.audio_enabled;
