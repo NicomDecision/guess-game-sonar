@@ -418,6 +418,13 @@ impl AppState {
     }
   }
 
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if self.settings.vibration_enabled {
+          crate::haptics::play(match cue {
+            Cue::Win => crate::haptics::Haptic::Win,
+            _ => crate::haptics::Haptic::Loss,
+          });
+        }
   pub fn advance_mission(&mut self, now: Instant, reduce_motion: bool) {
     if !self.on_mission_screen() {
       return;
@@ -522,6 +529,10 @@ impl AppState {
           Feedback::Higher => Cue::Low,
           Feedback::Lower => Cue::High,
           Feedback::Hit => Cue::Hit,
+      #[cfg(any(target_os = "android", target_os = "ios"))]
+      if self.settings.vibration_enabled && feedback == Feedback::Hit {
+        crate::haptics::play(crate::haptics::Haptic::Hit);
+      }
         });
       }
       let start_range = self
@@ -626,6 +637,11 @@ impl AppState {
       return;
     }
     if ambient {
+  pub fn toggle_vibration_setting(&mut self) {
+    self.settings.vibration_enabled = !self.settings.vibration_enabled;
+    self.persist_settings();
+  }
+
       self.settings.ambient_sound = !self.settings.ambient_sound;
     } else {
       self.settings.audio_enabled = !self.settings.audio_enabled;

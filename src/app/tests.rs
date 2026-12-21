@@ -21,6 +21,28 @@ fn round(app: &AppState) -> &GameState {
 }
 
 #[test]
+fn vibration_toggle_persists_independently_of_audio() {
+  let dir = std::env::temp_dir().join(format!("guess-game-sonar-vibration-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("settings.json");
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, Some(path.clone()), None);
+  assert!(app.settings.vibration_enabled);
+  assert!(!app.settings.audio_enabled);
+
+  app.toggle_vibration_setting();
+  let saved = Settings::load(&path);
+  assert!(!saved.vibration_enabled);
+  assert!(!saved.audio_enabled);
+
+  app.settings.audio_enabled = true;
+  app.toggle_vibration_setting();
+  let saved = Settings::load(&path);
+  assert!(saved.vibration_enabled);
+  assert!(saved.audio_enabled);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn gameplay_begins_after_the_transition_and_hits_gate_input() {
   let mut app = app();
   app.start_game(Level::Medium, true);

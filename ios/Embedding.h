@@ -2,6 +2,7 @@
 #include <stdbool.h>
 
 void guess_game_sonar_ios_register_app(void);
+void guess_game_sonar_ios_set_haptic(void (*callback)(int));
 void guess_game_sonar_ios_set_preferences(bool dark, bool reduce_motion);
 char *guess_game_sonar_ios_startup_error(void);
 void guess_game_sonar_ios_free_string(char *ptr);

@@ -280,11 +280,12 @@ impl MobileGuessGameSonar {
                 ("settings.ambient_sound", self.app.settings.ambient_sound),
                 ("settings.sound_effects", self.app.settings.audio_enabled),
                 ("settings.reduced_motion", self.app.settings.reduced_motion),
+                ("settings.vibration", self.app.settings.vibration_enabled),
               ]
               .map(|(id, enabled)| {
                 use crate::audio::Availability;
 
-                let audio = id != "settings.reduced_motion";
+                let audio = matches!(id, "settings.ambient_sound" | "settings.sound_effects");
                 let music = id == "settings.ambient_sound";
                 let label = t!(id).to_string();
                 let suffix = match self.app.audio_availability() {
@@ -311,6 +312,8 @@ impl MobileGuessGameSonar {
                     this.app.toggle_audio_setting(music);
                   } else {
                     this.app.settings.reduced_motion = !enabled;
+                  } else if id == "settings.vibration" {
+                    this.app.toggle_vibration_setting();
                     this.app.persist_settings();
                   }
                   cx.notify();

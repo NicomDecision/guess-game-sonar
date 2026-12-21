@@ -3,6 +3,21 @@ import os
 
 private let startupLogger = Logger(subsystem: "ua.com.nicom.neboshchyt", category: "startup")
 
+private func guessGameSonarIosHaptic(_ event: Int32) {
+    DispatchQueue.main.async {
+        switch event {
+        case 0:
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case 1:
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case 2:
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
+        default:
+            break
+        }
+    }
+}
+
 /// Launch failure whose message is shown on the error screen.
 private struct StartupFailure: Error {
     let message: String
@@ -14,6 +29,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        guess_game_sonar_ios_set_haptic(guessGameSonarIosHaptic)
         return true
     }
 

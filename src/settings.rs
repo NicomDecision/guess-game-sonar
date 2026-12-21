@@ -36,6 +36,8 @@ pub struct Settings {
   pub appearance: AppearancePref,
   #[serde(default)]
   pub audio_enabled: bool,
+  #[serde(default = "default_vibration_enabled")]
+  pub vibration_enabled: bool,
   #[serde(default)]
   pub ambient_sound: bool,
   #[serde(default = "default_music_volume")]
@@ -44,6 +46,10 @@ pub struct Settings {
   pub effects_volume: u8,
   #[serde(default)]
   pub reduced_motion: bool,
+}
+
+const fn default_vibration_enabled() -> bool {
+  true
 }
 
 pub(crate) const fn default_music_volume() -> u8 {
@@ -60,6 +66,7 @@ impl Default for Settings {
       theme: None,
       appearance: AppearancePref::default(),
       audio_enabled: false,
+      vibration_enabled: default_vibration_enabled(),
       ambient_sound: false,
       music_volume: default_music_volume(),
       effects_volume: default_effects_volume(),
@@ -191,6 +198,7 @@ mod tests {
       theme: Some(ThemePref::AbyssArctic),
       appearance: AppearancePref::Dark,
       audio_enabled: true,
+      vibration_enabled: false,
       ambient_sound: true,
       music_volume: 20,
       effects_volume: 90,
@@ -203,6 +211,21 @@ mod tests {
     follow_system.save(&path);
     assert_eq!(Settings::load(&path), follow_system);
     let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn vibration_defaults_to_enabled_for_new_and_existing_settings() {
+    assert!(Settings::default().vibration_enabled);
+    for json in [
+      "{}",
+      r#"{"audio_enabled":false}"#,
+      r#"{"audio_enabled":true}"#,
+    ] {
+      let settings: Settings = serde_json::from_str(json).unwrap();
+      assert!(settings.vibration_enabled);
+    }
+    let disabled: Settings = serde_json::from_str(r#"{"vibration_enabled":false}"#).unwrap();
+    assert!(!disabled.vibration_enabled);
   }
 
   #[test]

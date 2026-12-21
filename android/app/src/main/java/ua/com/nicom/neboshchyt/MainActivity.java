@@ -5,6 +5,8 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.View;
 import android.view.Window;
 import android.widget.Toast;
@@ -52,8 +54,33 @@ public final class MainActivity extends NativeActivity {
     } else {
       decor.setSystemUiVisibility(
         View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+          View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
       );
+    }
+  }
+
+  public void playHaptic(int cue) {
+    long[] timings;
+    switch (cue) {
+      case 0:
+        timings = new long[] { 0, 30 };
+        break;
+      case 1:
+        timings = new long[] { 0, 40, 60, 80 };
+        break;
+      case 2:
+        timings = new long[] { 0, 100, 60, 100 };
+        break;
+      default:
+        return;
+    }
+    try {
+      Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+      if (vibrator != null && vibrator.hasVibrator()) {
+        vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
+      }
+    } catch (RuntimeException ignored) {
+      // Haptics are optional on devices without a working vibrator service.
     }
   }
 

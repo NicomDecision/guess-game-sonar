@@ -7,6 +7,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 mod app;
 pub mod audio;
+mod haptics;
 mod mobile_gui;
 
 mod game;
