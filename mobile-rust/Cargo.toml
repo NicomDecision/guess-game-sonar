@@ -1,6 +1,6 @@
 [package]
 name = "guess-game-sonar-android"
-version = "0.2.23"
+version = "0.3.1"
 edition = "2024"
 publish = false
 
