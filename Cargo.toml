@@ -1,6 +1,6 @@
 [package]
 name = "neboshchyt"
-version = "0.2.23"
+version = "0.3.0"
 edition = "2024"
 default-run = "neboshchyt"
 description = "A mission-based number-guessing game for desktop, terminal, and mobile"

@@ -81,6 +81,8 @@ fn main() {
       if let Some(titlebar) = window_options.titlebar.as_mut() {
         titlebar.title = Some(app_name.into());
       }
+      // Keep the custom transparent bar, but let AppKit handle title-bar dragging.
+      window_options.app_owns_titlebar_drag = false;
       let window = gpui_kit::open_window(window_options, cx, |window, cx| {
         cx.new(|cx| gui::GuessGameSonarApp::new(level, window, cx))
       })

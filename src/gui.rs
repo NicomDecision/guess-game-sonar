@@ -22,10 +22,9 @@ mod settings;
 mod shell;
 mod stats;
 mod volume;
-use gpui_kit::{
-  component::{TitleBar, theme::Theme},
-  *,
-};
+#[cfg(not(target_os = "macos"))]
+use gpui_kit::component::TitleBar;
+use gpui_kit::{component::theme::Theme, *};
 use gui_theme::{
   APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
   THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
