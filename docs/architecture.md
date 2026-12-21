@@ -2,9 +2,9 @@
 
 Two packages, no workspace:
 
-| Package | Path | Output |
-| --- | --- | --- |
-| `guess-game-sonar` | repo root | binary: desktop GUI and CLI |
+| Package                    | Path           | Output                                     |
+| -------------------------- | -------------- | ------------------------------------------ |
+| `neboshchyt`               | repo root      | binary: desktop GUI and CLI                |
 | `guess-game-sonar-android` | `mobile-rust/` | `cdylib` + `staticlib` for Android and iOS |
 
 `mobile-rust/src/{game,app,i18n,settings,gui_theme}.rs` and `mobile-rust/locales` are symlinks into the root crate. Edit the root file; never replace a symlink with a copy. The module map is in the README's project structure.
@@ -36,10 +36,10 @@ stateDiagram-v2
 
 Data directory: `$XDG_DATA_HOME/guess-game-sonar`, else `~/.guess-game-sonar`.
 
-| File | Content |
-| --- | --- |
+| File            | Content                                                                       |
+| --------------- | ----------------------------------------------------------------------------- |
 | `settings.json` | language (`null` follows the system), theme pair (`null` uses Abyss / Arctic) |
-| `stats.json` | streaks, per-level played/won/best attempts |
+| `stats.json`    | streaks, per-level played/won/best attempts                                   |
 
 - Only `src/settings.rs` writes them: temp file, then rename.
 - An unreadable file is renamed `.json.corrupt` and defaults are used.

@@ -10,7 +10,7 @@ Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching co
 
 ## Project
 
-`guess-game-sonar` is a number-guessing game with one core and three frontends:
+`neboshchyt` is a number-guessing game with one core and three frontends:
 
 - **Desktop GUI** (GPUI Kit) — default.
 - **CLI** (Ratatui + crossterm) — `--cli`.
@@ -28,7 +28,7 @@ Rust 2024 edition.
 
 Two independent crates, no workspace:
 
-- Root — package `guess-game-sonar`, desktop + CLI.
+- Root — package `neboshchyt`, desktop + CLI.
 - `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
 
 Under `mobile-rust/src/`, the shared `{game,app,gui_theme,i18n,settings}.rs` files and the `game`, `app`, and `gui_theme` test directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
@@ -101,7 +101,7 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 34+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
 - iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
-- Preserve app/bundle id `com.nicomua.guessgamesonar` and release compatibility. User-facing game branding is НЕБОЩИТ; do not change package IDs or native release metadata without an explicit request.
+- Preserve app/bundle id `ua.com.nicom.neboshchyt` and release compatibility. User-facing game branding is НЕБОЩИТ; do not change package IDs or native release metadata without an explicit request.
 - The in-app version comes from `CARGO_PKG_VERSION` in the Rust crate built for that platform, not from Android or iOS bundle metadata.
 - `release.yml` derives the next patch version from root `Cargo.toml`, sets both crate manifests and lockfiles to that version, then builds, tags, and publishes. Keep the crate versions in sync; do not bump versions by hand on `main`.
 - `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs. Host tests with `test-support` exercise headless mobile UI; they do not replace native platform builds or device checks.

@@ -2,7 +2,7 @@
 
 ## Desktop
 
-- **Linux** — needs `libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev`. Wayland first, X11 fallback. Wayland takes the icon from the desktop entry, so the app id must match `packaging/linux/com.nicomua.guessgamesonar.desktop`.
+- **Linux** — needs `libfontconfig1-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev`. Wayland first, X11 fallback. Wayland takes the icon from the desktop entry, so the app id must match `packaging/linux/ua.com.nicom.neboshchyt.desktop`.
 - **macOS** — arm64 only; the release ships one Apple Silicon binary, with no Intel build and no `lipo` step. Sets the process name to `Sonar` and the Dock icon itself, so a bare `cargo run` looks right.
 - **App bundle** — `script/make-macos-app.sh BINARY OUT.zip [VERSION]`. Not signed or notarized: Gatekeeper needs `xattr -dr com.apple.quarantine` on first launch.
 
@@ -10,7 +10,7 @@
 
 | Setting | Value |
 | --- | --- |
-| App id | `com.nicomua.guessgamesonar` |
+| App id | `ua.com.nicom.neboshchyt` |
 | minSdk / compile / target | 26 / 35 / 35 |
 | NDK / ABI | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
 | Signing | release APK is debug-signed; no keystore exists in the repo or CI |

@@ -211,7 +211,7 @@ pub extern "C" fn guess_game_sonar_ios_register_app() {
   // actually show up. Only compiled for real Apple builds (`os-logging` feature).
   #[cfg(feature = "os-logging")]
   {
-    let _ = oslog::OsLogger::new("com.nicomua.guessgamesonar")
+    let _ = oslog::OsLogger::new("ua.com.nicom.neboshchyt")
       .level_filter(log::LevelFilter::Debug)
       .category_level_filter("startup", log::LevelFilter::Trace)
       .init();

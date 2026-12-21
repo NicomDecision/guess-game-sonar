@@ -1,10 +1,9 @@
 use clap::Parser;
 use gpui_kit::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
-use guess_game_sonar::game::Level;
-use guess_game_sonar::{cli, gui};
+use neboshchyt::game::Level;
+use neboshchyt::{cli, gui};
 
-const APP_ID: &str = "com.nicomua.guessgamesonar";
-const APP_NAME: &str = "НЕБОЩИТ";
+const APP_ID: &str = "ua.com.nicom.neboshchyt";
 
 #[derive(Parser)]
 #[command(version, about = "A number-guessing game")]
@@ -58,7 +57,12 @@ fn main() {
       gpui_kit::init(cx);
       #[cfg(target_os = "macos")]
       set_macos_app_icon();
-      cx.set_app_identity(APP_ID, APP_NAME);
+      let settings = neboshchyt::settings::default_settings_path()
+        .map(|path| neboshchyt::settings::Settings::load(&path))
+        .unwrap_or_default();
+      neboshchyt::i18n::apply(settings.language);
+      let app_name = neboshchyt::i18n::app_name();
+      cx.set_app_identity(APP_ID, &app_name);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
       let bounds = Bounds::centered(None, size(px(466.0), px(912.0)), cx);
@@ -75,7 +79,7 @@ fn main() {
         ..gpui_kit::component::TitleBar::window_options()
       };
       if let Some(titlebar) = window_options.titlebar.as_mut() {
-        titlebar.title = Some(APP_NAME.into());
+        titlebar.title = Some(app_name.into());
       }
       let window = gpui_kit::open_window(window_options, cx, |window, cx| {
         cx.new(|cx| gui::GuessGameSonarApp::new(level, window, cx))
@@ -102,7 +106,7 @@ fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
 fn set_process_name() {
   use objc2_foundation::{NSProcessInfo, NSString};
 
-  NSProcessInfo::processInfo().setProcessName(&NSString::from_str("Sonar"));
+  NSProcessInfo::processInfo().setProcessName(&NSString::from_str("НЕБОЩИТ"));
 }
 
 #[cfg(target_os = "macos")]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install guess-game-sonar from the latest GitHub release.
 #
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomUA/neboshchyt/HEAD/script/install.sh)"
 #
 # Options:
 #   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
@@ -9,10 +9,10 @@
 #   -h, --help     show this help
 set -euo pipefail
 
-repo="NicomDecision/guess-game-sonar"
+repo="NicomUA/neboshchyt"
 bin="guess-game-sonar"
 app_name="Sonar - Guess the Number"
-app_id="com.nicomua.guessgamesonar"
+app_id="ua.com.nicom.neboshchyt"
 prefix="${PREFIX:-$HOME/.local}"
 prefix_explicit=0
 [ -n "${PREFIX:-}" ] && prefix_explicit=1
@@ -85,7 +85,7 @@ Options:
   --uninstall    remove the installed binary/app and desktop files
   -h, --help     show this help
 
-Docs: https://github.com/NicomDecision/guess-game-sonar/blob/main/docs/README.md
+Docs: https://github.com/NicomUA/neboshchyt/blob/main/docs/README.md
 EOF
 }
 

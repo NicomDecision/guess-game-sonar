@@ -1,7 +1,7 @@
 import UIKit
 import os
 
-private let startupLogger = Logger(subsystem: "com.nicomua.guessgamesonar", category: "startup")
+private let startupLogger = Logger(subsystem: "ua.com.nicom.neboshchyt", category: "startup")
 
 /// Launch failure whose message is shown on the error screen.
 private struct StartupFailure: Error {

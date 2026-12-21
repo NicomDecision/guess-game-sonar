@@ -1,4 +1,4 @@
-package com.nicomua.guessgamesonar;
+package ua.com.nicom.neboshchyt;
 
 import android.app.NativeActivity;
 import android.graphics.Color;

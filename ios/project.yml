@@ -1,6 +1,6 @@
 name: GuessGameSonar
 options:
-  bundleIdPrefix: com.nicomua
+  bundleIdPrefix: ua.com.nicom
   deploymentTarget:
     iOS: "16.0"
 
@@ -21,7 +21,7 @@ targets:
           - UIInterfaceOrientationPortrait
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nicomua.guessgamesonar
+        PRODUCT_BUNDLE_IDENTIFIER: ua.com.nicom.neboshchyt
         PRODUCT_NAME: GuessGameSonar
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
