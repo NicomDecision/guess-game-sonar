@@ -82,6 +82,7 @@ pub struct MobileGuessGameSonar {
   app: AppState,
   loading: bool,
   splash_frame: Option<Instant>,
+  menu_frame: Option<Instant>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
@@ -148,6 +149,7 @@ impl MobileGuessGameSonar {
       app,
       loading: false,
       splash_frame: None,
+      menu_frame: None,
       palette_transition: None,
       language_picker,
       confirm_stats_reset: false,
@@ -446,6 +448,20 @@ impl Render for MobileGuessGameSonar {
     }
     let now = Instant::now();
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
+    if menu_on_screen {
+      self.menu_frame.get_or_insert(now);
+    } else {
+      self.menu_frame = None;
+    }
+    if menu_on_screen
+      && !reduced_motion
+      && self
+        .menu_frame
+        .is_some_and(|frame| frame.elapsed() < mission_assets::CITY_LIGHT_DURATION)
+    {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       if crate::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
         self

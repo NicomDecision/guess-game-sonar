@@ -1,30 +1,7 @@
 use super::*;
 use crate::game::mission::MissionConfig;
 use crate::gui_theme::{MissionIcon, mission_icon};
-
-macro_rules! menu_png {
-  ($path:literal) => {{
-    use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer, img};
-    use std::sync::{Arc, OnceLock};
-    static IMAGE: OnceLock<Option<Arc<RenderImage>>> = OnceLock::new();
-    IMAGE
-      .get_or_init(|| {
-        Image::from_bytes(
-          ImageFormat::Png,
-          include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/assets/neboshchyt/",
-            $path
-          ))
-          .to_vec(),
-        )
-        .to_image_data(SvgRenderer::new(Arc::new(())))
-        .ok()
-      })
-      .as_ref()
-      .map(|image| img(image.clone()))
-  }};
-}
+use std::time::Duration;
 
 impl MobileGuessGameSonar {
   pub(super) fn render_menu(
@@ -58,11 +35,12 @@ impl MobileGuessGameSonar {
       .children(mission_icon(MissionIcon::Settings, 26.0, palette))
       .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
 
-    let skyline = if palette.background < 0x808080 {
-      menu_png!("branding/skyline_dark.png")
-    } else {
-      menu_png!("branding/skyline_light.png")
-    };
+    let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    let city_elapsed = (!reduced_motion).then(|| {
+      self
+        .menu_frame
+        .map_or(Duration::ZERO, |frame| frame.elapsed())
+    });
     let mut content = div()
       .w_full()
       .max_w(px(398.0))
@@ -79,14 +57,15 @@ impl MobileGuessGameSonar {
           .flex()
           .flex_col()
           .items_center()
-          .children(skyline.map(|image| {
-            image
+          .child(
+            div()
               .absolute()
               .bottom_0()
-              .w_full()
-              .h(px(76.0))
-              .opacity(0.5 * reveal(0).1)
-          }))
+              .left_0()
+              .right_0()
+              .opacity(reveal(0).1)
+              .child(mission_assets::home_city(palette, city_elapsed)),
+          )
           .child(
             div()
               .opacity(
