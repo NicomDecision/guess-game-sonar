@@ -275,19 +275,14 @@ download_quiet() {
 
 downloaded_size=0
 
-# Assets are listed in SHA256SUMS so a tampered download is rejected before it
-# runs; a release older than the list installs unverified and says so.
 checksums="$tmp/SHA256SUMS"
 checksums_loaded=""
 load_checksums() {
   if [ -z "$checksums_loaded" ]; then
-    if download_quiet "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$checksums"; then
-      checksums_loaded=yes
-    else
-      checksums_loaded=no
-    fi
+    download_quiet "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$checksums" ||
+      fail "failed to download SHA256SUMS; refusing to install"
+    checksums_loaded=yes
   fi
-  [ "$checksums_loaded" = yes ]
 }
 
 file_sha256() {
@@ -302,10 +297,7 @@ file_sha256() {
 
 verify_checksum() {
   local file=$1 name=$2 expected actual
-  if ! load_checksums; then
-    say "⚠️  This release has no SHA256SUMS; $name could not be verified."
-    return 0
-  fi
+  load_checksums
   expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$checksums")
   [ -n "$expected" ] || fail "SHA256SUMS has no entry for $name"
   actual=$(file_sha256 "$file") || fail "no sha256sum or shasum found to verify $name"
