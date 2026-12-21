@@ -740,21 +740,6 @@ pub fn mission_hits(mission: &MissionState) -> String {
   format!("◎ {} / {}", mission.hits(), mission.config().target_count)
 }
 
-pub fn mission_feedback(mission: &MissionState) -> String {
-  let Some(guess) = mission
-    .history()
-    .last()
-    .filter(|guess| guess.target_index == mission.target_index())
-  else {
-    return String::new();
-  };
-  match guess.feedback {
-    // Higher/lower render as the in-radar arrow; only the hit line stays here.
-    Feedback::Higher | Feedback::Lower => String::new(),
-    Feedback::Hit => t!("play.won_msg", number = guess.number).to_string(),
-  }
-}
-
 pub fn difficulty_meta(level: Level) -> String {
   let config = MissionConfig::preset(level);
   let tries = config

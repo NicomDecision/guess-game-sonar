@@ -64,7 +64,6 @@ impl GuessGameSonarApp {
       self.app.feedback_visible(),
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
-    let feedback = crate::app::mission_feedback(mission);
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
@@ -98,13 +97,6 @@ impl GuessGameSonarApp {
               .child(mode_pill)
               .child(radar)
               .child(attempts)
-              .children((!feedback.is_empty()).then(|| {
-                div()
-                  .text_center()
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(feedback)
-              }))
               .child(numberline_card)
               .child(candidates_panel),
           ),
