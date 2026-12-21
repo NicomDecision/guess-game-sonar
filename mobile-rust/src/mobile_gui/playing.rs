@@ -3,7 +3,7 @@ use super::*;
 impl MobileGuessGameSonar {
   pub(super) fn render_playing(
     &self,
-    width: f32,
+    (width, height): (f32, f32),
     palette: GuiPalette,
     cx: &mut Context<Self>,
     fade: ScreenFade,
@@ -52,27 +52,31 @@ impl MobileGuessGameSonar {
     } else {
       Some(mission.elapsed(Instant::now()).as_secs_f32())
     };
+    let rows = state.current_buttons().len().div_ceil(5) as f32;
+    let compact = height < 760.0;
+    let gap = if compact { 8.0 } else { CONTENT_GAP };
+    let button_height = if compact { 44.0 } else { 52.0 };
+    let grid_height = rows * button_height + (rows - 1.0) * 8.0;
+    // Reserve space for the header, clock, attempt meter and range/history card.
+    let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
+    let radar_size = mission_assets::radar_size(width).min(radar_height);
     let radar = mission_assets::radar(
       mission,
-      mission_assets::radar_size(width),
+      radar_size,
       palette,
       movement_time,
       fx,
       progress,
+      self.app.feedback_visible(),
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
-    let clock = mission
-      .time_remaining(Instant::now())
-      .map(|time| mission_assets::clock(time, palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
-    let candidates_panel = self.render_candidates_panel(palette, state, cx);
+    let candidates_panel = self.render_candidates_panel(palette, state, button_height, cx);
 
     let mut page = div().relative().flex_1().min_h_0().w_full().child(
       div()
-        .id("playing-scroll")
         .size_full()
-        .overflow_y_scroll()
         .flex()
         .flex_col()
         .items_center()
@@ -86,11 +90,10 @@ impl MobileGuessGameSonar {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(CONTENT_GAP))
+            .gap(px(gap))
             .child(mode_pill)
             .child(radar)
             .child(attempts)
-            .children(clock)
             .child(numberline_card)
             .child(candidates_panel),
         ),
@@ -111,15 +114,34 @@ impl MobileGuessGameSonar {
       }
     }
 
+    let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => page.into_any_element(),
       ScreenFade::Out => page
-        .with_animation("play-out", content_out_anim(), |el, d| el.opacity(1.0 - d))
+        .with_animation("play-out", content_out_anim_for(fade_duration), |el, d| {
+          el.opacity(1.0 - d)
+        })
         .into_any_element(),
       ScreenFade::In => page
-        .with_animation("play-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation("play-in", content_in_anim_for(fade_duration), |el, d| {
+          el.opacity(d)
+        })
         .into_any_element(),
     }
+  }
+
+  pub(super) fn playing_radar_slot(&self, (width, height): (f32, f32)) -> (f32, f32, f32) {
+    let rows = self.app.mission().map_or(4.0, |mission| {
+      mission.round().current_buttons().len().div_ceil(5) as f32
+    });
+    let compact = height < 760.0;
+    let gap = if compact { 8.0 } else { CONTENT_GAP };
+    let button_height = if compact { 44.0 } else { 52.0 };
+    let grid_height = rows * button_height + (rows - 1.0) * 8.0;
+    let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
+    let size = mission_assets::radar_size(width).min(radar_height);
+    let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + gap + size * 0.5;
+    (width * 0.5, cy, size)
   }
 
   fn render_numberline(
@@ -132,19 +154,10 @@ impl MobileGuessGameSonar {
     let max_b = state.max_bound;
     let (left_frac, right_frac) = self.app.range_track(state, progress);
 
-    // When older guesses are dropped, the "…" marker takes one slot so the
-    // history still fits on a single row and the page height stays put.
-    let truncated = state.guesses.len() > RECENT_GUESS_LIMIT;
-    let shown = if truncated {
-      RECENT_GUESS_LIMIT - 1
-    } else {
-      RECENT_GUESS_LIMIT
-    };
-
     let dots: Vec<(f32, u32, bool)> = state
       .guesses
       .iter()
-      .take(shown)
+      .take(RECENT_GUESS_LIMIT)
       .rev()
       .map(|&g| {
         let pos = state.track_pos(g);
@@ -233,11 +246,17 @@ impl MobileGuessGameSonar {
           .child(t!("numberline.empty").to_string()),
       );
     } else {
-      if truncated {
+      if state.guesses.len() > RECENT_GUESS_LIMIT {
         chip_numbers.push(None);
-        chips = chips.child(div().text_xs().text_color(rgb(palette.muted)).child("…"));
+        chips = chips.child(
+          div()
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette.muted))
+            .child("…"),
+        );
       }
-      for &g in state.guesses.iter().take(shown).rev() {
+      for &g in state.guesses.iter().take(RECENT_GUESS_LIMIT).rev() {
         chip_numbers.push(Some(g));
         let hidden = self.flight.as_ref().is_some_and(|f| f.number == g);
         let dir = state.direction_of(g);
@@ -248,7 +267,7 @@ impl MobileGuessGameSonar {
         };
         chips = chips.child(
           div()
-            .px(px(8.0))
+            .px(px(4.0))
             .py(px(2.0))
             .rounded_full()
             .border_1()
@@ -258,7 +277,6 @@ impl MobileGuessGameSonar {
               rgba(border_strong(palette.accent))
             })
             .bg(rgb(palette.surface))
-            .font_family(MONO_FONT)
             .text_xs()
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(color))
@@ -291,7 +309,6 @@ impl MobileGuessGameSonar {
           .flex()
           .items_center()
           .justify_between()
-          .font_family(MONO_FONT)
           .text_xs()
           .child(
             div()
@@ -328,7 +345,6 @@ impl MobileGuessGameSonar {
               .w_full()
               .flex()
               .justify_between()
-              .font_family(MONO_FONT)
               .text_size(px(11.0))
               .text_color(rgb(palette.muted))
               .child(state.min.to_string())
@@ -345,10 +361,11 @@ impl MobileGuessGameSonar {
       .into_any_element()
   }
 
-  pub(super) fn render_candidates_panel(
+  fn render_candidates_panel(
     &self,
     palette: GuiPalette,
     state: &GameState,
+    button_height: f32,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
     let buttons = state.current_buttons();
@@ -361,7 +378,7 @@ impl MobileGuessGameSonar {
       let disabled = over || false;
       let btn = div()
         .id(("guess", usize::from(number)))
-        .h(px(52.0))
+        .h(px(button_height))
         .rounded(px(12.0))
         .border_1()
         .border_color(if is_winner {
@@ -402,9 +419,14 @@ impl MobileGuessGameSonar {
                 .position(|n| *n == number)
                 .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
             };
+            let repeated = this
+              .app
+              .mission()
+              .is_some_and(|mission| mission.round().guesses.contains(&number));
             let accepted = this.guess(number, cx);
             if let Some(from) = from
               && accepted
+              && !repeated
               && this.app.accepts_guesses()
               && !(cx.reduce_motion() || this.app.settings.reduced_motion)
             {
@@ -461,7 +483,6 @@ impl MobileGuessGameSonar {
       .items_center()
       .justify_center()
       .overflow_hidden()
-      .font_family(MONO_FONT)
       .text_base()
       .font_weight(FontWeight::EXTRA_BOLD)
       .text_color(rgb(palette.foreground))

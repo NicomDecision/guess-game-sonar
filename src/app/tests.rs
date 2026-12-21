@@ -21,6 +21,40 @@ fn round(app: &AppState) -> &GameState {
 }
 
 #[test]
+fn vibration_toggle_persists_independently_of_audio() {
+  let dir = std::env::temp_dir().join(format!("guess-game-sonar-vibration-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("settings.json");
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, Some(path.clone()), None);
+  assert!(app.settings.vibration_enabled);
+  assert!(app.settings.audio_enabled);
+
+  app.toggle_vibration_setting();
+  let saved = Settings::load(&path);
+  assert!(!saved.vibration_enabled);
+  assert!(saved.audio_enabled);
+
+  app.settings.audio_enabled = false;
+  app.toggle_vibration_setting();
+  let saved = Settings::load(&path);
+  assert!(saved.vibration_enabled);
+  assert!(!saved.audio_enabled);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn window_suspension_leaves_audio_activation_to_the_frontend() {
+  let mut app = app();
+  app.audio_active(true);
+  app.set_window_active(false);
+  assert!(app.audio_active);
+  assert!(app.suspended);
+  app.set_window_active(true);
+  assert!(app.audio_active);
+  assert!(!app.suspended);
+}
+
+#[test]
 fn gameplay_begins_after_the_transition_and_hits_gate_input() {
   let mut app = app();
   app.start_game(Level::Medium, true);
@@ -76,6 +110,25 @@ fn saves_only_completed_missions_and_reset_clears_the_injected_file() {
 }
 
 #[test]
+fn reset_stats_explicitly_replaces_a_file_after_a_failed_load() {
+  let dir = std::env::temp_dir().join(format!(
+    "guess-game-sonar-reset-blocked-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  std::fs::create_dir_all(&dir).unwrap();
+  let path = dir.join("missions.json");
+  std::fs::write(&path, "broken").unwrap();
+  std::fs::create_dir(path.with_extension("json.corrupt")).unwrap();
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));
+  app.save_stats();
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+  app.reset_stats();
+  assert_eq!(MissionStats::load(&path).totals(None).completed(), 0);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_hit_on_the_last_try_can_end_in_a_mission_loss() {
   let mut app = app();
   app.start_mission(config(2, Some(1)), false);
@@ -120,7 +173,8 @@ fn settings_suspend_the_clock_and_restore_the_same_mission() {
 #[test]
 fn leaves_an_abandoned_mission_out_of_stats_and_replays_the_custom_setup() {
   let mut app = app();
-  app.open_custom_setup();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, false);
   for _ in 0..99 {
     app.step_custom(CustomField::Min, Step::Up);
   }
@@ -153,7 +207,8 @@ fn leaves_an_abandoned_mission_out_of_stats_and_replays_the_custom_setup() {
 #[test]
 fn custom_steppers_respect_bundled_capacity_and_can_turn_off_the_timer() {
   let mut app = app();
-  app.open_custom_setup();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, false);
   let capacity = MissionLimits::bundled().target_capacity();
   for _ in 0..=capacity {
     app.step_custom(CustomField::Targets, Step::Up);
@@ -215,9 +270,19 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
     stats.panel_frame(&Screen::Settings, PANEL_DURATION * 2),
     Some((-1.0, 1.0))
   );
+  let custom = transition(Screen::CustomSetup(config(1, None)));
+  assert_eq!(custom.panel_frame(&menu, Duration::ZERO), Some((1.0, 0.0)));
+  assert_eq!(
+    custom.panel_frame(&menu, PANEL_DURATION / 2),
+    Some((1.0, 0.5))
+  );
   let back = transition(menu);
   assert_eq!(
     back.panel_frame(&Screen::Stats, Duration::ZERO),
+    Some((-1.0, 0.0))
+  );
+  assert_eq!(
+    back.panel_frame(&Screen::CustomSetup(config(1, None)), Duration::ZERO),
     Some((-1.0, 0.0))
   );
   assert!(
@@ -225,6 +290,35 @@ fn panel_transitions_reverse_on_back_and_settle_at_the_destination() {
       .panel_frame(&Screen::Menu { selected: 0 }, Duration::ZERO)
       .is_none()
   );
+}
+
+#[test]
+fn menu_playing_morph_restores_the_base_version_timing() {
+  assert_eq!(MORPH_DURATION, Duration::from_millis(600));
+  let menu = Screen::Menu { selected: 0 };
+  let to_game = Transition {
+    started: Instant::now(),
+    target: Screen::Playing,
+  };
+  let to_menu = Transition {
+    started: Instant::now(),
+    target: Screen::Menu { selected: 0 },
+  };
+  assert!(to_game.is_morph(&menu));
+  assert!(to_menu.is_morph(&Screen::Playing));
+  assert!(!to_game.is_morph(&Screen::Stats));
+}
+
+#[test]
+fn custom_setup_opens_with_the_shared_panel_transition() {
+  let mut app = app();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, true);
+  assert!(matches!(app.screen, Screen::Menu { .. }));
+  let transition = app.transition.as_ref().unwrap();
+  assert!(matches!(transition.target, Screen::CustomSetup(_)));
+  assert!(app.finish_transition());
+  assert!(matches!(app.screen, Screen::CustomSetup(_)));
 }
 
 #[test]
@@ -293,7 +387,65 @@ fn a_mission_selected_while_inactive_starts_on_activation() {
 }
 
 #[test]
+fn inactive_time_does_not_count_toward_the_mission_clock() {
+  let mut app = app();
+  let limit = Duration::from_secs(5);
+  app.start_mission(
+    MissionConfig {
+      time_limit: Some(limit),
+      ..config(1, None)
+    },
+    false,
+  );
+  let now = Instant::now();
+  app.mark_playing_frame(now - Duration::from_secs(1));
+  app.set_window_active(false);
+  assert!(!app.mission().unwrap().is_running());
+  assert!(!app.accepts_guesses());
+  let paused = app.mission().unwrap().elapsed(now + limit * 2);
+  assert!(paused >= Duration::from_secs(1));
+  assert!(paused < limit);
+  app.advance_mission(now + limit * 2, true);
+  assert_eq!(app.mission().unwrap().elapsed(now + limit * 2), paused);
+  app.set_window_active(true);
+  assert!(app.accepts_guesses());
+  app.advance_mission(Instant::now() + limit, true);
+  assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+  assert_eq!(app.stats.totals(None).completed(), 1);
+}
+
+#[test]
+fn splash_fade_eases_in_and_out_over_the_transition() {
+  assert_eq!(Transition::splash_fade_at(Duration::ZERO), 0.0);
+  assert_eq!(
+    Transition::splash_fade_at(SPLASH_FLIGHT_DURATION / 4),
+    0.15625
+  );
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION / 2), 0.5);
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION), 1.0);
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION * 2), 1.0);
+}
+
+#[test]
+fn splash_reveals_rows_only_after_the_logo_arrives() {
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FLIGHT_DURATION, 0),
+    (0.0, 0.0)
+  );
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION, 0),
+    (1.0, 0.0)
+  );
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FADE_DURATION, 3),
+    (1.0, 1.0)
+  );
+  assert!(SPLASH_FADE_DURATION >= SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION * 5);
+}
+
+#[test]
 fn splash_waits_for_the_first_frame_and_resources() {
+  assert_eq!(SPLASH_DURATION, Duration::from_millis(700));
   let frame = Instant::now();
   let end = frame + SPLASH_DURATION;
   assert!(!splash_ready(None, end, true, true));

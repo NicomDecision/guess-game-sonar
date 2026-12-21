@@ -12,7 +12,7 @@
 #   VPHONE_LINUX  vphone-linux checkout next to this repo (default: ../vphone-linux)
 #   IPA_DIR       where the release .ipa is cached (default: ../ios-device-ipa)
 #   CID           guest vsock CID (default: 3)
-#   REPO_SLUG     GitHub repo holding the release (default: NicomDecision/guess-game-sonar)
+#   REPO_SLUG     GitHub repo holding the release (default: NicomUA/neboshchyt)
 #   VPHONE_IPA    path to an existing .ipa (skips the download)
 #   VPHONE_REFRESH  set to 1 to re-download an already-cached .ipa
 set -euo pipefail
@@ -20,7 +20,7 @@ set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 vphone="${VPHONE_LINUX:-$repo_root/../vphone-linux}"
 ipa_dir="${IPA_DIR:-$repo_root/../ios-device-ipa}"
-repo_slug="${REPO_SLUG:-NicomDecision/guess-game-sonar}"
+repo_slug="${REPO_SLUG:-NicomUA/neboshchyt}"
 asset="guess-game-sonar-ios-unsigned.ipa"
 cid="${CID:-3}"
 ipa=""

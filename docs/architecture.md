@@ -2,22 +2,23 @@
 
 Two packages, no workspace:
 
-| Package | Path | Output |
-| --- | --- | --- |
-| `guess-game-sonar` | repo root | binary: desktop GUI and CLI |
+| Package                    | Path           | Output                                     |
+| -------------------------- | -------------- | ------------------------------------------ |
+| `neboshchyt`               | repo root      | binary: desktop GUI and CLI                |
 | `guess-game-sonar-android` | `mobile-rust/` | `cdylib` + `staticlib` for Android and iOS |
 
-`mobile-rust/src/{game,app,i18n,settings,gui_theme}.rs` and `mobile-rust/locales` are symlinks into the root crate. Edit the root file; never replace a symlink with a copy. The module map is in the README's project structure.
+`mobile-rust/src/{game,app,audio,gui_theme,i18n,settings}.rs` and the `game`, `app`, `audio`, `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace a symlink with a copy.
 
 ## Layering
 
-`src/game.rs` owns the rules. `src/app.rs` owns `AppState` and the screen flow and stays platform-agnostic. Frontends render and delegate; no rules in a UI module. The CLI keeps its own screen enum, so `AppState` changes do not reach it.
+`src/game.rs` owns the round rules; `src/game/mission.rs` owns missions, shared attempt/timer budgets, movement, target damage and `MissionStats`. `src/app.rs` owns `AppState`, screen flow, settings and audio availability, and stays platform-agnostic. Frontends render and delegate; no rules in a UI module. The CLI keeps its own `Screen` enum and `Mission` wrapper, but runs the shared `MissionState` and `CustomField` stepping.
 
 ## Screens and transitions
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Menu
+  [*] --> Splash
+  Splash --> Menu
   Menu --> Playing: level or --level
   Menu --> CustomSetup
   CustomSetup --> Playing
@@ -25,36 +26,40 @@ stateDiagram-v2
   Menu --> Settings
   Settings --> Menu: back
   Playing --> Playing: new scan
-  Playing --> Menu: difficulty / Escape
+  Playing --> Menu: back or Esc
+  Stats --> Menu: back
+  CustomSetup --> Menu: back
 ```
 
-`Screen` is `Menu`, `Playing { level, level_key, state, message }`, `Stats`, `CustomSetup { min, max, max_attempts }`, `Settings`. A round's win and loss stay inside `Playing` as modals.
+`Screen` is `Splash`, `Menu { selected }`, `Playing`, `Stats`, `CustomSetup(MissionConfig)`, `Settings`. A mission result stays inside `Playing` as a win/loss modal.
 
-`AppState.transition` holds the target screen so the UI can animate from the current one; `win_started` starts the fanfare; `settings_return` remembers where settings was opened.
+`AppState.transition` keeps the target screen so the UI animates from the current one. Regular transitions use 190 ms fades or 170 ms panel pushes; Home ↔ Gameplay uses the restored 600 ms radar morph (`MORPH_DURATION`), where the logo radar moves and scales into the gameplay ring while content fades out over the first 60% and in over the last 40%. Splash holds for at least 700 ms after the first rendered frame (`SPLASH_DURATION`) and uses its own 1000 ms logo-flight/reveal transition. Reduced motion skips animations and transitions. `settings_return` remembers where Settings was opened.
+
+There is no Mission Intro screen, phase or timer. A mission clock starts after the first rendered active gameplay frame, pauses outside Playing/background, and ends on win, exhaustion, timeout or abandonment.
 
 ## Persistence
 
 Data directory: `$XDG_DATA_HOME/guess-game-sonar`, else `~/.guess-game-sonar`.
 
-| File | Content |
-| --- | --- |
-| `settings.json` | language (`null` follows the system), theme pair (`null` uses Abyss / Arctic) |
-| `stats.json` | streaks, per-level played/won/best attempts |
+| File            | Content                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings.json` | language (`null` follows the system), theme pair (`null` uses Abyss / Arctic), appearance (`auto`/`dark`/`light`), audio and vibration toggles, music/effects volumes, reduced motion |
+| `missions.json` | `MissionStats`: one record per completed mission id with level key, hits, targets, attempts and outcome                                                                               |
 
-- Only `src/settings.rs` writes them: temp file, then rename.
-- An unreadable file is renamed `.json.corrupt` and defaults are used.
-- Legacy `~/.guess-game` files move over once.
+- `src/settings.rs` and `MissionStats` save through a per-process temp file, then rename.
+- An unreadable file is renamed `*.json.corrupt` and defaults are used.
+- Legacy `~/.guess-game/settings.json` moves over once. Old `stats.json` aggregates are not imported.
 
 ## Languages
 
-- `en`, `uk`, `fr`, `es`: flat dotted keys in `locales/*.yml`, `%{name}` interpolation.
+- `en`, `uk`, `fr`, `es`, `pl`: flat dotted keys in `locales/*.yml`, `%{name}` interpolation.
 - Saved language, else OS locale (`sys-locale`, primary subtag), else English.
-- A test fails unless all four files have the same key set.
-- Persisted ids stay English: `Level::stat_key()`, `"Custom"`, theme ids.
+- A test fails unless all five files have the same key set.
+- Persisted ids stay canonical English: `Level::stat_key()`, `"Custom"`, theme ids.
 
 ## Themes
 
-Four `ThemePref` pairs reuse the eight palettes in `GuiPalette`. Auto follows the OS appearance; Dark and Light override it independently of the selected pair. Legacy palette ids still load as their corresponding pair. Contrast tests cover both appearances.
+Four `ThemePref` pairs reuse the eight palettes in `GuiPalette`: Abyss/Arctic, Magma/Solstice, Voltaic/Blossom, Cypress/Glacier. Auto follows the OS appearance; Dark and Light override it independently of the selected pair. Legacy palette ids still load as their corresponding pair. Contrast tests cover both appearances.
 
 ## Version badge
 

@@ -1,6 +1,6 @@
 use crate::app::{
-  AppState, CustomField, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL,
-  mission_attempts, mission_hits,
+  AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
+  VERSION_LABEL, mission_attempts, mission_hits,
 };
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -21,25 +21,22 @@ mod playing;
 mod settings;
 mod shell;
 mod stats;
-use gpui_kit::{
-  component::{TitleBar, theme::Theme},
-  *,
-};
+mod volume;
+#[cfg(not(target_os = "macos"))]
+use gpui_kit::component::TitleBar;
+use gpui_kit::{component::theme::Theme, *};
 use gui_theme::{
   APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
   THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
   stat_emoji, theme_preview, theme_radio, with_alpha,
 };
 
-const MONO_FONT: &str = if cfg!(target_os = "macos") {
-  "Menlo"
-} else {
-  "monospace"
-};
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
 const PLAY_TOP_PAD: f32 = 16.0;
 const CONTENT_GAP: f32 = 14.0;
+// Keep the guess history row (track dots + chips) to one row so the page height stays put while playing.
+const RECENT_GUESS_LIMIT: usize = 6;
 
 actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
 
@@ -85,10 +82,12 @@ pub struct GuessGameSonarApp {
   app: AppState,
   loading: bool,
   splash_frame: Option<Instant>,
+  menu_frame: Option<Instant>,
   initial_level: Option<Level>,
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
   win_selected: usize,
@@ -113,10 +112,12 @@ impl GuessGameSonarApp {
       app.settings.theme.unwrap_or_default(),
       Theme::global(cx).is_dark(),
     );
-    let mut this = Self {
+    let this = Self {
+      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
       app,
       loading: true,
       splash_frame: None,
+      menu_frame: None,
       initial_level,
       palette,
       palette_transition: None,
@@ -153,7 +154,9 @@ impl GuessGameSonarApp {
       let _ = entity.update_in(cx, |this, window, cx| {
         Self::sync_appearance(app.settings.appearance, window, cx);
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
+        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
+        app.audio_active(true);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -161,14 +164,12 @@ impl GuessGameSonarApp {
     })
     .detach();
     window.focus(&this.focus_handle, cx);
-    this.app.audio_active(window.is_window_active());
     this
   }
 
   fn start_game(&mut self, level: Level, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.win_selected = 0;
@@ -182,7 +183,6 @@ impl GuessGameSonarApp {
   fn replay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     self.app.replay();
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
@@ -194,6 +194,7 @@ impl GuessGameSonarApp {
   }
 
   fn begin_transition(&mut self, target: Screen, window: &mut Window, cx: &mut Context<Self>) {
+    self.finish_transition(window, cx);
     self.flight = None;
     self.app.begin_transition(
       target,
@@ -201,6 +202,19 @@ impl GuessGameSonarApp {
     );
     window.focus(&self.focus_handle, cx);
     cx.notify();
+  }
+
+  pub(super) fn content_fade_duration(&self) -> std::time::Duration {
+    if self
+      .app
+      .transition
+      .as_ref()
+      .is_some_and(|transition| transition.is_morph(&self.app.screen))
+    {
+      MORPH_DURATION
+    } else {
+      TRANSITION_DURATION
+    }
   }
 
   fn finish_transition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -213,7 +227,6 @@ impl GuessGameSonarApp {
   fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return;
     }
     if !matches!(self.app.screen, Screen::Menu { .. }) {
       self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
@@ -223,7 +236,6 @@ impl GuessGameSonarApp {
   fn guess(&mut self, number: u8, window: &mut Window, cx: &mut Context<Self>) -> bool {
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
-      return false;
     }
     let accepted = self.app.guess(number).is_some();
     if accepted {
@@ -234,6 +246,7 @@ impl GuessGameSonarApp {
   }
 
   fn start_custom_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    self.finish_transition(window, cx);
     self.win_selected = 0;
     self.candidate_selected = None;
     self.flight = None;
@@ -310,7 +323,7 @@ impl GuessGameSonarApp {
 
   fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
     let key = event.keystroke.key.as_str();
-    if matches!(self.app.screen, Screen::Splash) {
+    if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       return;
     }
 
@@ -449,6 +462,20 @@ impl Render for GuessGameSonarApp {
     }
     let now = Instant::now();
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
+    if menu_on_screen {
+      self.menu_frame.get_or_insert(now);
+    } else {
+      self.menu_frame = None;
+    }
+    if menu_on_screen
+      && !reduced_motion
+      && self
+        .menu_frame
+        .is_some_and(|frame| frame.elapsed() < mission_assets::CITY_LIGHT_DURATION)
+    {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       if crate::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
         self
@@ -525,7 +552,7 @@ impl Render for GuessGameSonarApp {
     {
       let numbers = self.chip_numbers.borrow();
       let bounds = self.chip_bounds.borrow();
-      if let Some(index) = numbers.iter().position(|n| *n == Some(flight.number))
+      if let Some(index) = numbers.iter().rposition(|n| *n == Some(flight.number))
         && let Some(bound) = bounds.get(index)
       {
         flight.to = Some(*bound);
@@ -606,7 +633,6 @@ impl Render for GuessGameSonarApp {
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0))
-          .font_family(MONO_FONT)
           .text_xs()
           .text_color(rgb(palette.muted))
           .child(VERSION_LABEL),
@@ -646,11 +672,19 @@ fn key_to_easy_number(key: &str) -> Option<u8> {
 }
 
 fn content_out_anim() -> Animation {
-  Animation::new(TRANSITION_DURATION).with_easing(content_out_progress)
+  content_out_anim_for(TRANSITION_DURATION)
+}
+
+fn content_out_anim_for(duration: std::time::Duration) -> Animation {
+  Animation::new(duration).with_easing(content_out_progress)
 }
 
 fn content_in_anim() -> Animation {
-  Animation::new(TRANSITION_DURATION).with_easing(content_in_progress)
+  content_in_anim_for(TRANSITION_DURATION)
+}
+
+fn content_in_anim_for(duration: std::time::Duration) -> Animation {
+  Animation::new(duration).with_easing(content_in_progress)
 }
 
 fn content_out_progress(d: f32) -> f32 {

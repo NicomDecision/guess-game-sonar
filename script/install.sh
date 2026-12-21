@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Install guess-game-sonar from the latest GitHub release.
+# Install НЕБОЩИТ from the latest GitHub release.
 #
-#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomDecision/guess-game-sonar/HEAD/script/install.sh)"
+#   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomUA/neboshchyt/HEAD/script/install.sh)"
 #
 # Options:
 #   --prefix DIR   install to DIR/bin (default: $PREFIX, else ~/.local)
@@ -9,10 +9,10 @@
 #   -h, --help     show this help
 set -euo pipefail
 
-repo="NicomDecision/guess-game-sonar"
+repo="NicomUA/neboshchyt"
 bin="guess-game-sonar"
 app_name="Sonar - Guess the Number"
-app_id="com.nicomua.guessgamesonar"
+app_id="ua.com.nicom.neboshchyt"
 prefix="${PREFIX:-$HOME/.local}"
 prefix_explicit=0
 [ -n "${PREFIX:-}" ] && prefix_explicit=1
@@ -76,7 +76,7 @@ progress_render() {
 
 usage() {
   cat <<'EOF'
-Install guess-game-sonar from the latest GitHub release.
+Install НЕБОЩИТ from the latest GitHub release.
 
   install.sh [--prefix DIR] [--uninstall]
 
@@ -85,7 +85,7 @@ Options:
   --uninstall    remove the installed binary/app and desktop files
   -h, --help     show this help
 
-Docs: https://github.com/NicomDecision/guess-game-sonar/blob/main/docs/README.md
+Docs: https://github.com/NicomUA/neboshchyt/blob/main/docs/README.md
 EOF
 }
 
@@ -213,7 +213,7 @@ trap 'rm -rf "$tmp"' EXIT
 version="$(latest_version)"
 
 say ""
-say "🚀 ${c_bold}guess-game-sonar${c_reset} installer"
+say "🚀 ${c_bold}НЕБОЩИТ${c_reset} installer"
 say "   🖥️  ${platform} ${arch}"
 if [ -n "$version" ]; then
   say "   🔖 Installing ${c_bold}$version${c_reset}"
@@ -275,19 +275,14 @@ download_quiet() {
 
 downloaded_size=0
 
-# Assets are listed in SHA256SUMS so a tampered download is rejected before it
-# runs; a release older than the list installs unverified and says so.
 checksums="$tmp/SHA256SUMS"
 checksums_loaded=""
 load_checksums() {
   if [ -z "$checksums_loaded" ]; then
-    if download_quiet "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$checksums"; then
-      checksums_loaded=yes
-    else
-      checksums_loaded=no
-    fi
+    download_quiet "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$checksums" ||
+      fail "failed to download SHA256SUMS; refusing to install"
+    checksums_loaded=yes
   fi
-  [ "$checksums_loaded" = yes ]
 }
 
 file_sha256() {
@@ -302,10 +297,7 @@ file_sha256() {
 
 verify_checksum() {
   local file=$1 name=$2 expected actual
-  if ! load_checksums; then
-    say "⚠️  This release has no SHA256SUMS; $name could not be verified."
-    return 0
-  fi
+  load_checksums
   expected=$(awk -v name="$name" '$2 == name || $2 == "*" name { print $1 }' "$checksums")
   [ -n "$expected" ] || fail "SHA256SUMS has no entry for $name"
   actual=$(file_sha256 "$file") || fail "no sha256sum or shasum found to verify $name"
@@ -443,7 +435,7 @@ else
 fi
 
 say ""
-ok "${c_bold}guess-game-sonar is installed! 🎉${c_reset}"
+ok "${c_bold}НЕБОЩИТ is installed! 🎉${c_reset}"
 if [ "$platform" = Darwin ]; then
   say "   🖥️  ${c_dim}$app_bundle${c_reset}"
   say "   📦 ${c_dim}$dest${c_reset}"

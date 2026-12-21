@@ -1,6 +1,6 @@
 use std::sync::{
   Arc, Mutex, Weak,
-  atomic::{AtomicBool, Ordering::Relaxed},
+  atomic::{AtomicBool, AtomicU16, Ordering::Relaxed},
   mpsc::{self, Receiver, SyncSender, TryRecvError},
 };
 
@@ -318,6 +318,17 @@ impl AvailabilityWatch {
   }
 }
 
+struct Volumes(AtomicU16);
+
+impl Default for Volumes {
+  fn default() -> Self {
+    Self(AtomicU16::new(u16::from_le_bytes([
+      crate::settings::default_music_volume(),
+      crate::settings::default_effects_volume(),
+    ])))
+  }
+}
+
 /// One frontend's audio controls. Disabled by default; device work never runs on the caller.
 #[derive(Default)]
 pub struct Audio {
@@ -326,9 +337,17 @@ pub struct Audio {
   worker: Option<Worker>,
   device: Arc<DeviceStatus>,
   watching: AtomicBool,
+  volumes: Arc<Volumes>,
 }
 
 impl Audio {
+  pub fn set_volumes(&self, music: u8, effects: u8) {
+    self.volumes.0.store(
+      u16::from_le_bytes([music.min(100), effects.min(100)]),
+      Relaxed,
+    );
+  }
+
   pub fn availability(&self) -> Availability {
     self.device.get()
   }
@@ -395,7 +414,7 @@ impl Audio {
       // Saturation drops effects.
       let _ = worker.send.try_send(cue);
     } else {
-      self.worker = Worker::spawn(self.ambient, cue, self.device.clone());
+      self.worker = Worker::spawn(self.ambient, cue, self.device.clone(), self.volumes.clone());
       if self.worker.is_none() {
         self.device.set(Availability::Unavailable);
       }
@@ -409,7 +428,12 @@ struct Worker {
 }
 
 impl Worker {
-  fn spawn(ambient: bool, cue: Option<Cue>, device: Arc<DeviceStatus>) -> Option<Self> {
+  fn spawn(
+    ambient: bool,
+    cue: Option<Cue>,
+    device: Arc<DeviceStatus>,
+    volumes: Arc<Volumes>,
+  ) -> Option<Self> {
     let (send, receive) = mpsc::sync_channel(QUEUE_LEN);
     send.try_send(cue).ok()?;
     let ambient = Arc::new(AtomicBool::new(ambient));
@@ -417,14 +441,19 @@ impl Worker {
     std::thread::Builder::new()
       .name("sonar-audio".into())
       .spawn(move || {
-        let _ = run(&receive, &state, &device);
+        let _ = run(&receive, &state, &device, &volumes);
       })
       .ok()?;
     Some(Self { send, ambient })
   }
 }
 
-fn run(receive: &Receiver<Option<Cue>>, ambient: &AtomicBool, status: &DeviceStatus) -> Option<()> {
+fn run(
+  receive: &Receiver<Option<Cue>>,
+  ambient: &AtomicBool,
+  status: &DeviceStatus,
+  volumes: &Volumes,
+) -> Option<()> {
   loop {
     let mut effect = receive.recv().ok()?.and_then(|cue| Track::new(cue.wav()));
     let mut background = None;
@@ -459,7 +488,13 @@ fn run(receive: &Receiver<Option<Cue>>, ambient: &AtomicBool, status: &DeviceSta
       let rate = device.rate();
       let chunk = (rate / 100).clamp(1, buffer.len());
       let samples = &mut buffer[..chunk];
-      mix(samples, rate, &mut background, &mut effect);
+      mix(
+        samples,
+        rate,
+        &mut background,
+        &mut effect,
+        volumes.0.load(Relaxed).to_le_bytes(),
+      );
       if device.write(samples).is_none() {
         status.set(Availability::Unavailable);
         return None;
@@ -501,13 +536,21 @@ impl Track {
   }
 }
 
-fn mix(samples: &mut [i16], rate: usize, ambient: &mut Option<Track>, effect: &mut Option<Track>) {
+fn mix(
+  samples: &mut [i16],
+  rate: usize,
+  ambient: &mut Option<Track>,
+  effect: &mut Option<Track>,
+  [music_volume, effects_volume]: [u8; 2],
+) {
   for sample in samples {
-    let background = ambient.as_mut().map_or(0, |track| track.next(rate).0 / 3);
+    let background = ambient.as_mut().map_or(0, |track| {
+      (i32::from(track.next(rate).0) * i32::from(music_volume) / 100) as i16
+    });
     let mut foreground = 0;
     if let Some(track) = effect {
       let (next, end) = track.next(rate);
-      foreground = next;
+      foreground = (i32::from(next) * i32::from(effects_volume) / 100) as i16;
       if end {
         *effect = None;
       }
@@ -595,6 +638,21 @@ mod tests {
   }
 
   #[test]
+  fn each_volume_can_mute_its_track_independently() {
+    for (volumes, expected) in [([0, 70], 7000), ([50, 0], 5000), ([0, 0], 0)] {
+      let track = || {
+        Some(Track {
+          pcm: &[0x10, 0x27],
+          phase: 0,
+        })
+      };
+      let mut samples = [0];
+      mix(&mut samples, WAV_RATE, &mut track(), &mut track(), volumes);
+      assert_eq!(samples, [expected]);
+    }
+  }
+
+  #[test]
   fn mixer_resamples_the_cue_and_loops_the_ambient_without_overflow() {
     let mut ambient = Some(Track {
       pcm: &[0xff, 0x7f, 0, 0],
@@ -605,8 +663,14 @@ mod tests {
       phase: 0,
     });
     let mut samples = [0; 5];
-    mix(&mut samples, WAV_RATE * 2, &mut ambient, &mut effect);
-    assert_eq!(samples, [i16::MAX, i16::MAX, 0, 0, i16::MAX / 3]);
+    mix(
+      &mut samples,
+      WAV_RATE * 2,
+      &mut ambient,
+      &mut effect,
+      [50, 70],
+    );
+    assert_eq!(samples, [i16::MAX, i16::MAX, 0, 0, i16::MAX / 2]);
     assert!(effect.is_none());
   }
 }

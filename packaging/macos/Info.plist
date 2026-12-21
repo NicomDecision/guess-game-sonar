@@ -5,17 +5,17 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sonar: Guess the Number</string>
+	<string>НЕБОЩИТ</string>
 	<key>CFBundleExecutable</key>
 	<string>guess-game-sonar</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.nicomua.guessgamesonar</string>
+	<string>ua.com.nicom.neboshchyt</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Sonar</string>
+	<string>НЕБОЩИТ</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

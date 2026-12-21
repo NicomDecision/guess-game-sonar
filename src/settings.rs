@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -26,7 +28,7 @@ pub enum AppearancePref {
   Light,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
   #[serde(default)]
   pub language: Option<Lang>,
@@ -34,15 +36,66 @@ pub struct Settings {
   pub theme: Option<ThemePref>,
   #[serde(default)]
   pub appearance: AppearancePref,
-  #[serde(default)]
+  #[serde(default = "default_audio_enabled")]
   pub audio_enabled: bool,
-  #[serde(default)]
+  #[serde(default = "default_vibration_enabled")]
+  pub vibration_enabled: bool,
+  #[serde(default = "default_audio_enabled")]
   pub ambient_sound: bool,
+  #[serde(default = "default_music_volume")]
+  pub music_volume: u8,
+  #[serde(default = "default_effects_volume")]
+  pub effects_volume: u8,
   #[serde(default)]
   pub reduced_motion: bool,
 }
 
+const fn default_audio_enabled() -> bool {
+  true
+}
+
+const fn default_vibration_enabled() -> bool {
+  true
+}
+
+pub(crate) const fn default_music_volume() -> u8 {
+  20
+}
+pub(crate) const fn default_effects_volume() -> u8 {
+  70
+}
+
+impl Default for Settings {
+  fn default() -> Self {
+    Self {
+      language: None,
+      theme: None,
+      appearance: AppearancePref::default(),
+      audio_enabled: default_audio_enabled(),
+      vibration_enabled: default_vibration_enabled(),
+      ambient_sound: default_audio_enabled(),
+      music_volume: default_music_volume(),
+      effects_volume: default_effects_volume(),
+      reduced_motion: false,
+    }
+  }
+}
+
 impl Settings {
+  pub fn adjust_volume(&mut self, music: bool, increase: bool) {
+    let volume = if music {
+      &mut self.music_volume
+    } else {
+      &mut self.effects_volume
+    };
+    let current = (*volume).min(100);
+    *volume = if increase {
+      (current + 10).min(100)
+    } else {
+      current.saturating_sub(10)
+    };
+  }
+
   pub fn load(path: &Path) -> Self {
     read_json(path)
   }
@@ -52,35 +105,63 @@ impl Settings {
   }
 }
 
-// Stats and settings are the only files whose loss matters: write through a
-// temp file and rename, and keep an unreadable file aside instead of replacing it.
+// Failed loads must not turn a later save of defaults into data loss.
+fn blocked_paths() -> &'static Mutex<HashSet<PathBuf>> {
+  static BLOCKED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+  BLOCKED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
   let text = match std::fs::read_to_string(path) {
     Ok(text) => text,
     Err(error) => {
-      if error.kind() != std::io::ErrorKind::NotFound {
+      let missing = error.kind() == std::io::ErrorKind::NotFound
+        && matches!(std::fs::symlink_metadata(path), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound);
+      if !missing {
+        blocked_paths().lock().unwrap().insert(path.to_path_buf());
         warn(&format!("cannot read {}: {error}", path.display()));
       }
       return T::default();
     }
   };
   match serde_json::from_str(&text) {
-    Ok(value) => value,
+    Ok(value) => {
+      blocked_paths().lock().unwrap().remove(path);
+      value
+    }
     Err(error) => {
-      // One backup slot: a second corruption replaces the first.
       let damaged = path.with_extension("json.corrupt");
-      let _ = std::fs::rename(path, &damaged);
-      warn(&format!(
-        "{} is not valid JSON ({error}); kept as {}",
-        path.display(),
-        damaged.display()
-      ));
+      match std::fs::rename(path, &damaged) {
+        Ok(()) => warn(&format!(
+          "{} is not valid JSON ({error}); kept as {}",
+          path.display(),
+          damaged.display()
+        )),
+        Err(backup_error) => {
+          blocked_paths().lock().unwrap().insert(path.to_path_buf());
+          warn(&format!(
+            "{} is not valid JSON ({error}); cannot back up: {backup_error}",
+            path.display()
+          ));
+        }
+      }
       T::default()
     }
   }
 }
 
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
+  if blocked_paths().lock().unwrap().contains(path) {
+    warn(&format!(
+      "cannot save {} after a failed load",
+      path.display()
+    ));
+    return;
+  }
+  write_json_reset(path, value);
+}
+
+pub(crate) fn write_json_reset<T: Serialize>(path: &Path, value: &T) {
   let Ok(json) = serde_json::to_string_pretty(value) else {
     return;
   };
@@ -97,6 +178,8 @@ pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
   if let Err(error) = stored {
     let _ = std::fs::remove_file(&temp);
     warn(&format!("cannot save {}: {error}", path.display()));
+  } else {
+    blocked_paths().lock().unwrap().remove(path);
   }
 }
 
@@ -116,24 +199,9 @@ pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
     .map(|h| PathBuf::from(h).join(format!(".{name}")))
 }
 
-// Move stats/settings from the pre-rename directory once, so existing
-// players keep them after upgrading.
-pub(crate) fn migrate_legacy_file(file: &str) {
-  let (Some(new_dir), Some(old_dir)) = (data_dir("guess-game-sonar"), data_dir("guess-game"))
-  else {
-    return;
-  };
-  let new_path = new_dir.join(file);
-  let old_path = old_dir.join(file);
-  if !new_path.exists() && old_path.exists() {
-    let _ = std::fs::create_dir_all(&new_dir);
-    let _ = std::fs::rename(&old_path, &new_path);
-  }
-}
-
 pub fn default_settings_path() -> Option<PathBuf> {
   let dir = data_dir("guess-game-sonar")?;
-  migrate_legacy_file("settings.json");
+
   Some(dir.join("settings.json"))
 }
 
@@ -151,7 +219,10 @@ mod tests {
       theme: Some(ThemePref::AbyssArctic),
       appearance: AppearancePref::Dark,
       audio_enabled: true,
+      vibration_enabled: false,
       ambient_sound: true,
+      music_volume: 20,
+      effects_volume: 90,
       reduced_motion: true,
     };
     settings.save(&path);
@@ -164,10 +235,31 @@ mod tests {
   }
 
   #[test]
-  fn audio_requires_opt_in_for_new_and_existing_settings() {
-    assert!(!Settings::default().audio_enabled);
+  fn vibration_defaults_to_enabled_for_new_and_existing_settings() {
+    assert!(Settings::default().vibration_enabled);
+    for json in [
+      "{}",
+      r#"{"audio_enabled":false}"#,
+      r#"{"audio_enabled":true}"#,
+    ] {
+      let settings: Settings = serde_json::from_str(json).unwrap();
+      assert!(settings.vibration_enabled);
+    }
+    let disabled: Settings = serde_json::from_str(r#"{"vibration_enabled":false}"#).unwrap();
+    assert!(!disabled.vibration_enabled);
+  }
+
+  #[test]
+  fn audio_defaults_to_enabled_and_preserves_saved_preferences() {
+    let fresh = Settings::default();
+    assert!(fresh.audio_enabled && fresh.ambient_sound);
+    assert_eq!((fresh.music_volume, fresh.effects_volume), (20, 70));
     let existing: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
-    assert!(!existing.audio_enabled);
+    assert!(existing.audio_enabled && existing.ambient_sound);
+    assert_eq!((existing.music_volume, existing.effects_volume), (20, 70));
+    let disabled: Settings =
+      serde_json::from_str(r#"{"audio_enabled":false,"ambient_sound":false}"#).unwrap();
+    assert!(!disabled.audio_enabled && !disabled.ambient_sound);
   }
 
   #[test]
@@ -206,6 +298,51 @@ mod tests {
     assert_eq!(Settings::load(&path), Settings::default());
     assert!(!path.exists());
     assert!(dir.join("settings.json.corrupt").exists());
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn failed_backup_blocks_saves_until_a_successful_reload() {
+    let dir = std::env::temp_dir().join(format!(
+      "guess-game-sonar-blocked-settings-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, "broken").unwrap();
+    std::fs::create_dir(path.with_extension("json.corrupt")).unwrap();
+    assert_eq!(Settings::load(&path), Settings::default());
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+    std::fs::write(&path, "{}").unwrap();
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+    let mut recovered = Settings::load(&path);
+    recovered.language = Some(Lang::Fr);
+    recovered.save(&path);
+    assert_eq!(Settings::load(&path).language, Some(Lang::Fr));
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn failed_read_blocks_saves_even_if_the_path_becomes_writable() {
+    let dir = std::env::temp_dir().join(format!(
+      "guess-game-sonar-read-error-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::create_dir(&path).unwrap();
+    Settings::load(&path);
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+    Settings::load(&path);
+    Settings::default().save(&path);
+    assert_ne!(std::fs::read_to_string(&path).unwrap(), "{}");
     let _ = std::fs::remove_dir_all(dir);
   }
 

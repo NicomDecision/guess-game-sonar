@@ -69,8 +69,8 @@ jobs:
           BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
           fetch=(curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-all-errors)
           "${fetch[@]}" "${BASE}/guess-game-sonar-linux" -o /tmp/bin
-          "${fetch[@]}" "${BASE}/com.nicomua.guessgamesonar.desktop" -o /tmp/desktop
-          "${fetch[@]}" "${BASE}/com.nicomua.guessgamesonar.png" -o /tmp/icon
+          "${fetch[@]}" "${BASE}/ua.com.nicom.neboshchyt.desktop" -o /tmp/desktop
+          "${fetch[@]}" "${BASE}/ua.com.nicom.neboshchyt.png" -o /tmp/icon
           bin_sum=$(sha256sum < /tmp/bin)
           desktop_sum=$(sha256sum < /tmp/desktop)
           icon_sum=$(sha256sum < /tmp/icon)
@@ -139,18 +139,18 @@ jobs:
           SHA256: ${{ steps.brew-meta.outputs.sha256 }}
         run: |
           for attempt in 1 2 3; do
-            if timeout 30s git clone --depth=1 "https://x-access-token:${TOKEN}@github.com/NicomDecision/homebrew-sonar-tap.git" tap; then break; fi
+            if timeout 30s git clone --depth=1 "https://x-access-token:${TOKEN}@github.com/NicomUA/homebrew-tap.git" tap; then break; fi
             if [[ "$attempt" == 3 ]]; then exit 1; fi
             sleep "$attempt"
           done
           mkdir -p tap/Casks
-          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/guess-game-sonar.cask.rb > tap/Casks/guess-game-sonar.rb
+          sed -e "s/__VERSION__/${VERSION}/g" -e "s/__SHA256__/${SHA256}/g" packaging/homebrew/neboshchyt.cask.rb > tap/Casks/neboshchyt.rb
           cd tap
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/guess-game-sonar.rb
+          git add Casks/neboshchyt.rb
           if git diff --cached --quiet; then echo "Homebrew already at ${VERSION}"; exit 0; fi
-          git commit -m "guess-game-sonar ${VERSION}"
+          git commit -m "neboshchyt ${VERSION}"
           git push
 
       - name: Report how to retry store publishing
@@ -173,7 +173,7 @@ jobs:
   #       uses: r0adkll/upload-google-play@v1
   #       with:
   #         serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
-  #         packageName: com.nicomua.guessgamesonar
+  #         packageName: ua.com.nicom.neboshchyt
   #         releaseFiles: guess-game-sonar-android-arm64.aab
   #         track: internal
   #         status: completed

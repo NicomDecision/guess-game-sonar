@@ -1,11 +1,11 @@
 [package]
-name = "guess-game-sonar"
-version = "0.2.23"
+name = "neboshchyt"
+version = "0.3.0"
 edition = "2024"
-default-run = "guess-game-sonar"
-description = "Number-guessing game with selectable GPUI desktop and Ratatui terminal interfaces"
+default-run = "neboshchyt"
+description = "A mission-based number-guessing game for desktop, terminal, and mobile"
 license = "MIT"
-repository = "https://github.com/NicomDecision/guess-game-sonar"
+repository = "https://github.com/NicomUA/neboshchyt"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

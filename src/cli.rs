@@ -5,7 +5,7 @@ use crate::game::{
   mission::{MissionConfig, MissionStats, Outcome, Phase, mission_stats_path},
 };
 use crate::i18n::{self, Lang};
-use crate::settings::{Settings, default_settings_path};
+use crate::settings::{Settings, default_settings_path, write_json_reset};
 use crossterm::{
   event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
   execute,
@@ -15,7 +15,7 @@ use ratatui::{
   layout::{Alignment, Constraint, Layout, Rect},
   style::{Color, Modifier, Style},
   text::{Line, Span},
-  widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph},
+  widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
 };
 use rust_i18n::t;
 use std::{
@@ -82,6 +82,7 @@ fn run_interactive(
   let mut audio = Audio::default();
 
   loop {
+    audio.set_volumes(settings.music_volume, settings.effects_volume);
     audio.set_enabled(focused && (settings.audio_enabled || settings.ambient_sound));
     audio.set_ambient(focused && settings.ambient_sound);
     if let Screen::Mission(mission) = &mut screen {
@@ -278,23 +279,72 @@ fn draw(
       let mut options: Vec<String> = std::iter::once(t!("cli.language_follow").to_string())
         .chain(Lang::ALL.iter().map(|lang| cli_language_label(*lang)))
         .collect();
-      for (label, enabled) in [
-        (t!("settings.sound_effects"), settings.audio_enabled),
-        (t!("settings.ambient_sound"), settings.ambient_sound),
+      for (label, enabled, volume) in [
+        (
+          t!("settings.sound_effects"),
+          settings.audio_enabled,
+          settings.effects_volume,
+        ),
+        (
+          t!("settings.ambient_sound"),
+          settings.ambient_sound,
+          settings.music_volume,
+        ),
       ] {
         let mark = if enabled { "[x]" } else { "[ ]" };
-        options.push(format!("{mark} {label}"));
+        options.push(format!("{mark} {label} · {}%", volume.min(100)));
       }
       let current = settings
         .language
         .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
         .map(|index| index + 1)
         .unwrap_or(0);
-      let mut lines = vec![
-        Line::from(t!("cli.settings_current", language = language_label(settings)).to_string()),
-        Line::from(""),
-      ];
-      for (index, label) in options.iter().enumerate() {
+      let help = t!("cli.settings_help")
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n");
+      let width = area.width.min(54).saturating_sub(2) as usize;
+      let help_height: usize = help
+        .lines()
+        .map(|line| {
+          let mut rows = 1;
+          let mut used = 0;
+          for word in line.split_whitespace() {
+            let len = Line::from(word).width();
+            if used > 0 && used + 1 + len > width {
+              rows += 1;
+              used = 0;
+            }
+            if width > 0 && len > width {
+              rows += (len - 1) / width;
+              used = (len - 1) % width + 1;
+            } else {
+              used += usize::from(used > 0) + len;
+            }
+          }
+          rows
+        })
+        .sum();
+      let full_height = options.len() + help_height + 5;
+      let popup = popup_rect(area, 54, full_height.min(u16::MAX as usize) as u16);
+      let inner = popup.height.saturating_sub(2) as usize;
+      let help_rows = help_height.min(inner.saturating_sub(1));
+      let compact = inner < full_height - 2;
+      let option_rows = if compact {
+        inner.saturating_sub(help_rows)
+      } else {
+        options.len()
+      };
+      let start = selected.saturating_add(1).saturating_sub(option_rows);
+      let mut lines = Vec::new();
+      if !compact {
+        lines.push(Line::from(
+          t!("cli.settings_current", language = language_label(settings)).to_string(),
+        ));
+        lines.push(Line::from(""));
+      }
+      for (index, label) in options.iter().enumerate().skip(start).take(option_rows) {
         let style = if index == *selected {
           Style::default()
             .fg(Color::Yellow)
@@ -311,25 +361,51 @@ fn draw(
         };
         lines.push(Line::from(Span::styled(format!("{mark} {label}"), style)));
       }
-      lines.push(Line::from(""));
-      lines.push(Line::from(t!("cli.settings_help").to_string()));
-      let popup = popup_rect(area, 54, 13);
+      if !compact {
+        lines.push(Line::from(""));
+      }
       frame.render_widget(Clear, popup);
       frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center).block(
-          Block::default()
-            .title(t!("cli.settings_title").to_string())
-            .borders(Borders::ALL)
-            .border_set(mode.border_set()),
-        ),
+        Block::default()
+          .title(t!("cli.settings_title").to_string())
+          .borders(Borders::ALL)
+          .border_set(mode.border_set()),
         popup,
+      );
+      let content = Rect::new(
+        popup.x.saturating_add(1),
+        popup.y.saturating_add(1),
+        popup.width.saturating_sub(2),
+        popup.height.saturating_sub(2),
+      );
+      let help_area = Rect::new(
+        content.x,
+        content.bottom().saturating_sub(help_rows as u16),
+        content.width,
+        help_rows as u16,
+      );
+      let options_area = Rect::new(
+        content.x,
+        content.y,
+        content.width,
+        content.height.saturating_sub(help_rows as u16),
+      );
+      frame.render_widget(
+        Paragraph::new(lines).alignment(Alignment::Center),
+        options_area,
+      );
+      frame.render_widget(
+        Paragraph::new(help)
+          .alignment(Alignment::Center)
+          .wrap(Wrap { trim: true }),
+        help_area,
       );
     }
   }
   if confirm_quit {
     draw_confirm(frame, area, mode);
   }
-  if !matches!(screen, Screen::Mission(_)) {
+  if !matches!(screen, Screen::Mission(_) | Screen::Settings { .. }) {
     draw_version(frame, area);
   }
   if !mode.color {
@@ -427,7 +503,7 @@ fn handle_key(
       if matches!(code, KeyCode::Char('r') | KeyCode::Char('R')) {
         *stats = MissionStats::default();
         if let Some(path) = stats_path {
-          stats.save(path);
+          write_json_reset(path, stats);
         }
       }
     }
@@ -450,6 +526,12 @@ fn handle_key(
     Screen::Settings { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
       KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(AMBIENT_SETTING),
+      KeyCode::Left | KeyCode::Right if matches!(*selected, EFFECTS_SETTING | AMBIENT_SETTING) => {
+        settings.adjust_volume(*selected == AMBIENT_SETTING, code == KeyCode::Right);
+        if let Some(path) = settings_path {
+          settings.save(path);
+        }
+      }
       KeyCode::Enter => {
         match *selected {
           EFFECTS_SETTING => settings.audio_enabled = !settings.audio_enabled,
@@ -519,6 +601,7 @@ fn cli_language_label(lang: Lang) -> String {
     Lang::Uk => t!("cli.language_uk").to_string(),
     Lang::Fr => t!("cli.language_fr").to_string(),
     Lang::Es => t!("cli.language_es").to_string(),
+    Lang::Pl => t!("cli.language_pl").to_string(),
   }
 }
 

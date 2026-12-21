@@ -8,13 +8,13 @@
 # --debug builds a debug APK, --no-build reinstalls the existing APK, and
 # --logs streams logcat for the app after launch.
 #
-# Env: APP_ID (default com.nicomua.guessgamesonar), APP_VERSION, EMULATOR_AVD,
+# Env: APP_ID (default ua.com.nicom.neboshchyt), APP_VERSION, EMULATOR_AVD,
 #      ANDROID_SERIAL (reuse a specific device/emulator), ANDROID_ABI,
 #      ANDROID_HOME, ANDROID_NDK_HOME.
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-app_id="${APP_ID:-com.nicomua.guessgamesonar}"
+app_id="${APP_ID:-ua.com.nicom.neboshchyt}"
 variant=release
 no_build=0
 logs=0
@@ -90,7 +90,7 @@ if [ -z "$serial" ]; then
   }
   log="${TMPDIR:-/tmp}/guessgamesonar-emulator.log"
   echo "==> starting emulator $avd"
-  nohup "$emulator" -avd "$avd" -no-boot-anim -no-audio >"$log" 2>&1 &
+  nohup "$emulator" -avd "$avd" -no-boot-anim >"$log" 2>&1 &
   echo "   (emulator PID $!, log: $log)"
   echo "==> waiting for the emulator to boot"
   "$adb" -e wait-for-device

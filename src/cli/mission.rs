@@ -174,9 +174,7 @@ impl Mission {
       Line::styled(status, Style::default().fg(Color::Cyan)),
       self.budget_line(inner.width),
     ];
-    let time = state.time_remaining(Instant::now());
-    if let Some(remaining) = time {
-      let seconds = remaining.as_secs() + u64::from(remaining.subsec_nanos() != 0);
+    if let Some(seconds) = state.clock_seconds(Instant::now()) {
       let clock = format!("{:02}:{:02}", seconds / 60, seconds % 60);
       let status = t!("mission.time_remaining", time = clock.as_str()).to_string();
       lines.push(Line::from(
