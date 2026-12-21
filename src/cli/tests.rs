@@ -295,24 +295,24 @@ fn compact_settings_keeps_selected_option_and_wrapped_help_visible() {
 }
 
 #[test]
-fn interactive_audio_preferences_start_disabled_and_toggle_independently() {
+fn interactive_audio_preferences_start_enabled_and_toggle_independently() {
   let mut settings = Settings::default();
   let mut stats = MissionStats::default();
   let mut screen = Screen::Settings {
     selected: EFFECTS_SETTING,
   };
-  assert!(!settings.audio_enabled && !settings.ambient_sound);
+  assert!(settings.audio_enabled && settings.ambient_sound);
   let mut key = |settings: &mut Settings, code| {
     handle_key(&mut screen, &mut stats, settings, None, None, code);
   };
   key(&mut settings, KeyCode::Enter);
-  assert!(settings.audio_enabled && !settings.ambient_sound);
+  assert!(!settings.audio_enabled && settings.ambient_sound);
   key(&mut settings, KeyCode::Down);
   key(&mut settings, KeyCode::Enter);
-  assert!(settings.audio_enabled && settings.ambient_sound);
+  assert!(!settings.audio_enabled && !settings.ambient_sound);
   key(&mut settings, KeyCode::Up);
   key(&mut settings, KeyCode::Enter);
-  assert!(!settings.audio_enabled && settings.ambient_sound);
+  assert!(settings.audio_enabled && !settings.ambient_sound);
   assert!(matches!(
     screen,
     Screen::Settings {

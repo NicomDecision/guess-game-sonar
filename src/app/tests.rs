@@ -27,18 +27,18 @@ fn vibration_toggle_persists_independently_of_audio() {
   let path = dir.join("settings.json");
   let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, Some(path.clone()), None);
   assert!(app.settings.vibration_enabled);
-  assert!(!app.settings.audio_enabled);
+  assert!(app.settings.audio_enabled);
 
   app.toggle_vibration_setting();
   let saved = Settings::load(&path);
   assert!(!saved.vibration_enabled);
-  assert!(!saved.audio_enabled);
+  assert!(saved.audio_enabled);
 
-  app.settings.audio_enabled = true;
+  app.settings.audio_enabled = false;
   app.toggle_vibration_setting();
   let saved = Settings::load(&path);
   assert!(saved.vibration_enabled);
-  assert!(saved.audio_enabled);
+  assert!(!saved.audio_enabled);
   let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -36,11 +36,11 @@ pub struct Settings {
   pub theme: Option<ThemePref>,
   #[serde(default)]
   pub appearance: AppearancePref,
-  #[serde(default)]
+  #[serde(default = "default_audio_enabled")]
   pub audio_enabled: bool,
   #[serde(default = "default_vibration_enabled")]
   pub vibration_enabled: bool,
-  #[serde(default)]
+  #[serde(default = "default_audio_enabled")]
   pub ambient_sound: bool,
   #[serde(default = "default_music_volume")]
   pub music_volume: u8,
@@ -48,6 +48,10 @@ pub struct Settings {
   pub effects_volume: u8,
   #[serde(default)]
   pub reduced_motion: bool,
+}
+
+const fn default_audio_enabled() -> bool {
+  true
 }
 
 const fn default_vibration_enabled() -> bool {
@@ -67,9 +71,9 @@ impl Default for Settings {
       language: None,
       theme: None,
       appearance: AppearancePref::default(),
-      audio_enabled: false,
+      audio_enabled: default_audio_enabled(),
       vibration_enabled: default_vibration_enabled(),
-      ambient_sound: false,
+      ambient_sound: default_audio_enabled(),
       music_volume: default_music_volume(),
       effects_volume: default_effects_volume(),
       reduced_motion: false,
@@ -246,13 +250,16 @@ mod tests {
   }
 
   #[test]
-  fn audio_requires_opt_in_for_new_and_existing_settings() {
+  fn audio_defaults_to_enabled_and_preserves_saved_preferences() {
     let fresh = Settings::default();
-    assert!(!fresh.audio_enabled);
+    assert!(fresh.audio_enabled && fresh.ambient_sound);
     assert_eq!((fresh.music_volume, fresh.effects_volume), (20, 70));
     let existing: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
-    assert!(!existing.audio_enabled);
+    assert!(existing.audio_enabled && existing.ambient_sound);
     assert_eq!((existing.music_volume, existing.effects_volume), (20, 70));
+    let disabled: Settings =
+      serde_json::from_str(r#"{"audio_enabled":false,"ambient_sound":false}"#).unwrap();
+    assert!(!disabled.audio_enabled && !disabled.ambient_sound);
   }
 
   #[test]
