@@ -8,6 +8,12 @@ Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching co
 
 - `guess-game-conventions` — naming, comments, UI module structure, localization, tests.
 
+## Subagents
+
+Use subagents for independent work with non-overlapping write scopes: research, test or build investigations, isolated modules, and platform-specific files. Prefer parallel subagents when tasks have disjoint files.
+
+Do not run parallel agents on the same files, worktree, or git index; shared files such as `src/app.rs`, symlinked mobile files, and root `locales/` overlap by definition. Keep one agent responsible for staging and commits, and never reset, amend, or commit work produced by another agent without coordination.
+
 ## Project
 
 `neboshchyt` is a number-guessing game with one core and three frontends:
