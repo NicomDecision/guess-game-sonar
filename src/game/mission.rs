@@ -28,18 +28,18 @@ impl MissionConfig {
   pub fn preset(level: Level) -> Self {
     let (target_count, attempt_budget, movement, time_limit) = match level {
       Level::Easy => (1, None, Movement::Still, None),
-      Level::Medium => (3, Some(20), Movement::Slow, Some(Duration::from_secs(120))),
+      Level::Medium => (3, Some(35), Movement::Slow, Some(Duration::from_secs(180))),
       Level::Hard => (
         5,
         Some(25),
         Movement::OnMiss,
-        Some(Duration::from_secs(150)),
+        Some(Duration::from_secs(120)),
       ),
       Level::Extreme => (
         10,
-        Some(35),
+        Some(15),
         Movement::Continuous,
-        Some(Duration::from_secs(180)),
+        Some(Duration::from_secs(90)),
       ),
     };
     Self {
@@ -273,6 +273,16 @@ impl MissionState {
       .map(|limit| limit.saturating_sub(self.elapsed(now)))
   }
 
+  pub fn clock_seconds(&self, now: Instant) -> Option<u64> {
+    if let Some(remaining) = self.time_remaining(now) {
+      Some(remaining.as_secs() + u64::from(remaining.subsec_nanos() != 0))
+    } else if matches!(self.config.level, Some(Level::Easy)) {
+      Some(self.elapsed(now).as_secs())
+    } else {
+      None
+    }
+  }
+
   pub fn pause(&mut self, now: Instant) {
     self.tick(now);
     self.stop_clock(now);
@@ -368,7 +378,12 @@ impl MissionState {
   }
 
   fn refresh_choices(&mut self) {
-    self.round.buttons = self.round.build_buttons_with(&mut self.rng);
+    let count = match self.config.level {
+      Some(Level::Easy) => 10,
+      Some(_) => 20,
+      None => self.round.button_count(),
+    };
+    self.round.buttons = self.round.build_buttons_with(count, &mut self.rng);
   }
 
   fn hit_outcome(&self) -> Option<Outcome> {

@@ -64,7 +64,7 @@ impl Output {
       };
       let stream = new(
         null(),
-        c"Sonar: Guess the Number".as_ptr(),
+        c"НЕБОЩИТ".as_ptr(),
         1, // PA_STREAM_PLAYBACK
         null(),
         c"Game audio".as_ptr(),

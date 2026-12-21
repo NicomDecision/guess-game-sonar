@@ -8,11 +8,11 @@
 # --release (or RELEASE=1) builds the Release configuration.
 # --logs (or LOGS=1) streams the app's stdout/stderr afterwards.
 #
-# Env: SIMULATOR_DEVICE, APP_ID (default com.nicomua.guessgamesonar), OPEN_SIMULATOR=0
+# Env: SIMULATOR_DEVICE, APP_ID (default ua.com.nicom.neboshchyt), OPEN_SIMULATOR=0
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-app_id="${APP_ID:-com.nicomua.guessgamesonar}"
+app_id="${APP_ID:-ua.com.nicom.neboshchyt}"
 device="${SIMULATOR_DEVICE:-}"
 configuration=Debug
 release="${RELEASE:-0}"

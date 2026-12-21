@@ -8,10 +8,11 @@ pub enum Lang {
   Uk,
   Fr,
   Es,
+  Pl,
 }
 
 impl Lang {
-  pub const ALL: [Lang; 4] = [Lang::En, Lang::Uk, Lang::Fr, Lang::Es];
+  pub const ALL: [Lang; 5] = [Lang::En, Lang::Uk, Lang::Fr, Lang::Es, Lang::Pl];
 
   pub fn code(self) -> &'static str {
     match self {
@@ -19,6 +20,7 @@ impl Lang {
       Lang::Uk => "uk",
       Lang::Fr => "fr",
       Lang::Es => "es",
+      Lang::Pl => "pl",
     }
   }
 
@@ -33,6 +35,7 @@ impl Lang {
       "uk" => Lang::Uk,
       "fr" => Lang::Fr,
       "es" => Lang::Es,
+      "pl" => Lang::Pl,
       _ => Lang::En,
     }
   }
@@ -46,6 +49,7 @@ pub fn language_option_icon(language: Option<Lang>) -> &'static str {
     Some(Lang::Uk) => "🇺🇦",
     Some(Lang::Fr) => "🇫🇷",
     Some(Lang::Es) => "🇪🇸",
+    Some(Lang::Pl) => "🇵🇱",
   }
 }
 
@@ -56,8 +60,13 @@ pub fn language_option_label(language: Option<Lang>) -> String {
     Some(Lang::Uk) => "settings.ukrainian",
     Some(Lang::Fr) => "settings.french",
     Some(Lang::Es) => "settings.spanish",
+    Some(Lang::Pl) => "settings.polish",
   };
   rust_i18n::t!(key).to_string()
+}
+
+pub fn app_name() -> String {
+  rust_i18n::t!("menu.brand").to_string()
 }
 
 pub fn system_lang() -> Lang {
@@ -102,6 +111,8 @@ mod tests {
     assert_eq!(Lang::from_code("fr-CA"), Lang::Fr);
     assert_eq!(Lang::from_code("es"), Lang::Es);
     assert_eq!(Lang::from_code("es-419"), Lang::Es);
+    assert_eq!(Lang::from_code("pl-PL"), Lang::Pl);
+    assert_eq!(Lang::from_code("pl_PL"), Lang::Pl);
     assert_eq!(Lang::from_code("en-US"), Lang::En);
     assert_eq!(Lang::from_code("de"), Lang::En);
     assert_eq!(Lang::from_code(""), Lang::En);
@@ -113,6 +124,13 @@ mod tests {
     assert_eq!(resolve(Some(Lang::Uk)), Lang::Uk);
     assert_eq!(resolve(Some(Lang::Fr)), Lang::Fr);
     assert_eq!(resolve(Some(Lang::Es)), Lang::Es);
+  }
+
+  #[test]
+  fn polish_can_be_saved_and_has_its_own_wordmark() {
+    assert_eq!(serde_json::to_string(&Lang::Pl).unwrap(), "\"pl\"");
+    assert_eq!(serde_json::from_str::<Lang>("\"pl\"").unwrap(), Lang::Pl);
+    assert_eq!(rust_i18n::t!("menu.brand", locale = "pl"), "TARCZA NIEBA");
   }
 
   #[test]
@@ -134,6 +152,10 @@ mod tests {
       (
         "es",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/es.yml")),
+      ),
+      (
+        "pl",
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/locales/pl.yml")),
       ),
     ] {
       assert_eq!(

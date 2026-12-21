@@ -213,11 +213,10 @@ impl GameState {
 
   // Sample from the original range, always including the secret.
   fn build_buttons(&self) -> Vec<u8> {
-    self.build_buttons_with(&mut rand::rng())
+    self.build_buttons_with(self.button_count(), &mut rand::rng())
   }
 
-  fn build_buttons_with(&self, rng: &mut impl rand::Rng) -> Vec<u8> {
-    let count = self.button_count();
+  fn build_buttons_with(&self, count: usize, rng: &mut impl rand::Rng) -> Vec<u8> {
     let mut candidates: Vec<u8> = (self.min..=self.max)
       .filter(|n| *n != self.secret)
       .collect();

@@ -1,6 +1,6 @@
 use gpui_kit::{Image, ImageFormat, Img, RenderImage, Styled, SvgRenderer, img, px};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub(super) const TARGET_SIZE: f32 = 32.0;
 
@@ -106,12 +106,16 @@ pub(super) fn hit_frame(progress: f32) -> Option<Img> {
   sprite(&HIT_FRAMES[index], HIT[index]).map(|frame| frame.absolute().top_0().left_0())
 }
 
-use super::{GuiPalette, guess_echo};
+use super::{GuiPalette, ease_in_out, guess_echo, with_alpha};
+use crate::app::MORPH_DURATION;
 use crate::game::{
   GuessDirection,
   mission::{MissionState, Movement, Phase},
 };
-use gpui_kit::{AnyElement, IntoElement, ParentElement, PathBuilder, div, point, rgb};
+use gpui_kit::{
+  Animation, AnimationExt, AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder,
+  Window, canvas, div, fill, point, rgb, rgba, size,
+};
 use rust_i18n::t;
 
 pub(super) fn page_padding(width: f32) -> f32 {
@@ -121,6 +125,9 @@ pub(super) fn page_padding(width: f32) -> f32 {
 pub(super) fn radar_size(width: f32) -> f32 {
   (width - 2.0 * page_padding(width)).clamp(1.0, 340.0)
 }
+
+// Mirrors the gameplay header row: 44 px back button + 5 px padding + 1 px border.
+pub(super) const PLAY_MODE_ROW_HEIGHT: f32 = 50.0;
 
 fn mission_title(mission: &MissionState) -> String {
   mission
@@ -135,6 +142,22 @@ pub(super) fn clock(time: Duration, palette: GuiPalette) -> AnyElement {
     .text_center()
     .text_sm()
     .text_color(rgb(palette.muted))
+    .child(
+      t!(
+        "mission.time_remaining",
+        time = format!("{}:{:02}", seconds / 60, seconds % 60)
+      )
+      .to_string(),
+    )
+    .into_any_element()
+}
+
+fn clock_compact(time: Duration, palette: GuiPalette) -> AnyElement {
+  let seconds = time.as_secs() + u64::from(time.subsec_nanos() > 0);
+  div()
+    .flex_none()
+    .text_sm()
+    .text_color(rgb(palette.foreground))
     .child(
       t!(
         "mission.time_remaining",
@@ -161,6 +184,7 @@ pub(super) fn radar(
   movement_time: Option<f32>,
   hit_progress: Option<f32>,
   guess_progress: Option<f32>,
+  feedback_visible: bool,
 ) -> AnyElement {
   let center = size / 2.0;
   let count = mission.config().target_count;
@@ -173,44 +197,73 @@ pub(super) fn radar(
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
     move |bounds, _, window, _| {
-      let center = bounds.center();
+      let cx = f32::from(bounds.center().x).round();
+      let cy = f32::from(bounds.center().y).round();
       let radius = size * 0.48;
-      let mut path = PathBuilder::fill();
-      path.move_to(center);
-      for step in 0..=12 {
-        let angle = motion + step as f32 * 0.04;
-        path.line_to(center + point(px(radius * angle.cos()), px(radius * angle.sin())));
+      // Grid lines: stepped pixel rings instead of smooth anti-aliased circles.
+      for fraction in [0.25, 0.50, 0.75] {
+        paint_ring(
+          window,
+          cx,
+          cy,
+          size * fraction * 0.5,
+          rgb(palette.accent).opacity(0.30).into(),
+        );
       }
-      path.close();
-      if let Ok(path) = path.build() {
-        window.paint_path(path, rgb(palette.accent).opacity(0.12));
+      // Crosshair snapped to whole pixels.
+      let mut cross = PathBuilder::stroke(px(1.0));
+      cross.move_to(point(px(0.0), px(cy)));
+      cross.line_to(point(px(size), px(cy)));
+      cross.move_to(point(px(cx), px(0.0)));
+      cross.line_to(point(px(cx), px(size)));
+      if let Ok(path) = cross.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.25));
       }
+      // Ticks snapped to whole pixels.
       let mut ticks = PathBuilder::stroke(px(1.0));
       for index in 0..32 {
         let angle = index as f32 * std::f32::consts::TAU / 32.0;
         let outer = size * 0.495;
         let inner = outer - if index % 8 == 0 { 9.0 } else { 5.0 };
-        ticks.move_to(center + point(px(inner * angle.cos()), px(inner * angle.sin())));
-        ticks.line_to(center + point(px(outer * angle.cos()), px(outer * angle.sin())));
+        ticks.move_to(point(
+          px((cx + inner * angle.cos()).round()),
+          px((cy + inner * angle.sin()).round()),
+        ));
+        ticks.line_to(point(
+          px((cx + outer * angle.cos()).round()),
+          px((cy + outer * angle.sin()).round()),
+        ));
       }
       if let Ok(path) = ticks.build() {
         window.paint_path(path, rgb(palette.accent));
+      }
+      // Sweep beam with stepped pixel edges.
+      let mut beam = PathBuilder::fill();
+      beam.move_to(point(px(cx), px(cy)));
+      for step in 0..=12 {
+        let angle = motion + step as f32 * 0.04;
+        beam.line_to(point(
+          px((cx + radius * angle.cos()).round()),
+          px((cy + radius * angle.sin()).round()),
+        ));
+      }
+      beam.close();
+      if let Ok(path) = beam.build() {
+        window.paint_path(path, rgb(palette.accent).opacity(0.12));
       }
     },
   )
   .absolute()
   .size_full();
-  static UP: Sprite = OnceLock::new();
-  static DOWN: Sprite = OnceLock::new();
-  let direction = match mission.round().last_direction() {
-    Some(GuessDirection::Low) => {
-      sprite(&UP, include_bytes!("../../assets/neboshchyt/icons/up.png"))
+  use super::gui_theme::{MissionIcon, mission_icon};
+  let feedback = if feedback_visible {
+    match mission.round().last_direction() {
+      Some(GuessDirection::Low) => Some((MissionIcon::Up, t!("play.higher").to_string())),
+      Some(GuessDirection::High) => Some((MissionIcon::Down, t!("play.lower").to_string())),
+      _ => None,
     }
-    Some(GuessDirection::High) => sprite(
-      &DOWN,
-      include_bytes!("../../assets/neboshchyt/icons/down.png"),
-    ),
-    _ => None,
+  } else {
+    None
   };
   div()
     .relative()
@@ -224,33 +277,6 @@ pub(super) fn radar(
     .flex()
     .items_center()
     .justify_center()
-    .children([0.25, 0.50, 0.75].map(|fraction| {
-      let diameter = size * fraction;
-      div()
-        .absolute()
-        .top(px(center - diameter / 2.0))
-        .left(px(center - diameter / 2.0))
-        .size(px(diameter))
-        .rounded_full()
-        .border_1()
-        .border_color(rgb(palette.accent).opacity(0.30))
-    }))
-    .child(
-      div()
-        .absolute()
-        .top(px(center))
-        .w_full()
-        .h(px(1.0))
-        .bg(rgb(palette.accent).opacity(0.25)),
-    )
-    .child(
-      div()
-        .absolute()
-        .left(px(center))
-        .h_full()
-        .w(px(1.0))
-        .bg(rgb(palette.accent).opacity(0.25)),
-    )
     .child(sweep)
     .children(
       guess_progress.map(|progress| guess_echo(palette, mission.round().proximity(), progress)),
@@ -306,61 +332,315 @@ pub(super) fn radar(
         .rounded_full()
         .bg(rgb(palette.accent)),
     )
-    .children(direction.map(|arrow| {
-      div()
-        .absolute()
-        .top(px(center - 43.0))
-        .child(arrow.size(px(28.0)))
+    .children(feedback.and_then(|(icon, label)| {
+      mission_icon(icon, 28.0, palette).map(|arrow| {
+        div()
+          .absolute()
+          .size_full()
+          .flex()
+          .flex_col()
+          .items_center()
+          .justify_center()
+          .gap(px(3.0))
+          .child(arrow)
+          .child(
+            div()
+              .font_family("Neboshchyt Pixel")
+              .text_size(px(15.0))
+              .text_color(rgb(palette.foreground))
+              .child(label),
+          )
+      })
     }))
     .into_any_element()
 }
 
+// Restored base-version Home <-> Gameplay radar morph: three rings converge
+// on the gameplay ring while the crosshair retracts and the sweep hands over.
+pub(super) fn radar_morph(
+  palette: GuiPalette,
+  from: (f32, f32, f32),
+  to: (f32, f32, f32),
+  to_game: bool,
+  sweep_angle: f32,
+) -> AnyElement {
+  let (from_cx, from_cy, from_r) = from;
+  let (to_cx, to_cy, to_r) = to;
+  const RADAR_ALPHA: u8 = 0x38;
+  const RING_ALPHA: u8 = 0xE6;
+  const SWEEP_ALPHA: u8 = 0x24;
+  // The logo mark's rings sit at 100/72/40 of its outer radius.
+  const RING_SCALES: [f32; 3] = [1.0, 0.72, 0.40];
+
+  let sweep_color: Hsla = rgba(with_alpha(palette.accent, SWEEP_ALPHA)).into();
+  let mut layer = div().absolute().top_0().left_0().w_full().h_full();
+
+  for (index, scale) in RING_SCALES.into_iter().enumerate() {
+    let outer = index == 0;
+    let (from_radius, to_radius) = if to_game {
+      (from_r * scale, to_r)
+    } else {
+      (from_r, to_r * scale)
+    };
+    let (from_alpha, to_alpha) = if outer {
+      if to_game {
+        (RADAR_ALPHA, RING_ALPHA)
+      } else {
+        (RING_ALPHA, RADAR_ALPHA)
+      }
+    } else if to_game {
+      (RADAR_ALPHA, 0)
+    } else {
+      (0, RADAR_ALPHA)
+    };
+    let (from_bw, to_bw) = if outer {
+      if to_game { (2.0, 1.0) } else { (1.0, 2.0) }
+    } else {
+      (1.0, 1.0)
+    };
+    let id = ["trans-ring-0", "trans-ring-1", "trans-ring-2"][index];
+    layer = layer.child(
+      div()
+        .absolute()
+        .left(px(from_cx - from_radius))
+        .top(px(from_cy - from_radius))
+        .w(px(from_radius * 2.0))
+        .h(px(from_radius * 2.0))
+        .rounded_full()
+        .border(px(from_bw))
+        .border_color(rgba(with_alpha(palette.accent, from_alpha)))
+        .with_animation(id, morph_anim(), move |el, d| {
+          let radius = from_radius + (to_radius - from_radius) * d;
+          let alpha = from_alpha as f32 + (to_alpha as f32 - from_alpha as f32) * d;
+          let bw = from_bw + (to_bw - from_bw) * d;
+          let cx = from_cx + (to_cx - from_cx) * d;
+          let cy = from_cy + (to_cy - from_cy) * d;
+          el.left(px(cx - radius))
+            .top(px(cy - radius))
+            .w(px(radius * 2.0))
+            .h(px(radius * 2.0))
+            .border(px(bw))
+            .border_color(rgba(with_alpha(palette.accent, alpha as u8)))
+        }),
+    );
+  }
+
+  let (len_from, len_to) = if to_game {
+    (from_r * 2.0, 0.0)
+  } else {
+    (0.0, to_r * 2.0)
+  };
+  let (cross_from, cross_to) = if to_game {
+    (RADAR_ALPHA, 0)
+  } else {
+    (0, RADAR_ALPHA)
+  };
+  let cross_color = rgba(with_alpha(palette.accent, cross_from));
+
+  let h_line = div()
+    .absolute()
+    .left(px(from_cx - len_from * 0.5))
+    .top(px(from_cy - 0.5))
+    .w(px(len_from))
+    .h(px(1.0))
+    .bg(cross_color)
+    .with_animation("trans-cross-h", morph_anim(), move |el, d| {
+      let len = len_from + (len_to - len_from) * d;
+      let alpha = cross_from as f32 + (cross_to as f32 - cross_from as f32) * d;
+      let cx = from_cx + (to_cx - from_cx) * d;
+      let cy = from_cy + (to_cy - from_cy) * d;
+      el.left(px(cx - len * 0.5))
+        .top(px(cy - 0.5))
+        .w(px(len))
+        .bg(rgba(with_alpha(palette.accent, alpha as u8)))
+    });
+
+  let v_line = div()
+    .absolute()
+    .left(px(from_cx - 0.5))
+    .top(px(from_cy - len_from * 0.5))
+    .w(px(1.0))
+    .h(px(len_from))
+    .bg(cross_color)
+    .with_animation("trans-cross-v", morph_anim(), move |el, d| {
+      let len = len_from + (len_to - len_from) * d;
+      let alpha = cross_from as f32 + (cross_to as f32 - cross_from as f32) * d;
+      let cx = from_cx + (to_cx - from_cx) * d;
+      let cy = from_cy + (to_cy - from_cy) * d;
+      el.left(px(cx - 0.5))
+        .top(px(cy - len * 0.5))
+        .h(px(len))
+        .bg(rgba(with_alpha(palette.accent, alpha as u8)))
+    });
+
+  let (side_from, side_to) = (from_r * 2.0, to_r * 2.0);
+  let sweep = canvas(
+    |_, _, _| (),
+    move |bounds, _, window, _| {
+      let cx = f32::from(bounds.origin.x) + f32::from(bounds.size.width) * 0.5;
+      let cy = f32::from(bounds.origin.y) + f32::from(bounds.size.height) * 0.5;
+      let r = f32::from(bounds.size.width).min(f32::from(bounds.size.height)) * 0.5;
+      if r <= 0.0 {
+        return;
+      }
+      paint_radar_sweep(window, cx, cy, r, sweep_angle, sweep_color);
+    },
+  )
+  .absolute()
+  .left(px(from_cx - side_from * 0.5))
+  .top(px(from_cy - side_from * 0.5))
+  .w(px(side_from))
+  .h(px(side_from))
+  .with_animation("trans-sweep", morph_anim(), move |el, d| {
+    let side = side_from + (side_to - side_from) * d;
+    let cx = from_cx + (to_cx - from_cx) * d;
+    let cy = from_cy + (to_cy - from_cy) * d;
+    let opacity = if to_game {
+      (1.0 - (d - 0.6) / 0.4).clamp(0.0, 1.0)
+    } else {
+      (d / 0.4).clamp(0.0, 1.0)
+    };
+    el.left(px(cx - side * 0.5))
+      .top(px(cy - side * 0.5))
+      .w(px(side))
+      .h(px(side))
+      .opacity(opacity)
+  });
+
+  layer
+    .child(h_line)
+    .child(v_line)
+    .child(sweep)
+    .into_any_element()
+}
+
+fn morph_anim() -> Animation {
+  Animation::new(MORPH_DURATION).with_easing(ease_in_out)
+}
+
+fn paint_radar_sweep(window: &mut Window, cx: f32, cy: f32, r: f32, angle: f32, color: Hsla) {
+  let mut path = PathBuilder::fill();
+  path.move_to(point(px(cx), px(cy)));
+  let steps = 24;
+  for i in 0..=steps {
+    let a = angle + (i as f32 / steps as f32) * 0.65;
+    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+  }
+  path.close();
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
+  }
+}
+
+fn paint_ring(window: &mut Window, cx: f32, cy: f32, radius: f32, color: Hsla) {
+  let mut path = PathBuilder::stroke(px(1.0));
+  let steps = 40;
+  for i in 0..=steps {
+    let angle = i as f32 / steps as f32 * std::f32::consts::TAU;
+    let x = (cx + radius * angle.cos()).round();
+    let y = (cy + radius * angle.sin()).round();
+    if i == 0 {
+      path.move_to(point(px(x), px(y)));
+    } else {
+      path.line_to(point(px(x), px(y)));
+    }
+  }
+  if let Ok(path) = path.build() {
+    window.paint_path(path, color);
+  }
+}
+
 pub(super) fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement {
   let label = crate::app::mission_attempts(mission);
-  let segments = mission.config().attempt_budget.map(|budget| {
-    let count = budget.min(20);
-    let remaining = mission.attempts_remaining().unwrap_or(0);
-    let filled = remaining.saturating_mul(count).div_ceil(budget);
-    div()
-      .flex()
-      .flex_1()
-      .gap(px(2.0))
-      .children((0..count).map(|index| {
-        div()
-          .flex_1()
-          .h(px(8.0))
-          .rounded(px(2.0))
-          .bg(if index < filled {
-            rgb(palette.accent)
-          } else {
-            rgb(palette.muted).opacity(0.35)
-          })
-      }))
-  });
-  div()
+  let (count, filled) = match (
+    mission.config().attempt_budget,
+    mission.attempts_remaining(),
+  ) {
+    (Some(budget), Some(remaining)) => {
+      let count = budget.min(20);
+      (count, remaining.saturating_mul(count).div_ceil(budget))
+    }
+    _ => (20, 20),
+  };
+  let segments = meter_segments(count, filled, palette);
+  let clock = mission
+    .clock_seconds(Instant::now())
+    .map(|seconds| clock_compact(Duration::from_secs(seconds), palette));
+  let mut row = div()
     .w_full()
     .flex()
     .items_center()
     .justify_between()
     .gap(px(8.0))
-    .font_family(super::MONO_FONT)
     .text_sm()
     .text_color(rgb(palette.foreground))
     .child(t!("play.guesses").to_string())
-    .children(segments)
-    .child(label)
-    .into_any_element()
+    .child(segments)
+    .child(label);
+  if let Some(clock) = clock {
+    row = row.child(clock);
+  }
+  row.into_any_element()
+}
+
+pub(super) fn meter_segments(count: usize, filled: usize, palette: GuiPalette) -> gpui_kit::Div {
+  div()
+    .flex()
+    .flex_1()
+    .gap(px(2.0))
+    .children((0..count).map(|index| {
+      div()
+        .flex_1()
+        .h(px(8.0))
+        .rounded(px(2.0))
+        .bg(if index < filled {
+          rgb(palette.accent)
+        } else {
+          rgb(palette.muted).opacity(0.35)
+        })
+    }))
 }
 
 pub(super) fn register_font(cx: &mut gpui_kit::App) {
-  let _ = cx
+  if cx
     .text_system()
     .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
       "../../assets/neboshchyt/fonts/NeboshchytPixel-Regular.ttf"
-    ))]);
+    ))])
+    .is_ok()
+  {
+    gpui_kit::component::Theme::update(cx, |theme| {
+      theme.font_family = "Neboshchyt Pixel".into();
+      theme.mono_font_family = theme.font_family.clone();
+    });
+  }
+}
+
+const SPLASH_LOGO: f32 = 142.0;
+pub(super) const MENU_LOGO: f32 = 94.0;
+const BRAND_GAP: f32 = 12.0;
+const BRAND_TITLE_HEIGHT: f32 = 44.0;
+const LOADING_GAP: f32 = 18.0;
+const LOADING_HEIGHT: f32 = 7.0;
+pub(super) const MENU_TOP: f32 = 12.0;
+pub(super) const MENU_BRAND_TOP: f32 = 14.0;
+
+// The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
+const LOGO_RING_RATIO: f32 = 100.0 / 256.0;
+
+pub(super) fn menu_logo_slot(width: f32) -> (f32, f32, f32) {
+  (
+    width * 0.5,
+    MENU_TOP + MENU_BRAND_TOP + MENU_LOGO * 0.5,
+    MENU_LOGO * LOGO_RING_RATIO,
+  )
 }
 
 pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
+  brand_at_size(palette, if splash { SPLASH_LOGO } else { MENU_LOGO })
+}
+
+fn brand_at_size(palette: GuiPalette, logo_size: f32) -> AnyElement {
   static DARK: Sprite = OnceLock::new();
   static LIGHT: Sprite = OnceLock::new();
   let mark = if palette.background < 0x808080 {
@@ -374,66 +654,239 @@ pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
       include_bytes!("../../assets/neboshchyt/branding/radar_light.png"),
     )
   };
-  let logo_size = if splash { 142.0 } else { 94.0 };
   div()
     .flex()
     .flex_col()
     .items_center()
     .justify_center()
-    .gap(px(12.0))
+    .gap(px(BRAND_GAP))
     .children(mark.map(|image| image.size(px(logo_size))))
     .child(
       div()
         .font_family("Neboshchyt Pixel")
         .text_size(px(36.0))
+        .line_height(px(BRAND_TITLE_HEIGHT))
         .text_color(rgb(palette.foreground))
-        .child(t!("menu.brand").to_string()),
+        .child(crate::i18n::app_name()),
     )
     .into_any_element()
 }
 
-fn skyline(palette: GuiPalette) -> Option<Img> {
-  static DARK: Sprite = OnceLock::new();
-  static LIGHT: Sprite = OnceLock::new();
-  if palette.background < 0x808080 {
-    sprite(
-      &DARK,
-      include_bytes!("../../assets/neboshchyt/branding/skyline_dark.png"),
-    )
-  } else {
-    sprite(
-      &LIGHT,
-      include_bytes!("../../assets/neboshchyt/branding/skyline_light.png"),
-    )
+pub(super) const CITY_LIGHT_DURATION: Duration = Duration::from_millis(1300);
+
+// City silhouette traced from docs/design/final/01_home.png, shared by Splash and Home.
+// Rectangles are in reference pixels; the last tuple value selects the recessed tone.
+type CityRect = (u16, u16, u16, u16, bool);
+
+const CITY_BUILDINGS: [CityRect; 25] = [
+  (0, 58, 16, 83, false),
+  (17, 63, 26, 83, false),
+  (27, 50, 51, 83, false),
+  (52, 58, 58, 83, false),
+  (60, 38, 93, 83, false),
+  (70, 34, 83, 83, false),
+  (94, 58, 99, 83, false),
+  (100, 50, 122, 83, false),
+  (123, 58, 143, 83, false),
+  (144, 65, 164, 83, false),
+  (165, 58, 177, 83, false),
+  (178, 50, 192, 83, false),
+  (193, 41, 230, 83, false),
+  (231, 50, 245, 83, false),
+  (246, 59, 272, 83, false),
+  (273, 52, 295, 83, false),
+  (296, 39, 324, 83, false),
+  (325, 45, 330, 83, false),
+  (331, 23, 352, 83, false),
+  (346, 17, 352, 83, false),
+  (353, 25, 356, 83, false),
+  (357, 26, 364, 83, false),
+  (365, 45, 394, 83, false),
+  (395, 58, 407, 83, false),
+  (408, 53, 427, 83, false),
+];
+
+#[derive(Clone, Copy)]
+enum WindowTint {
+  Warm,
+  Accent,
+  Dim,
+}
+
+#[derive(Clone, Copy)]
+struct CityWindow {
+  x: u16,
+  y: u16,
+  size: u16,
+  tint: WindowTint,
+  delay_ms: u16,
+}
+
+const fn window(x: u16, y: u16, size: u16, tint: WindowTint, delay_ms: u16) -> CityWindow {
+  CityWindow {
+    x,
+    y,
+    size,
+    tint,
+    delay_ms,
   }
 }
 
-pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32) -> AnyElement {
-  let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
-  let sweep = elapsed.map(|time| {
-    gpui_kit::canvas(
-      |_, _, _| (),
-      move |bounds, _, window, _| {
-        let center = bounds.center();
-        let angle = time.as_secs_f32() * std::f32::consts::TAU / 0.7;
-        let mut path = PathBuilder::fill();
-        path.move_to(center);
-        for i in 0..=8 {
-          let a = angle - i as f32 * 0.05;
-          path.line_to(center + point(px(65.0 * a.cos()), px(65.0 * a.sin())));
-        }
-        path.close();
-        if let Ok(path) = path.build() {
-          window.paint_path(path, rgb(palette.accent).opacity(0.25));
-        }
-      },
-    )
+const fn dim_window(x: u16, y: u16, size: u16) -> CityWindow {
+  window(x, y, size, WindowTint::Dim, 0)
+}
+
+const CITY_WINDOWS: [CityWindow; 10] = [
+  window(69, 50, 6, WindowTint::Accent, 150),
+  window(81, 61, 6, WindowTint::Accent, 430),
+  window(339, 34, 6, WindowTint::Warm, 760),
+  window(350, 42, 6, WindowTint::Warm, 1120),
+  dim_window(40, 62, 6),
+  dim_window(110, 61, 6),
+  dim_window(219, 57, 6),
+  dim_window(311, 56, 6),
+  dim_window(350, 52, 6),
+  dim_window(378, 56, 6),
+];
+
+#[derive(Clone, Copy)]
+struct CityLayout {
+  width: f32,
+  height: f32,
+  buildings: &'static [CityRect],
+  windows: &'static [CityWindow],
+}
+
+const CITY_LAYOUT: CityLayout = CityLayout {
+  width: 428.0,
+  height: 84.0,
+  buildings: &CITY_BUILDINGS,
+  windows: &CITY_WINDOWS,
+};
+
+fn window_lit(window: CityWindow, elapsed: Option<Duration>) -> bool {
+  match window.tint {
+    WindowTint::Dim => false,
+    _ => elapsed.is_none_or(|elapsed| elapsed >= Duration::from_millis(window.delay_ms.into())),
+  }
+}
+
+fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
+  let amount = amount.clamp(0.0, 1.0);
+  let channel = |shift: u32| {
+    let from = ((toward >> shift) & 0xff) as f32;
+    let to = ((color >> shift) & 0xff) as f32;
+    ((from + (to - from) * amount).round() as u32) << shift
+  };
+  channel(16) | channel(8) | channel(0)
+}
+
+pub(super) fn splash_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
+  city(palette, CITY_LAYOUT, elapsed, 1.0)
+}
+
+pub(super) fn home_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
+  city(palette, CITY_LAYOUT, elapsed, 0.5)
+}
+
+fn city(
+  palette: GuiPalette,
+  layout: CityLayout,
+  elapsed: Option<Duration>,
+  base_opacity: f32,
+) -> AnyElement {
+  let base_opacity = base_opacity.clamp(0.0, 1.0);
+  let tones = if palette.background < 0x808080 {
+    [0x203A48, 0x142838]
+  } else {
+    [0x93B4BE, 0xB6CBD6]
+  };
+  let tones = tones.map(|color| blend_toward(color, palette.background, base_opacity));
+  let dim = blend_toward(palette.accent, tones[0], 0.15 + 0.15 * (1.0 - base_opacity));
+  let width = layout.width;
+  let height = layout.height;
+  let buildings = layout.buildings;
+  let windows = layout.windows;
+  canvas(
+    |_, _, _| (),
+    move |bounds, _, window, _| {
+      let origin_x = f32::from(bounds.origin.x);
+      let origin_y = f32::from(bounds.origin.y);
+      let scale_x = f32::from(bounds.size.width) / width;
+      let scale_y = f32::from(bounds.size.height) / height;
+      let mut paint = |x: f32, y: f32, rect_width: f32, rect_height: f32, color| {
+        window.paint_quad(fill(
+          Bounds {
+            origin: point(px(origin_x + x * scale_x), px(origin_y + y * scale_y)),
+            size: size(px(rect_width * scale_x), px(rect_height * scale_y)),
+          },
+          color,
+        ));
+      };
+      for &(x0, y0, x1, y1, recessed) in buildings {
+        paint(
+          f32::from(x0),
+          f32::from(y0),
+          f32::from(x1 - x0 + 1),
+          f32::from(y1 - y0 + 1),
+          rgb(tones[usize::from(recessed)]),
+        );
+      }
+      for &window_slot in windows {
+        let color = if window_lit(window_slot, elapsed) {
+          match window_slot.tint {
+            WindowTint::Warm => palette.warm,
+            WindowTint::Accent => palette.accent,
+            WindowTint::Dim => dim,
+          }
+        } else {
+          dim
+        };
+        let window_size = f32::from(window_slot.size);
+        paint(
+          f32::from(window_slot.x),
+          f32::from(window_slot.y),
+          window_size,
+          window_size,
+          rgb(color),
+        );
+      }
+    },
+  )
+  .w_full()
+  .aspect_ratio(width / height)
+  .into_any_element()
+}
+
+pub(super) fn flying_brand(palette: GuiPalette, progress: f32) -> AnyElement {
+  let remaining = 1.0 - progress;
+  let splash_height = SPLASH_LOGO + BRAND_GAP + BRAND_TITLE_HEIGHT + LOADING_GAP + LOADING_HEIGHT;
+  div()
     .absolute()
-    .top_0()
-    .left_0()
+    .top(gpui_kit::relative(0.5 * remaining))
+    .mt(px(
+      (MENU_TOP + MENU_BRAND_TOP) * progress - splash_height * 0.5 * remaining,
+    ))
     .w_full()
-    .h(px(142.0))
-  });
+    .flex()
+    .justify_center()
+    .child(brand_at_size(
+      palette,
+      MENU_LOGO + (SPLASH_LOGO - MENU_LOGO) * remaining,
+    ))
+    .into_any_element()
+}
+
+pub(super) fn splash(
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  bottom: f32,
+  flying: bool,
+  reduced_motion: bool,
+) -> AnyElement {
+  let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
+  let city_elapsed = (!reduced_motion).then(|| elapsed.unwrap_or(Duration::ZERO));
+
   div()
     .relative()
     .flex_1()
@@ -443,8 +896,8 @@ pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32
     .flex()
     .items_center()
     .justify_center()
-    .children(skyline(palette).map(|image| {
-      image
+    .child(
+      div()
         .absolute()
         .bottom(px(bottom))
         .left_0()
@@ -452,24 +905,20 @@ pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32
         .mx_auto()
         .w_full()
         .max_w(px(430.0))
-        .h(px(108.0))
-        .opacity(0.48)
-    }))
+        .child(splash_city(palette, city_elapsed)),
+    )
     .child(
       div()
         .relative()
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(18.0))
+        .gap(px(LOADING_GAP))
         .child(
           div()
-            .opacity(elapsed.map_or(1.0, |time| {
-              0.85 + 0.15 * (time.as_secs_f32() / 0.2).min(1.0)
-            }))
+            .opacity(if flying { 0.0 } else { 1.0 })
             .child(brand(palette, true)),
         )
-        .children(sweep)
         .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
           let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
             0 => 1.0,
@@ -479,10 +928,72 @@ pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32
           });
           div()
             .w(px(12.0))
-            .h(px(7.0))
+            .h(px(LOADING_HEIGHT))
             .rounded(px(2.0))
             .bg(rgb(palette.accent).opacity(opacity))
         }))),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn lit_count(windows: &[CityWindow], elapsed: Option<Duration>) -> usize {
+    windows
+      .iter()
+      .filter(|window| window_lit(**window, elapsed))
+      .count()
+  }
+
+  #[test]
+  fn city_windows_light_progressively() {
+    let count = |ms| lit_count(&CITY_WINDOWS, Some(Duration::from_millis(ms)));
+    assert_eq!(count(0), 0);
+    assert_eq!(count(150), 1);
+    assert_eq!(count(430), 2);
+    assert_eq!(count(760), 3);
+    assert_eq!(count(1120), 4);
+    assert_eq!(lit_count(&CITY_WINDOWS, None), 4);
+    let mut previous = 0;
+    for step in 0..=CITY_LIGHT_DURATION.as_millis() / 50 {
+      let count = lit_count(&CITY_WINDOWS, Some(Duration::from_millis(step as u64 * 50)));
+      assert!(count >= previous);
+      previous = count;
+    }
+    assert_eq!(previous, 4);
+  }
+
+  #[test]
+  fn city_windows_sit_on_their_buildings() {
+    let layout = CITY_LAYOUT;
+    let width = layout.width as usize;
+    let height = layout.height as usize;
+    let mut grid = vec![false; width * height];
+    for &(x0, y0, x1, y1, _) in layout.buildings {
+      assert!(x0 <= x1 && x1 < layout.width as u16);
+      assert!(y0 <= y1 && y1 < layout.height as u16);
+      for y in y0..=y1 {
+        for x in x0..=x1 {
+          grid[y as usize * width + x as usize] = true;
+        }
+      }
+    }
+    for window in layout.windows {
+      for dy in 0..window.size {
+        for dx in 0..window.size {
+          let x = (window.x + dx) as usize;
+          let y = (window.y + dy) as usize;
+          assert!(x < width && y < height);
+          assert!(
+            grid[y * width + x],
+            "window {},{} is outside the city silhouette",
+            window.x,
+            window.y
+          );
+        }
+      }
+    }
+  }
 }

@@ -1,16 +1,19 @@
 use gpui::{App, Image, ImageFormat, ImageSource, RenderImage, SharedString, SvgRenderer, img};
 use gpui_kit::component::{
-  FocusableExt, IndexPath, Sizable, Size,
+  Disableable, FocusableExt, IndexPath, Sizable, Size,
   button::{Button, ButtonCustomVariant, ButtonVariants},
   menu::{DropdownMenu, PopupMenuItem},
   select::{Select, SelectEvent, SelectItem, SelectState},
 };
 use std::sync::{Arc, OnceLock};
+#[cfg(test)]
+use std::time::Duration;
+use std::time::Instant;
 
 use super::*;
 use crate::game::mission::Movement;
 use crate::gui_theme::on_fill_color;
-use crate::gui_theme::{MissionIcon, mission_icon};
+use crate::gui_theme::{MissionIcon, SWITCH_DURATION, SwitchMotion, mission_icon};
 use crate::i18n::language_option_label;
 
 #[derive(Clone)]
@@ -57,7 +60,8 @@ impl LanguageOption {
 
 fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
   // Mobile font stacks don't consistently render flag emoji or the globe.
-  static ICONS: [OnceLock<Arc<RenderImage>>; 5] = [const { OnceLock::new() }; 5];
+  static ICONS: [OnceLock<Arc<RenderImage>>; Lang::ALL.len() + 1] =
+    [const { OnceLock::new() }; Lang::ALL.len() + 1];
   let (index, shapes) = match language {
     None => (
       0,
@@ -78,6 +82,10 @@ fn language_icon(language: Option<Lang>) -> Arc<RenderImage> {
     Some(Lang::Es) => (
       4,
       r##"<path fill="#AA151B" d="M0 4h24v16H0z"/><path fill="#F1BF00" d="M0 8h24v8H0z"/>"##,
+    ),
+    Some(Lang::Pl) => (
+      5,
+      r##"<path fill="white" d="M0 4h24v8H0z"/><path fill="#DC143C" d="M0 12h24v8H0z"/>"##,
     ),
   };
   ICONS[index]
@@ -205,16 +213,15 @@ impl MobileGuessGameSonar {
             .child(t!(key).to_string()),
         )
     };
-    let appearance_switcher = div()
-      .w_full()
-      .flex()
-      .items_center()
-      .p(px(2.0))
-      .rounded(px(12.0))
-      .border_1()
-      .border_color(rgba(border_strong(palette.muted)))
-      .bg(rgb(palette.surface))
-      .children(APPEARANCE_OPTIONS.map(|(appearance, key)| {
+    let appearance_index = APPEARANCE_OPTIONS
+      .iter()
+      .position(|(appearance, _)| *appearance == self.app.settings.appearance)
+      .unwrap_or_default();
+    let appearance_switcher = AppearanceSwitcher {
+      target: appearance_index as f32 / 2.0,
+      reduced_motion: self.app.settings.reduced_motion,
+      palette,
+      buttons: APPEARANCE_OPTIONS.map(|(appearance, key)| {
         let selected = self.app.settings.appearance == appearance;
         Button::new(key)
           .ghost()
@@ -226,20 +233,14 @@ impl MobileGuessGameSonar {
           .px(px(2.0))
           .rounded(px(10.0))
           .text_sm()
-          .bg(if selected {
-            rgba(with_alpha(palette.accent, 0xff))
-          } else {
-            rgba(0)
-          })
-          .text_color(rgb(if selected {
-            on_fill_color(palette.accent)
-          } else {
-            palette.foreground
-          }))
+          .bg(rgba(0))
+          .text_color(rgb(palette.foreground))
           .on_click(
             cx.listener(move |this, _, window, cx| this.set_appearance(appearance, window, cx)),
           )
-      }));
+          .into_any_element()
+      }),
+    };
     let theme_grid = div()
       .flex()
       .flex_col()
@@ -274,21 +275,68 @@ impl MobileGuessGameSonar {
               [
                 ("settings.ambient_sound", self.app.settings.ambient_sound),
                 ("settings.sound_effects", self.app.settings.audio_enabled),
+                ("settings.vibration", self.app.settings.vibration_enabled),
                 ("settings.reduced_motion", self.app.settings.reduced_motion),
               ]
               .map(|(id, enabled)| {
-                switch_row(id, t!(id).to_string(), enabled, palette, cx).on_click(cx.listener(
-                  move |this, _, _, cx| {
-                    match id {
-                      "settings.ambient_sound" => this.app.settings.ambient_sound = !enabled,
-                      "settings.sound_effects" => this.app.settings.audio_enabled = !enabled,
-                      _ => this.app.settings.reduced_motion = !enabled,
-                    }
-                    this.app.persist_settings();
-                    this.app.sync_audio();
-                    cx.notify();
+                use crate::audio::Availability;
+
+                let audio = matches!(id, "settings.ambient_sound" | "settings.sound_effects");
+                let music = id == "settings.ambient_sound";
+                let label = t!(id).to_string();
+                let suffix = match self.app.audio_availability() {
+                  Availability::Unavailable if audio => Some("settings.audio_unavailable"),
+                  _ => None,
+                };
+                let switch_label =
+                  suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+                let toggle = switch_row(
+                  id,
+                  if audio {
+                    String::new()
+                  } else {
+                    switch_label.clone()
                   },
-                ))
+                  enabled && suffix.is_none(),
+                  palette,
+                  Some(self.app.settings.reduced_motion),
+                  cx,
+                )
+                .accessibility_label(switch_label.clone())
+                .disabled(suffix.is_some())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                  if audio {
+                    this.app.toggle_audio_setting(music);
+                  } else if id == "settings.vibration" {
+                    this.app.toggle_vibration_setting();
+                  } else {
+                    this.app.settings.reduced_motion = !enabled;
+                    this.app.persist_settings();
+                  }
+                  cx.notify();
+                }));
+
+                let row = div()
+                  .border_b_1()
+                  .border_color(rgba(border_strong(palette.muted)));
+                if audio {
+                  row
+                    .flex()
+                    .items_center()
+                    .py(px(6.0))
+                    .gap(px(8.0))
+                    .children(super::volume::volume_control(
+                      &self.volume_sliders[usize::from(!music)],
+                      switch_label,
+                      enabled,
+                      suffix.is_none(),
+                      palette,
+                      cx,
+                    ))
+                    .child(toggle.w(px(48.0)).flex_none())
+                } else {
+                  row.child(toggle)
+                }
               }),
             ),
           ),
@@ -322,23 +370,6 @@ impl MobileGuessGameSonar {
       .text_lg()
       .label(t!("custom.start").to_string())
       .on_click(cx.listener(|this, _, _, cx| this.start_custom_game(cx)));
-
-    let step_button = |id, symbol| {
-      div()
-        .id(id)
-        .size(px(44.0))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .rounded(px(10.0))
-        .bg(rgb(palette.surface))
-        .text_size(px(22.0))
-        .text_color(rgb(palette.accent))
-        .hover(|style| style.bg(rgba(accent_soft(palette.accent))))
-        .child(symbol)
-    };
 
     let movement_picker = {
       let app = cx.weak_entity();
@@ -379,6 +410,7 @@ impl MobileGuessGameSonar {
       CustomField::TimeLimit.label(),
       config.time_limit.is_some(),
       palette,
+      Some(self.app.settings.reduced_motion),
       cx,
     )
     .on_click(cx.listener(|this, _, _, cx| {
@@ -414,7 +446,14 @@ impl MobileGuessGameSonar {
               .enumerate()
               .map(|(index, field)| {
                 let step = |direction, id, symbol| {
-                  step_button((id, index), symbol).on_click(cx.listener(move |this, _, _, cx| {
+                  super::volume::step_button(
+                    (id, index),
+                    symbol,
+                    format!("{} {symbol}", field.label()),
+                    palette,
+                    cx,
+                  )
+                  .on_click(cx.listener(move |this, _, _, cx| {
                     this.app.step_custom(field, direction);
                     cx.notify();
                   }))
@@ -427,6 +466,8 @@ impl MobileGuessGameSonar {
                   .gap(px(8.0))
                   .min_h(px(58.0))
                   .when(wide, |row| row.flex_col().items_start())
+                  .border_b_1()
+                  .border_color(rgba(border_strong(palette.muted)))
                   .children(match field {
                     CustomField::TimeLimit => {
                       timer_switch.take().map(IntoElement::into_any_element)
@@ -490,7 +531,7 @@ pub(super) fn panel_back(id: &'static str, palette: GuiPalette) -> Button {
     .border_color(rgba(border_strong(palette.muted)))
     .text_color(rgb(palette.foreground))
     .accessibility_label(t!("common.back").to_string())
-    .child(mission_icon(MissionIcon::Back, 20.0).map_or_else(
+    .child(mission_icon(MissionIcon::Back, 20.0, palette).map_or_else(
       || div().child("←").into_any_element(),
       IntoElement::into_any_element,
     ))
@@ -546,11 +587,193 @@ pub(super) fn panel_heading(
     )
 }
 
+#[cfg(test)]
+#[test]
+fn arcade_switch_steps_reverses_and_stops_for_reduced_motion() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: 0.0,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  assert_eq!(motion.update(1.0, false, start, false), 0.0);
+  let halfway = start + Duration::from_millis(75);
+  assert_eq!(motion.update(1.0, false, halfway, false), 0.5);
+  assert_eq!(motion.update(0.0, false, halfway, false), 0.5);
+  assert_eq!(
+    motion.update(0.0, false, halfway + SWITCH_DURATION, false),
+    0.0
+  );
+  let restart = halfway + SWITCH_DURATION;
+  assert_eq!(motion.update(1.0, false, restart, false), 0.0);
+  assert_eq!(
+    motion.update(1.0, true, restart + Duration::from_millis(30), false),
+    1.0
+  );
+  assert_eq!(
+    motion.update(1.0, false, restart + Duration::from_millis(30), false),
+    1.0
+  );
+}
+
+#[cfg(test)]
+#[test]
+fn appearance_indicator_retargets_and_respects_reduced_motion() {
+  let start = Instant::now();
+  let mut motion = SwitchMotion {
+    target: 0.0,
+    from: 0.0,
+    started: start - SWITCH_DURATION,
+  };
+  assert_eq!(motion.update(1.0, false, start, true), 0.0);
+  let halfway = start + SWITCH_DURATION / 2;
+  assert_eq!(motion.update(1.0, false, halfway, true), 0.5);
+  assert_eq!(motion.update(0.0, false, halfway, true), 0.5);
+  assert_eq!(
+    motion.update(0.5, false, halfway + SWITCH_DURATION, true),
+    0.0
+  );
+  assert_eq!(
+    motion.update(0.5, false, halfway + SWITCH_DURATION * 2, true),
+    0.5
+  );
+  assert_eq!(
+    motion.update(1.0, true, halfway + SWITCH_DURATION * 2, true),
+    1.0
+  );
+  assert_eq!(
+    motion.update(1.0, false, halfway + SWITCH_DURATION * 2, true),
+    1.0
+  );
+}
+
+#[derive(IntoElement)]
+struct AppearanceSwitcher {
+  target: f32,
+  reduced_motion: bool,
+  palette: GuiPalette,
+  buttons: [gpui::AnyElement; 3],
+}
+
+impl gpui::RenderOnce for AppearanceSwitcher {
+  fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let now = Instant::now();
+    let state = window.use_keyed_state("appearance-switcher", cx, |_, _| SwitchMotion {
+      target: self.target,
+      from: self.target,
+      started: now - SWITCH_DURATION,
+    });
+    let reduced_motion = self.reduced_motion || cx.reduce_motion();
+    let position = state.update(cx, |state, _| {
+      state.update(self.target, reduced_motion, now, true)
+    });
+    if !reduced_motion && now.duration_since(state.read(cx).started) < SWITCH_DURATION {
+      window.request_animation_frame();
+    }
+    div()
+      .w_full()
+      .p(px(2.0))
+      .rounded(px(12.0))
+      .border_1()
+      .border_color(rgba(border_strong(self.palette.muted)))
+      .bg(rgb(self.palette.surface))
+      .child(
+        div()
+          .relative()
+          .flex()
+          .items_center()
+          .child(
+            div()
+              .absolute()
+              .left(gpui::relative(position * 2.0 / 3.0))
+              .w(gpui::relative(1.0 / 3.0))
+              .h(px(44.0))
+              .rounded(px(10.0))
+              .border_1()
+              .border_color(rgb(self.palette.accent)),
+          )
+          .children(self.buttons),
+      )
+  }
+}
+
+#[derive(IntoElement)]
+struct ArcadeSwitch {
+  id: &'static str,
+  enabled: bool,
+  reduced_motion: bool,
+  palette: GuiPalette,
+}
+
+impl gpui::RenderOnce for ArcadeSwitch {
+  fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    let now = Instant::now();
+    let state = window.use_keyed_state(
+      (gpui::ElementId::from("arcade-switch"), self.id),
+      cx,
+      |_, _| SwitchMotion {
+        target: if self.enabled { 1.0 } else { 0.0 },
+        from: if self.enabled { 1.0 } else { 0.0 },
+        started: now - SWITCH_DURATION,
+      },
+    );
+    let reduced_motion = self.reduced_motion || cx.reduce_motion();
+    let position = state.update(cx, |state, _| {
+      state.update(
+        if self.enabled { 1.0 } else { 0.0 },
+        reduced_motion,
+        now,
+        false,
+      )
+    });
+    if !reduced_motion && now.duration_since(state.read(cx).started) < SWITCH_DURATION {
+      window.request_animation_frame();
+    }
+    div()
+      .relative()
+      .flex_none()
+      .w(px(48.0))
+      .h(px(26.0))
+      .border_1()
+      .border_color(rgb(if self.enabled {
+        self.palette.accent
+      } else {
+        self.palette.muted
+      }))
+      .bg(rgb(if self.enabled {
+        self.palette.accent
+      } else {
+        self.palette.surface
+      }))
+      .child(
+        div()
+          .absolute()
+          .left(px(3.0 + 22.0 * position))
+          .top(px(3.0))
+          .w(px(20.0))
+          .h(px(18.0))
+          .bg(rgb(if self.enabled {
+            on_fill_color(self.palette.accent)
+          } else {
+            self.palette.muted
+          }))
+          .child(
+            div()
+              .mx(px(2.0))
+              .mt(px(2.0))
+              .h(px(2.0))
+              .bg(rgb(self.palette.foreground).opacity(0.45)),
+          ),
+      )
+  }
+}
+
 fn switch_row(
   id: &'static str,
   label: String,
   enabled: bool,
   palette: GuiPalette,
+  reduced_motion: Option<bool>,
   cx: &App,
 ) -> Button {
   let track = div()
@@ -588,8 +811,6 @@ fn switch_row(
     .px(px(0.0))
     .py(px(6.0))
     .rounded_none()
-    .border_b_1()
-    .border_color(rgba(border_strong(palette.muted)))
     .child(
       div()
         .w_full()
@@ -598,7 +819,17 @@ fn switch_row(
         .justify_between()
         .gap(px(8.0))
         .text_size(px(15.0))
-        .child(div().min_w(px(0.0)).child(label))
-        .child(track),
+        .when(!label.is_empty(), |row| {
+          row.child(div().min_w(px(0.0)).child(label))
+        })
+        .when_some(reduced_motion, |row, reduced_motion| {
+          row.child(ArcadeSwitch {
+            id,
+            enabled,
+            reduced_motion,
+            palette,
+          })
+        })
+        .when(reduced_motion.is_none(), |row| row.child(track)),
     )
 }

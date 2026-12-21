@@ -7,6 +7,47 @@ use gpui_kit::{
   point, px, rgb, rgba,
 };
 use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+pub(crate) const SWITCH_DURATION: Duration = Duration::from_millis(150);
+
+pub(crate) struct SwitchMotion {
+  pub(crate) target: f32,
+  pub(crate) from: f32,
+  pub(crate) started: Instant,
+}
+
+impl SwitchMotion {
+  fn position(&self, now: Instant, smooth: bool) -> f32 {
+    let progress = (now.duration_since(self.started).as_secs_f32() / SWITCH_DURATION.as_secs_f32())
+      .clamp(0.0, 1.0);
+    if smooth {
+      let eased = progress * progress * (3.0 - 2.0 * progress);
+      self.from + (self.target - self.from) * eased
+    } else {
+      ((self.from + (self.target - self.from) * progress) * 4.0).round() / 4.0
+    }
+  }
+
+  pub(crate) fn update(
+    &mut self,
+    target: f32,
+    reduced_motion: bool,
+    now: Instant,
+    smooth: bool,
+  ) -> f32 {
+    if reduced_motion {
+      self.target = target;
+      self.from = target;
+      self.started = now - SWITCH_DURATION;
+    } else if target != self.target {
+      self.from = self.position(now, smooth);
+      self.target = target;
+      self.started = now;
+    }
+    self.position(now, smooth)
+  }
+}
 
 #[derive(Clone, Copy)]
 pub enum StatEmoji {
@@ -64,23 +105,51 @@ pub enum MissionIcon {
   Patrol,
   Night,
   LastLine,
-  Trophy,
   Check,
-  Close,
+  #[allow(dead_code)] // Used by the mobile home screen.
+  Settings,
+  ChevronRight,
+  Sliders,
+  Stats,
+  Up,
+  Down,
+  StatWins,
+  StatLosses,
+  StatWinRate,
 }
 
-pub fn mission_icon(kind: MissionIcon, size: f32) -> Option<Img> {
-  static ICONS: [OnceLock<Option<Arc<RenderImage>>>; 8] = [const { OnceLock::new() }; 8];
-  let image = ICONS[kind as usize].get_or_init(|| {
+pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option<Img> {
+  const COUNT: usize = MissionIcon::StatWinRate as usize + 1;
+  static ICONS: [[OnceLock<Option<Arc<RenderImage>>>; COUNT]; 2] =
+    [const { [const { OnceLock::new() }; COUNT] }; 2];
+  let light = luminance(palette.background) >= 0.179;
+  let image = ICONS[usize::from(light)][kind as usize].get_or_init(|| {
+    macro_rules! icon {
+      ($name:literal) => {{
+        let dark: &[u8] = include_bytes!(concat!("../assets/neboshchyt/icons/", $name, ".png"));
+        if light {
+          include_bytes!(concat!("../assets/neboshchyt/icons/", $name, "_light.png"))
+        } else {
+          dark
+        }
+      }};
+    }
     let bytes: &[u8] = match kind {
-      MissionIcon::Back => include_bytes!("../assets/neboshchyt/icons/back.png"),
+      MissionIcon::Back => icon!("back"),
+      MissionIcon::Night => icon!("night"),
+      MissionIcon::LastLine => icon!("radar"),
+      MissionIcon::Check => icon!("check"),
+      MissionIcon::Settings => icon!("settings"),
+      MissionIcon::ChevronRight => icon!("chevron_right"),
+      MissionIcon::Sliders => icon!("sliders"),
+      MissionIcon::Stats => icon!("stats"),
+      MissionIcon::Up => icon!("up"),
+      MissionIcon::Down => icon!("down"),
+      MissionIcon::StatWins => icon!("stat_wins"),
+      MissionIcon::StatLosses => icon!("stat_losses"),
+      MissionIcon::StatWinRate => icon!("stat_win_rate"),
       MissionIcon::Training => include_bytes!("../assets/neboshchyt/icons/training.png"),
       MissionIcon::Patrol => include_bytes!("../assets/neboshchyt/icons/patrol.png"),
-      MissionIcon::Night => include_bytes!("../assets/neboshchyt/icons/night.png"),
-      MissionIcon::LastLine => include_bytes!("../assets/neboshchyt/icons/radar.png"),
-      MissionIcon::Trophy => include_bytes!("../assets/neboshchyt/icons/trophy.png"),
-      MissionIcon::Check => include_bytes!("../assets/neboshchyt/icons/check.png"),
-      MissionIcon::Close => include_bytes!("../assets/neboshchyt/icons/close.png"),
     };
     Image::from_bytes(ImageFormat::Png, bytes.to_vec())
       .to_image_data(SvgRenderer::new(Arc::new(())))
@@ -366,21 +435,28 @@ pub fn theme_preview(theme: ThemePref) -> impl IntoElement {
     }))
 }
 
-pub fn theme_radio(selected: bool, _palette: GuiPalette) -> impl IntoElement {
+pub fn theme_radio(selected: bool, palette: GuiPalette) -> impl IntoElement {
   div().flex_none().size(px(20.0)).children(
     selected
-      .then(|| mission_icon(MissionIcon::Check, 20.0))
+      .then(|| mission_icon(MissionIcon::Check, 20.0, palette))
       .flatten(),
   )
 }
 
 pub fn paint_circle_stroke(window: &mut Window, cx: f32, cy: f32, r: f32, width: f32, color: Hsla) {
   let mut path = PathBuilder::stroke(px(width));
-  path.move_to(point(px(cx + r), px(cy)));
-  let steps = 48;
-  for i in 1..=steps {
+  // Snapped to whole pixels and fewer steps so the echo reads as pixel art,
+  // not a smooth anti-aliased circle.
+  let steps = 32;
+  for i in 0..=steps {
     let a = i as f32 / steps as f32 * std::f32::consts::TAU;
-    path.line_to(point(px(cx + r * a.cos()), px(cy + r * a.sin())));
+    let x = (cx + r * a.cos()).round();
+    let y = (cy + r * a.sin()).round();
+    if i == 0 {
+      path.move_to(point(px(x), px(y)));
+    } else {
+      path.line_to(point(px(x), px(y)));
+    }
   }
   if let Ok(path) = path.build() {
     window.paint_path(path, color);

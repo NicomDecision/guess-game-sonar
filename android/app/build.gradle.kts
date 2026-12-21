@@ -10,11 +10,11 @@ val abis = (providers.gradleProperty("abi").orNull?.takeIf { it.isNotBlank() } ?
   .filter { it.isNotEmpty() }
 
 android {
-  namespace = "com.nicomua.guessgamesonar"
+  namespace = "ua.com.nicom.neboshchyt"
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "com.nicomua.guessgamesonar"
+    applicationId = "ua.com.nicom.neboshchyt"
     minSdk = 26
     targetSdk = 35
     versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orNull?.toIntOrNull() ?: 1

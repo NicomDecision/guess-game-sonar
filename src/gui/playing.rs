@@ -56,16 +56,14 @@ impl GuessGameSonarApp {
     };
     let radar = mission_assets::radar(
       mission,
-      mission_assets::radar_size(width),
+      self.playing_radar_slot(width).2,
       palette,
       movement_time,
       fx,
       progress,
+      self.app.feedback_visible(),
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
-    let clock = mission
-      .time_remaining(Instant::now())
-      .map(|time| mission_assets::clock(time, palette));
 
     let numberline_card = self.render_numberline(palette, state, progress);
     let candidates_panel = self.render_candidates_panel(palette, state, cx);
@@ -99,15 +97,6 @@ impl GuessGameSonarApp {
               .child(mode_pill)
               .child(radar)
               .child(attempts)
-              .children(clock)
-              .child(
-                div()
-                  .text_center()
-                  .font_family(MONO_FONT)
-                  .text_xs()
-                  .text_color(rgb(palette.muted))
-                  .child(crate::app::mission_feedback(mission)),
-              )
               .child(numberline_card)
               .child(candidates_panel),
           ),
@@ -129,15 +118,26 @@ impl GuessGameSonarApp {
       }
     }
 
+    let fade_duration = self.content_fade_duration();
     match fade {
       ScreenFade::None => page.into_any_element(),
       ScreenFade::Out => page
-        .with_animation("play-out", content_out_anim(), |el, d| el.opacity(1.0 - d))
+        .with_animation("play-out", content_out_anim_for(fade_duration), |el, d| {
+          el.opacity(1.0 - d)
+        })
         .into_any_element(),
       ScreenFade::In => page
-        .with_animation("play-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation("play-in", content_in_anim_for(fade_duration), |el, d| {
+          el.opacity(d)
+        })
         .into_any_element(),
     }
+  }
+
+  pub(super) fn playing_radar_slot(&self, width: f32) -> (f32, f32, f32) {
+    let size = mission_assets::radar_size(width);
+    let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + CONTENT_GAP + size * 0.5;
+    (width * 0.5, cy, size)
   }
 
   fn render_numberline(
@@ -153,6 +153,7 @@ impl GuessGameSonarApp {
     let dots: Vec<(f32, u32, bool)> = state
       .guesses
       .iter()
+      .take(RECENT_GUESS_LIMIT)
       .rev()
       .map(|&g| {
         let pos = state.track_pos(g);
@@ -241,7 +242,17 @@ impl GuessGameSonarApp {
           .child(t!("numberline.empty").to_string()),
       );
     } else {
-      for &g in state.guesses.iter().rev() {
+      if state.guesses.len() > RECENT_GUESS_LIMIT {
+        chip_numbers.push(None);
+        chips = chips.child(
+          div()
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(palette.muted))
+            .child("…"),
+        );
+      }
+      for &g in state.guesses.iter().take(RECENT_GUESS_LIMIT).rev() {
         chip_numbers.push(Some(g));
         let hidden = self.flight.as_ref().is_some_and(|f| f.number == g);
         let dir = state.direction_of(g);
@@ -262,7 +273,6 @@ impl GuessGameSonarApp {
               rgba(border_strong(palette.accent))
             })
             .bg(rgb(palette.surface))
-            .font_family(MONO_FONT)
             .text_xs()
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(color))
@@ -295,7 +305,6 @@ impl GuessGameSonarApp {
           .flex()
           .items_center()
           .justify_between()
-          .font_family(MONO_FONT)
           .text_xs()
           .child(
             div()
@@ -332,7 +341,6 @@ impl GuessGameSonarApp {
               .w_full()
               .flex()
               .justify_between()
-              .font_family(MONO_FONT)
               .text_size(px(11.0))
               .text_color(rgb(palette.muted))
               .child(state.min.to_string())
@@ -424,9 +432,14 @@ impl GuessGameSonarApp {
                 .position(|n| *n == number)
                 .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
             };
+            let repeated = this
+              .app
+              .mission()
+              .is_some_and(|mission| mission.round().guesses.contains(&number));
             let accepted = this.guess(number, window, cx);
             if let Some(from) = from
               && accepted
+              && !repeated
               && this.app.accepts_guesses()
               && !(cx.reduce_motion() || this.app.settings.reduced_motion)
             {
@@ -483,7 +496,6 @@ impl GuessGameSonarApp {
       .items_center()
       .justify_center()
       .overflow_hidden()
-      .font_family(MONO_FONT)
       .text_base()
       .font_weight(FontWeight::EXTRA_BOLD)
       .text_color(rgb(palette.foreground))

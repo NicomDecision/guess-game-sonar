@@ -53,6 +53,19 @@ jobs:
         working-directory: ${{ matrix.directory }}
         run: ${{ matrix.command }}
 
+  android:
+    name: Android native build, APK and Java tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-android
+      - name: Assemble debug APK and run Java unit tests
+        working-directory: android
+        run: ./gradlew --build-cache -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 :app:assembleDebug :app:testDebugUnitTest
+
   check-ios-linux:
     name: iOS Rust cross-check
     runs-on: ubuntu-24.04
