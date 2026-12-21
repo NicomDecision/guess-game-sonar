@@ -30,9 +30,9 @@ impl MobileGuessGameSonar {
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
     let status = if won { palette.win } else { palette.hot };
-    let score = if won { palette.win } else { palette.warm };
+    let score = status;
     let border = rgba(border_strong(palette.accent));
-    let button_fill = if won { palette.win } else { palette.warm };
+    let button_fill = status;
     let reason = match mission.phase() {
       Phase::Finished(Outcome::TimeExpired) => Some(t!("mission.time_expired").to_string()),
       Phase::Finished(Outcome::AttemptsExhausted) => {
@@ -139,7 +139,7 @@ impl MobileGuessGameSonar {
                   .items_center()
                   .gap(px(10.0))
                   .child(div().flex_1().h(px(1.0)).bg(border))
-                  .children(mission_icon(MissionIcon::LastLine, 24.0))
+                  .children(mission_icon(MissionIcon::LastLine, 24.0, palette))
                   .child(div().flex_1().h(px(1.0)).bg(border)),
               )
               .child(result_rating(mission))
@@ -265,7 +265,6 @@ impl MobileGuessGameSonar {
           .text_color(rgb(palette.foreground))
           .child(
             div()
-              .font_family(MONO_FONT)
               .font_weight(FontWeight::BOLD)
               .child(t!("stats.reset_title").to_string()),
           )

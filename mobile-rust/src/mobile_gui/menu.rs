@@ -1,30 +1,7 @@
 use super::*;
 use crate::game::mission::MissionConfig;
 use crate::gui_theme::{MissionIcon, mission_icon};
-
-macro_rules! menu_png {
-  ($path:literal) => {{
-    use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer, img};
-    use std::sync::{Arc, OnceLock};
-    static IMAGE: OnceLock<Option<Arc<RenderImage>>> = OnceLock::new();
-    IMAGE
-      .get_or_init(|| {
-        Image::from_bytes(
-          ImageFormat::Png,
-          include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/assets/neboshchyt/",
-            $path
-          ))
-          .to_vec(),
-        )
-        .to_image_data(SvgRenderer::new(Arc::new(())))
-        .ok()
-      })
-      .as_ref()
-      .map(|image| img(image.clone()))
-  }};
-}
+use std::time::Duration;
 
 impl MobileGuessGameSonar {
   pub(super) fn render_menu(
@@ -33,8 +10,16 @@ impl MobileGuessGameSonar {
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> gpui::AnyElement {
+    let intro = if matches!(self.app.screen, Screen::Splash) {
+      self.app.transition.as_ref()
+    } else {
+      None
+    };
+    let reveal = |index| intro.map_or((1.0, 1.0), |transition| transition.splash_reveal(index));
+    let (_, footer_opacity) = reveal(3);
     let gear = div()
       .id("home-settings")
+      .opacity(reveal(0).1)
       .absolute()
       .top_0()
       .right_0()
@@ -47,14 +32,15 @@ impl MobileGuessGameSonar {
       .rounded(px(12.0))
       .cursor_pointer()
       .hover(|s| s.border_color(rgb(palette.accent)))
-      .children(menu_png!("icons/settings.png").map(|icon| icon.size(px(26.0))))
+      .children(mission_icon(MissionIcon::Settings, 26.0, palette))
       .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
 
-    let skyline = if palette.background < 0x808080 {
-      menu_png!("branding/skyline_dark.png")
-    } else {
-      menu_png!("branding/skyline_light.png")
-    };
+    let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    let city_elapsed = (!reduced_motion).then(|| {
+      self
+        .menu_frame
+        .map_or(Duration::ZERO, |frame| frame.elapsed())
+    });
     let mut content = div()
       .w_full()
       .max_w(px(398.0))
@@ -66,20 +52,31 @@ impl MobileGuessGameSonar {
         div()
           .relative()
           .min_h(px(246.0))
-          .pt(px(14.0))
+          .pt(px(mission_assets::MENU_BRAND_TOP))
           .pb(px(68.0))
           .flex()
           .flex_col()
           .items_center()
-          .children(skyline.map(|image| {
-            image
+          .child(
+            div()
               .absolute()
               .bottom_0()
-              .w_full()
-              .h(px(76.0))
-              .opacity(0.5)
-          }))
-          .child(mission_assets::brand(palette, false))
+              .left_0()
+              .right_0()
+              .opacity(reveal(0).1)
+              .child(mission_assets::home_city(palette, city_elapsed)),
+          )
+          .child(
+            div()
+              .opacity(
+                if intro.is_some_and(|transition| transition.splash_flight() < 1.0) {
+                  0.0
+                } else {
+                  1.0
+                },
+              )
+              .child(mission_assets::brand(palette, false)),
+          )
           .child(gear),
       );
 
@@ -95,31 +92,81 @@ impl MobileGuessGameSonar {
       let attempts = config
         .attempt_budget
         .map_or_else(|| "∞".into(), |n| n.to_string());
+      let (stripe, opacity) = reveal(index);
       content = content.child(
         div()
-          .id(("mode", index))
           .relative()
-          .min_h(px(84.0))
-          .px(px(12.0))
-          .py(px(8.0))
-          .rounded(px(14.0))
-          .border_1()
-          .border_color(if selected {
-            rgb(accent)
-          } else {
-            rgba(border_strong(accent))
-          })
-          .bg(if selected {
-            rgba(accent_soft(accent))
-          } else {
-            rgb(palette.surface_elevated)
-          })
-          .hover(|s| s.border_color(rgb(accent)))
-          .flex()
-          .items_center()
-          .gap(px(12.0))
-          .cursor_pointer()
           .child(
+            div()
+              .opacity(opacity)
+              .id(("mode", index))
+              .relative()
+              .min_h(px(84.0))
+              .px(px(12.0))
+              .py(px(8.0))
+              .rounded(px(14.0))
+              .border_1()
+              .border_color(if selected {
+                rgb(accent)
+              } else {
+                rgba(border_strong(accent))
+              })
+              .bg(if selected {
+                rgba(accent_soft(accent))
+              } else {
+                rgb(palette.surface_elevated)
+              })
+              .hover(|s| s.border_color(rgb(accent)))
+              .flex()
+              .items_center()
+              .gap(px(12.0))
+              .cursor_pointer()
+              .child(
+                div()
+                  .absolute()
+                  .left_0()
+                  .top_0()
+                  .bottom_0()
+                  .w(px(6.0))
+                  .rounded(px(14.0))
+                  .bg(rgb(accent)),
+              )
+              .children(mission_icon(icon, 44.0, palette))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w_0()
+                  .text_size(px(15.0))
+                  .text_color(rgb(palette.muted))
+                  .child(
+                    div()
+                      .font_weight(FontWeight::BOLD)
+                      .text_size(px(18.0))
+                      .text_color(rgb(palette.foreground))
+                      .child(level.label()),
+                  )
+                  .child(format!(
+                    "{}: {}–{}",
+                    t!("play.range"),
+                    config.min,
+                    config.max
+                  ))
+                  .child(format!(
+                    "{}: {} · {}: {attempts}",
+                    t!("custom.target_count"),
+                    config.target_count,
+                    t!("play.guesses")
+                  )),
+              )
+              .children(mission_icon(MissionIcon::ChevronRight, 18.0, palette))
+              .on_click(cx.listener(move |this, _, _, cx| {
+                if matches!(this.app.screen, Screen::Splash) {
+                  this.finish_transition(cx);
+                }
+                this.start_game(level, cx);
+              })),
+          )
+          .children((stripe > 0.0 && opacity < 1.0).then(|| {
             div()
               .absolute()
               .left_0()
@@ -127,39 +174,9 @@ impl MobileGuessGameSonar {
               .bottom_0()
               .w(px(6.0))
               .rounded(px(14.0))
-              .bg(rgb(accent)),
-          )
-          .children(mission_icon(icon, 44.0))
-          .child(
-            div()
-              .flex_1()
-              .min_w_0()
-              .text_size(px(15.0))
-              .text_color(rgb(palette.muted))
-              .child(
-                div()
-                  .font_weight(FontWeight::BOLD)
-                  .text_size(px(18.0))
-                  .text_color(rgb(palette.foreground))
-                  .child(level.label()),
-              )
-              .child(format!(
-                "{}: {}–{}",
-                t!("play.range"),
-                config.min,
-                config.max
-              ))
-              .child(format!(
-                "{}: {} · {}: {attempts}",
-                t!("custom.target_count"),
-                config.target_count,
-                t!("play.guesses")
-              )),
-          )
-          .children(
-            menu_png!("icons/chevron_right.png").map(|icon| icon.size(px(18.0)).flex_none()),
-          )
-          .on_click(cx.listener(move |this, _, _, cx| this.start_game(level, cx))),
+              .bg(rgb(accent))
+              .opacity(stripe * (1.0 - opacity))
+          })),
       );
     }
 
@@ -186,6 +203,7 @@ impl MobileGuessGameSonar {
     };
     let content = content.child(
       div()
+        .opacity(footer_opacity)
         .grid()
         .grid_cols(2)
         .gap(px(12.0))
@@ -194,33 +212,47 @@ impl MobileGuessGameSonar {
           footer_button(
             "mobile-custom",
             t!("custom.title").to_string(),
-            menu_png!("icons/sliders.png"),
+            mission_icon(MissionIcon::Sliders, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, _, cx| {
-            this.app.open_custom_setup();
-            cx.notify();
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(cx);
+            }
+            if let Some(target) = this.app.custom_setup_target() {
+              this.begin_transition(target, cx);
+            }
           })),
         )
         .child(
           footer_button(
             "mobile-stats",
-            t!("stats.title").to_string(),
-            menu_png!("icons/stats.png"),
+            t!("menu.statistics").to_string(),
+            mission_icon(MissionIcon::Stats, 24.0, palette),
           )
           .on_click(cx.listener(|this, _, _, cx| {
+            if matches!(this.app.screen, Screen::Splash) {
+              this.finish_transition(cx);
+            }
             this.begin_transition(Screen::Stats, cx);
           })),
         ),
     );
+    let fade_duration = self.content_fade_duration();
     let content = match fade {
       ScreenFade::None => content.into_any_element(),
       ScreenFade::Out => content
-        .with_animation("menu-content-out", content_out_anim(), |el, d| {
-          el.opacity(1.0 - d)
-        })
+        .with_animation(
+          "menu-content-out",
+          content_out_anim_for(fade_duration),
+          |el, d| el.opacity(1.0 - d),
+        )
         .into_any_element(),
       ScreenFade::In => content
-        .with_animation("menu-content-in", content_in_anim(), |el, d| el.opacity(d))
+        .with_animation(
+          "menu-content-in",
+          content_in_anim_for(fade_duration),
+          |el, d| el.opacity(d),
+        )
         .into_any_element(),
     };
 
@@ -234,7 +266,7 @@ impl MobileGuessGameSonar {
       .flex_col()
       .items_center()
       .px(px(12.0))
-      .pt(px(12.0))
+      .pt(px(mission_assets::MENU_TOP))
       .pb(px(16.0 + bottom_inset()))
       .child(content)
       .into_any_element()

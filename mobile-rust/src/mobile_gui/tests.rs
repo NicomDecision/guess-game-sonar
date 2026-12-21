@@ -52,6 +52,166 @@ fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn all_twenty_candidates_fit_in_a_short_viewport(cx: &mut gpui::TestAppContext) {
+  use super::{Level, MobileGuessGameSonar};
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("short-gameplay");
+  let viewport = size(px(320.0), px(600.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let mut app = test_state(settings, stats);
+    app.start_game(Level::Medium, false);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(cx, |game, _, _| {
+      let buttons = game.candidate_bounds.borrow();
+      assert_eq!(buttons.len(), 20);
+      assert!(
+        buttons
+          .iter()
+          .all(|bounds| { bounds.size.height >= px(44.0) && bounds.bottom() <= viewport.height }),
+        "candidate bounds: {buttons:?}"
+      );
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+  use crate::gui_theme::GuiPalette;
+  use gpui::{VisualTestContext, px, rgb, size};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    gpui_kit::component::Theme::change(gpui_kit::component::ThemeMode::Light, None, cx);
+  });
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.start_game(Level::Easy, false);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+    let accent = rgb(GuiPalette::new(false).accent).into();
+    let segment_height = 8.0 * window.scale_factor();
+    let segments = window.painted_quads().into_iter().filter(|quad| {
+      quad.background.as_solid() == Some(accent)
+        && quad.bounds.size.height.0 == segment_height
+        && quad.bounds.size.width.0 > 0.0
+    });
+    assert_eq!(segments.count(), 20);
+  });
+}
+
+#[gpui::test]
+fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use crate::settings::Settings;
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("volume-sliders");
+  let window = cx.open_window(size(px(320.0), px(900.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), Some(stats));
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  VisualTestContext::from_window(*window, cx).update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(cx, |game, window, cx| {
+      let [music, effects] = game
+        .volume_sliders
+        .each_ref()
+        .map(|slider| slider.read(cx).bounds());
+      assert_eq!(music.left(), effects.left());
+      assert_eq!(music.right(), effects.right());
+      assert!(music.size.width <= px(110.0));
+      for (slider, value) in game.volume_sliders.iter().zip([0.0, 100.0]) {
+        let bounds = slider.read(cx).bounds();
+        assert!(bounds.size.width > px(0.0));
+        assert!(bounds.size.height >= px(44.0));
+        assert!(bounds.right() <= px(320.0));
+        slider.update(cx, |slider, cx| slider.set_value(value, window, cx));
+      }
+    })
+    .unwrap();
+  let saved = Settings::load(&settings);
+  assert_eq!((saved.music_volume, saved.effects_volume), (0, 100));
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn volume_bar_accepts_clicks(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, GuiPalette, Screen, volume};
+  use gpui::{
+    Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled, VisualTestContext,
+    Window, div, point, px, size,
+  };
+  use gpui_kit::base::slider::SliderState;
+
+  struct Fixture {
+    app: AppState,
+    sliders: [Entity<SliderState>; 2],
+  }
+  impl Render for Fixture {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+      div()
+        .w(px(300.0))
+        .flex()
+        .items_center()
+        .children(volume::volume_control(
+          &self.sliders[0],
+          "Music".into(),
+          true,
+          true,
+          GuiPalette::new(false),
+          cx,
+        ))
+    }
+  }
+
+  cx.update(gpui_kit::init);
+  let window = cx.open_window(size(px(320.0), px(100.0)), |_, cx| {
+    let app = AppState::with_paths(Screen::Settings, None, None);
+    Fixture {
+      sliders: volume::volume_sliders(&app, |this: &mut Fixture| &mut this.app, cx),
+      app,
+    }
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let bounds = window
+    .update(&mut visual, |game, _, cx| game.sliders[0].read(cx).bounds())
+    .unwrap();
+  let left = point(bounds.left() + px(1.0), bounds.center().y);
+  let right = point(bounds.right() - px(1.0), bounds.center().y);
+  visual.simulate_click(left, Modifiers::default());
+  assert_eq!(
+    window
+      .update(&mut visual, |game, _, _| game.app.settings.music_volume)
+      .unwrap(),
+    0
+  );
+  visual.simulate_click(right, Modifiers::default());
+  assert_eq!(
+    window
+      .update(&mut visual, |game, _, _| game.app.settings.music_volume)
+      .unwrap(),
+    100
+  );
+}
+
+#[gpui::test]
 fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestAppContext) {
   use super::{AppState, Lang, MobileGuessGameSonar, Screen};
   use crate::settings::Settings;
@@ -172,19 +332,122 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
   });
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    app.open_custom_setup();
+    let target = app.custom_setup_target().unwrap();
+    app.begin_transition(target, false);
     MobileGuessGameSonar::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
     let edge = window.scale_factor() * MIN_TOUCH_SIZE;
     let background: gpui::Hsla = rgb(GuiPalette::new(false).surface).into();
+
     let targets = window.painted_quads().into_iter().filter(|quad| {
       quad.background.as_solid() == Some(background)
         && quad.bounds.size.width.0 == edge
         && quad.bounds.size.height.0 == edge
     });
     assert_eq!(targets.count(), 2 * CustomField::ALL.len());
+  });
+}
+
+#[gpui::test]
+fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let mut app = AppState::with_paths(Screen::Splash, None, None);
+    app.settings.reduced_motion = true;
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    let _ = window.draw(cx);
+    assert!(matches!(game.read(cx).app.screen, Screen::Splash));
+    assert!(window.simulate_next_frame(cx) > 0);
+    let _ = window.draw(cx);
+    let game = game.read(cx);
+    assert!(matches!(game.app.screen, Screen::Menu { .. }));
+    assert!(game.app.transition.is_none());
+  });
+}
+
+#[gpui::test]
+fn actions_complete_active_transitions_before_running(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+
+  cx.update(gpui_kit::init);
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|_, cx| {
+    game.update(cx, |game, cx| {
+      game.begin_transition(Screen::Stats, cx);
+      game.show_menu(cx);
+      assert!(matches!(game.app.screen, Screen::Stats));
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Menu { .. }
+      ));
+
+      game.start_game(Level::Medium, cx);
+      assert!(matches!(
+        game.app.mission().unwrap().config().level,
+        Some(Level::Medium)
+      ));
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Playing
+      ));
+      game.finish_transition(cx);
+      game.app.mark_playing_frame(std::time::Instant::now());
+      let secret = game.app.mission().unwrap().round().secret;
+
+      game.open_settings(cx);
+      game.close_settings(cx);
+      assert!(matches!(
+        game.app.transition.as_ref().unwrap().target,
+        Screen::Playing
+      ));
+      assert!(game.guess(secret, cx));
+      assert_eq!(game.app.mission().unwrap().round().attempts, 1);
+
+      game.begin_transition(Screen::Playing, cx);
+      game.replay(cx);
+      assert_eq!(game.app.mission().unwrap().round().attempts, 0);
+    });
+  });
+}
+
+#[gpui::test]
+fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
+  cx: &mut gpui::TestAppContext,
+) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.begin_transition(Screen::Stats, cx);
+      assert!(game.app.transition.is_some());
+      game.app.settings.reduced_motion = true;
+    });
+    let _ = window.draw(cx);
+    let game = game.read(cx);
+    assert!(game.app.transition.is_none());
+    assert!(matches!(game.app.screen, Screen::Stats));
   });
 }
 
@@ -290,6 +553,46 @@ fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
     assert!(game.read(cx).palette_transition.is_none());
     game.update(cx, |game, cx| {
       game.set_theme(ThemePref::AbyssArctic, cx);
+      assert!(game.palette_transition.is_none());
+    });
+  });
+}
+
+#[gpui::test]
+fn appearance_palette_retargets_and_respects_app_reduced_motion(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, AppearancePref, MobileGuessGameSonar, PALETTE_DURATION, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+  use std::time::Instant;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    MobileGuessGameSonar::with_app(
+      AppState::with_paths(Screen::Settings, None, None),
+      window,
+      cx,
+    )
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.set_appearance(AppearancePref::Dark, window, cx);
+      let transition = game.palette_transition.as_mut().unwrap();
+      transition.started = Instant::now() - PALETTE_DURATION / 2;
+      let previous = super::PaletteTransition {
+        from: transition.from,
+        to: transition.to,
+        started: transition.started,
+      };
+      game.set_appearance(AppearancePref::Light, window, cx);
+      let retargeted = game.palette_transition.as_ref().unwrap();
+      assert_eq!(
+        retargeted.from.background,
+        previous.palette_at(retargeted.started).background
+      );
+      game.app.settings.reduced_motion = true;
+      game.set_appearance(AppearancePref::Dark, window, cx);
       assert!(game.palette_transition.is_none());
     });
   });

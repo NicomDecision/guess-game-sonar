@@ -2,11 +2,8 @@ use gpui_kit::component::{Icon, IconName};
 
 use super::*;
 
-// Brand wordmark; not a locale key, like `main::APP_NAME`.
-const WORDMARK: &str = "НЕБОЩИТ";
-
 impl GuessGameSonarApp {
-  pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> TitleBar {
+  pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> AnyElement {
     let mut actions = div()
       .flex()
       .items_center()
@@ -33,7 +30,7 @@ impl GuessGameSonarApp {
         .hover(|s| s.bg(rgba(accent_soft(palette.accent))))
     };
 
-    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
+    if !matches!(self.app.screen, Screen::Splash) {
       actions = actions.child(
         title_pill("settings-btn")
           .child(Icon::new(IconName::Settings).size(px(16.0)))
@@ -41,6 +38,32 @@ impl GuessGameSonarApp {
       );
     }
 
+    #[cfg(target_os = "macos")]
+    {
+      div()
+        .id("title-bar")
+        .flex()
+        .items_center()
+        .justify_between()
+        .h(px(34.0))
+        .flex_shrink_0()
+        .pl(px(80.0))
+        .border_b_1()
+        .border_color(rgba(border_subtle(palette.accent)))
+        .bg(rgb(palette.surface_elevated))
+        .text_color(rgb(palette.foreground))
+        .child(
+          div()
+            .font_family("Neboshchyt Pixel")
+            .text_sm()
+            .whitespace_nowrap()
+            .child(crate::i18n::app_name()),
+        )
+        .child(actions)
+        .into_any_element()
+    }
+
+    #[cfg(not(target_os = "macos"))]
     TitleBar::new()
       .bg(rgb(palette.surface_elevated))
       .border_color(rgba(border_subtle(palette.accent)))
@@ -51,10 +74,11 @@ impl GuessGameSonarApp {
             .font_family("Neboshchyt Pixel")
             .text_sm()
             .whitespace_nowrap()
-            .child(WORDMARK),
+            .child(crate::i18n::app_name()),
         ),
       )
       .child(actions)
+      .into_any_element()
   }
 
   pub(super) fn render_screen(
@@ -65,14 +89,17 @@ impl GuessGameSonarApp {
     fade: ScreenFade,
     cx: &mut Context<Self>,
   ) -> AnyElement {
+    let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
     match screen {
       Screen::Splash => mission_assets::splash(
         palette,
         self
           .splash_frame
-          .filter(|_| !(cx.reduce_motion() || self.app.settings.reduced_motion))
+          .filter(|_| !reduced_motion)
           .map(|frame| frame.elapsed()),
         0.0,
+        self.app.transition.is_some(),
+        reduced_motion,
       ),
       Screen::Menu { selected } => self.render_menu(palette, *selected, cx, fade),
       Screen::Playing => self.render_playing(width, palette, cx, fade),
@@ -89,6 +116,40 @@ impl GuessGameSonarApp {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> AnyElement {
+    if trans.is_morph(&self.app.screen) {
+      let to_game = matches!(trans.target, Screen::Playing);
+      let logo = mission_assets::menu_logo_slot(width);
+      let (game_cx, game_cy, game_size) = self.playing_radar_slot(width);
+      let game = (game_cx, game_cy, game_size * 0.5);
+      let (from, to) = if to_game { (logo, game) } else { (game, logo) };
+      let sweep_angle = (-std::f32::consts::FRAC_PI_4
+        + trans.started.elapsed().as_secs_f32() * 1.5)
+        % std::f32::consts::TAU;
+      let radar = mission_assets::radar_morph(palette, from, to, to_game, sweep_angle);
+      let source = self.render_screen(&self.app.screen, width, palette, ScreenFade::Out, cx);
+      let destination = self.render_screen(&trans.target, width, palette, ScreenFade::In, cx);
+      return div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .child(radar)
+        .child(source)
+        .child(
+          div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(destination),
+        )
+        .into_any_element();
+    }
     let splash = matches!(self.app.screen, Screen::Splash);
     let panel = trans.panel_motion(&self.app.screen);
     let layer = |screen: &Screen, incoming: bool, cx: &mut Context<Self>| {
@@ -109,9 +170,9 @@ impl GuessGameSonarApp {
         .flex_col()
         .child(self.render_screen(screen, width, palette, fade, cx));
       if splash {
-        let progress = trans.splash_fade();
+        let progress = trans.splash_flight();
         content
-          .opacity(if incoming { progress } else { 1.0 - progress })
+          .opacity(if incoming { 1.0 } else { 1.0 - progress })
           .into_any_element()
       } else if let Some((direction, progress)) = panel {
         let travel = direction * 14.0;
@@ -153,6 +214,10 @@ impl GuessGameSonarApp {
           .left_0()
           .size_full()
           .child(layer(&trans.target, true, cx)),
+      )
+      .children(
+        (splash && !trans.is_finished(&self.app.screen))
+          .then(|| mission_assets::flying_brand(palette, trans.splash_flight())),
       )
       .into_any_element()
   }

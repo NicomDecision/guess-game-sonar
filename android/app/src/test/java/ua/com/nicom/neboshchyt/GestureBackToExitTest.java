@@ -1,4 +1,4 @@
-package com.nicomua.guessgamesonar;
+package ua.com.nicom.neboshchyt;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;

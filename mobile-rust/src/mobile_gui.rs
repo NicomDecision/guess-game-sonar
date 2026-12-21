@@ -1,11 +1,11 @@
 use crate::app::{
-  AppState, CustomField, Screen, ScreenFade, TRANSITION_DURATION, Transition, VERSION_LABEL,
-  mission_attempts, mission_hits,
+  AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
+  VERSION_LABEL, mission_attempts, mission_hits,
 };
 use crate::game::mission::{MissionConfig, Outcome, Phase};
 use crate::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
 use crate::gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
+  self, APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
   THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, guess_echo,
   stat_emoji, theme_preview, theme_radio, with_alpha,
 };
@@ -34,10 +34,11 @@ mod playing;
 mod settings;
 mod shell;
 mod stats;
+#[path = "../../src/gui/volume.rs"]
+mod volume;
 
 icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
 
-const MONO_FONT: &str = "DejaVu Sans Mono";
 // Android reports its real safe-area insets shortly after the window opens.
 // Until then, pad by a typical status bar height so nothing sits under it.
 #[cfg(target_os = "android")]
@@ -81,8 +82,10 @@ pub struct MobileGuessGameSonar {
   app: AppState,
   loading: bool,
   splash_frame: Option<Instant>,
+  menu_frame: Option<Instant>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
   candidate_numbers: Rc<RefCell<Vec<u8>>>,
@@ -123,7 +126,9 @@ impl MobileGuessGameSonar {
           Theme::change(mode, None, cx);
         }
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
+        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
+        app.audio_active(window.is_window_active());
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -140,9 +145,11 @@ impl MobileGuessGameSonar {
     }
     let language_picker = Self::language_picker(app.settings.language, window, cx);
     let mut this = Self {
+      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
       app,
       loading: false,
       splash_frame: None,
+      menu_frame: None,
       palette_transition: None,
       language_picker,
       confirm_stats_reset: false,
@@ -173,6 +180,7 @@ impl MobileGuessGameSonar {
     .detach();
     cx.observe_window_activation(window, |this, window, cx| {
       this.app.set_window_active(window.is_window_active());
+      this.app.audio_active(window.is_window_active());
       cx.notify();
     })
     .detach();
@@ -206,7 +214,6 @@ impl MobileGuessGameSonar {
   fn start_game(&mut self, level: Level, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return;
     }
     self.flight = None;
     self.app.start_game(level, true);
@@ -216,30 +223,38 @@ impl MobileGuessGameSonar {
   fn replay(&mut self, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return;
     }
     self.app.replay();
     self.flight = None;
     cx.notify();
   }
 
-  // A tap during a transition completes it without activating another control.
   fn begin_transition(&mut self, target: Screen, cx: &mut Context<Self>) {
-    if self.app.transition.is_some() {
-      self.finish_transition(cx);
-    } else {
-      self.flight = None;
-      self.app.begin_transition(
-        target,
-        !(cx.reduce_motion() || self.app.settings.reduced_motion),
-      );
-    }
+    self.finish_transition(cx);
+    self.flight = None;
+    self.app.begin_transition(
+      target,
+      !(cx.reduce_motion() || self.app.settings.reduced_motion),
+    );
     cx.notify();
   }
 
   fn finish_transition(&mut self, cx: &mut Context<Self>) {
     if self.app.finish_transition() {
       cx.notify();
+    }
+  }
+
+  pub(super) fn content_fade_duration(&self) -> std::time::Duration {
+    if self
+      .app
+      .transition
+      .as_ref()
+      .is_some_and(|transition| transition.is_morph(&self.app.screen))
+    {
+      MORPH_DURATION
+    } else {
+      TRANSITION_DURATION
     }
   }
 
@@ -250,7 +265,6 @@ impl MobileGuessGameSonar {
   fn guess(&mut self, number: u8, cx: &mut Context<Self>) -> bool {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
-      return false;
     }
     let accepted = self.app.guess(number).is_some();
     cx.notify();
@@ -260,6 +274,9 @@ impl MobileGuessGameSonar {
   fn open_settings(&mut self, cx: &mut Context<Self>) {
     if self.app.transition.is_some() {
       self.finish_transition(cx);
+    }
+    if matches!(self.app.screen, Screen::Settings) {
+      return;
     }
     self.app.remember_settings_return();
     self.begin_transition(Screen::Settings, cx);
@@ -364,6 +381,7 @@ impl MobileGuessGameSonar {
   }
 
   fn start_custom_game(&mut self, cx: &mut Context<Self>) {
+    self.finish_transition(cx);
     self.flight = None;
     self.app.start_custom_game();
     cx.notify();
@@ -440,6 +458,20 @@ impl Render for MobileGuessGameSonar {
     }
     let now = Instant::now();
     let reduced_motion = cx.reduce_motion() || self.app.settings.reduced_motion;
+    let menu_on_screen = matches!(self.app.screen, Screen::Menu { .. });
+    if menu_on_screen {
+      self.menu_frame.get_or_insert(now);
+    } else {
+      self.menu_frame = None;
+    }
+    if menu_on_screen
+      && !reduced_motion
+      && self
+        .menu_frame
+        .is_some_and(|frame| frame.elapsed() < mission_assets::CITY_LIGHT_DURATION)
+    {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
       if crate::app::splash_ready(self.splash_frame, now, !self.loading, reduced_motion) {
         self
@@ -513,10 +545,14 @@ impl Render for MobileGuessGameSonar {
     });
 
     let top_pad = status_bar_inset() + 8.0;
-    let width = f32::from(window.viewport_size().width);
+    let viewport = window.viewport_size();
+    let available = (
+      f32::from(viewport.width),
+      f32::from(viewport.height) - top_pad - bottom_inset(),
+    );
     let body = match &self.app.transition {
-      Some(trans) => self.render_transition(trans, width, palette, cx),
-      None => self.render_screen(&self.app.screen, width, palette, cx, ScreenFade::None),
+      Some(trans) => self.render_transition(trans, available, palette, cx),
+      None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
     };
 
     if self.app.transition.is_some() && !(cx.reduce_motion() || self.app.settings.reduced_motion) {
@@ -570,7 +606,6 @@ impl Render for MobileGuessGameSonar {
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0 + bottom_inset()))
-          .font_family(MONO_FONT)
           .text_xs()
           .text_color(rgb(palette.muted))
           .child(VERSION_LABEL),
@@ -618,7 +653,6 @@ fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Di
     .bg(rgb(palette.surface))
     .border_1()
     .border_color(rgba(border_subtle(palette.muted)))
-    .font_family(MONO_FONT)
     .text_xs()
     .font_weight(FontWeight::BOLD)
     .text_color(rgb(palette.foreground))
@@ -627,11 +661,19 @@ fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Di
 
 // Content leaves during the first 60% of the transition.
 fn content_out_anim() -> gpui::Animation {
-  gpui::Animation::new(TRANSITION_DURATION).with_easing(|d| ease_in_out((d / 0.6).min(1.0)))
+  content_out_anim_for(TRANSITION_DURATION)
+}
+
+fn content_out_anim_for(duration: std::time::Duration) -> gpui::Animation {
+  gpui::Animation::new(duration).with_easing(|d| ease_in_out((d / 0.6).min(1.0)))
 }
 
 fn content_in_anim() -> gpui::Animation {
-  gpui::Animation::new(TRANSITION_DURATION).with_easing(|d| ease_in_out(((d - 0.6) / 0.4).max(0.0)))
+  content_in_anim_for(TRANSITION_DURATION)
+}
+
+fn content_in_anim_for(duration: std::time::Duration) -> gpui::Animation {
+  gpui::Animation::new(duration).with_easing(|d| ease_in_out(((d - 0.6) / 0.4).max(0.0)))
 }
 
 fn ease_in_out(d: f32) -> f32 {

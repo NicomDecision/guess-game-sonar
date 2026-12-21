@@ -1,4 +1,4 @@
-package com.nicomua.guessgamesonar;
+package ua.com.nicom.neboshchyt;
 
 final class GestureBackToExit {
     private static final long CONFIRM_INTERVAL_MS = 2_000;

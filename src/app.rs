@@ -145,12 +145,23 @@ pub struct Transition {
 }
 
 pub const TRANSITION_DURATION: Duration = Duration::from_millis(190);
+// Restored from the base version: the Home <-> Gameplay radar morph ran for 600 ms.
+pub const MORPH_DURATION: Duration = Duration::from_millis(600);
 const PANEL_DURATION: Duration = Duration::from_millis(170);
 
 impl Transition {
+  pub fn is_morph(&self, source: &Screen) -> bool {
+    matches!(
+      (source, &self.target),
+      (Screen::Menu { .. }, Screen::Playing) | (Screen::Playing, Screen::Menu { .. })
+    )
+  }
+
   pub fn is_finished(&self, source: &Screen) -> bool {
     let duration = if matches!(source, Screen::Splash) {
       SPLASH_FADE_DURATION
+    } else if self.is_morph(source) {
+      MORPH_DURATION
     } else if self.panel_direction(source).is_some() {
       PANEL_DURATION
     } else {
@@ -159,8 +170,23 @@ impl Transition {
     self.started.elapsed() >= duration
   }
 
-  pub fn splash_fade(&self) -> f32 {
-    (self.started.elapsed().as_secs_f32() / SPLASH_FADE_DURATION.as_secs_f32()).min(1.0)
+  pub fn splash_flight(&self) -> f32 {
+    Self::splash_fade_at(self.started.elapsed())
+  }
+
+  pub fn splash_reveal(&self, index: usize) -> (f32, f32) {
+    Self::splash_reveal_at(self.started.elapsed(), index)
+  }
+
+  fn splash_reveal_at(elapsed: Duration, index: usize) -> (f32, f32) {
+    let start = SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION * index as u32;
+    let progress = elapsed.saturating_sub(start).as_secs_f32() / SPLASH_ROW_DURATION.as_secs_f32();
+    (progress.min(1.0), (progress - 1.0).clamp(0.0, 1.0))
+  }
+
+  fn splash_fade_at(elapsed: Duration) -> f32 {
+    let progress = (elapsed.as_secs_f32() / SPLASH_FLIGHT_DURATION.as_secs_f32()).min(1.0);
+    progress * progress * (3.0 - 2.0 * progress)
   }
 
   pub fn panel_motion(&self, source: &Screen) -> Option<(f32, f32)> {
@@ -178,7 +204,7 @@ impl Transition {
     // Settings may open over Stats, so Back should retreat one layer.
     let depth = |screen: &Screen| match screen {
       Screen::Settings => 2,
-      Screen::Stats => 1,
+      Screen::Stats | Screen::CustomSetup(_) => 1,
       _ => 0,
     };
     match depth(&self.target).cmp(&depth(source)) {
@@ -190,6 +216,7 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
+const FEEDBACK_DURATION: Duration = Duration::from_millis(1000);
 pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
 pub fn splash_ready(
   first_frame: Option<Instant>,
@@ -203,7 +230,9 @@ pub fn splash_ready(
     })
 }
 
-const SPLASH_FADE_DURATION: Duration = Duration::from_millis(200);
+const SPLASH_FLIGHT_DURATION: Duration = Duration::from_millis(500);
+const SPLASH_ROW_DURATION: Duration = Duration::from_millis(70);
+const SPLASH_FADE_DURATION: Duration = Duration::from_millis(1000);
 const HIT_DURATION: Duration = Duration::from_millis(500);
 const RESULT_DURATION: Duration = Duration::from_millis(420);
 
@@ -308,9 +337,9 @@ impl AppState {
     self.start_mission(MissionConfig::preset(level), animate);
   }
 
-  pub fn open_custom_setup(&mut self) {
-    if self.transition.is_none() && matches!(self.screen, Screen::Menu { .. }) {
-      self.screen = Screen::CustomSetup(MissionConfig {
+  pub fn custom_setup_target(&self) -> Option<Screen> {
+    (self.transition.is_none() && matches!(self.screen, Screen::Menu { .. })).then_some(
+      Screen::CustomSetup(MissionConfig {
         level: None,
         min: CUSTOM_DEFAULT_MIN,
         max: CUSTOM_DEFAULT_MAX,
@@ -318,8 +347,8 @@ impl AppState {
         attempt_budget: CUSTOM_DEFAULT_ATTEMPTS,
         movement: Movement::Still,
         time_limit: None,
-      });
-    }
+      }),
+    )
   }
 
   pub fn step_custom(&mut self, field: CustomField, step: Step) {
@@ -413,6 +442,13 @@ impl AppState {
         self.save_stats();
       }
       if let Some(cue) = cue {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if self.settings.vibration_enabled {
+          crate::haptics::play(match cue {
+            Cue::Win => crate::haptics::Haptic::Win,
+            _ => crate::haptics::Haptic::Loss,
+          });
+        }
         self.play_cue(cue);
       }
     }
@@ -453,8 +489,8 @@ impl AppState {
 
   fn activate_mission(&mut self, now: Instant) {
     self.update_mission(now, |mission| {
+      mission.tick(now);
       mission.start(now);
-      mission.resume(now);
     });
   }
 
@@ -473,7 +509,10 @@ impl AppState {
     self.on_mission_screen()
       && self.mission().is_some_and(|mission| match mission.phase() {
         Phase::HitFeedback => true,
-        Phase::Playing => mission.config().time_limit.is_some(),
+        Phase::Playing => {
+          mission.config().time_limit.is_some()
+            || matches!(mission.config().level, Some(Level::Easy))
+        }
         Phase::Finished(_) => false,
       })
   }
@@ -493,7 +532,7 @@ impl AppState {
   pub fn reset_stats(&mut self) {
     self.stats = MissionStats::default();
     if let Some(path) = &self.stats_path {
-      self.stats.save(path);
+      crate::settings::write_json_reset(path, &self.stats);
     }
   }
 
@@ -514,6 +553,10 @@ impl AppState {
     let mut feedback = None;
     self.update_mission(now, |mission| feedback = mission.guess(number, now));
     if let Some(feedback) = feedback {
+      #[cfg(any(target_os = "android", target_os = "ios"))]
+      if self.settings.vibration_enabled && feedback == Feedback::Hit {
+        crate::haptics::play(crate::haptics::Haptic::Hit);
+      }
       if self.outcome().is_none() {
         self.play_cue(match feedback {
           Feedback::Higher => Cue::Low,
@@ -540,6 +583,14 @@ impl AppState {
       return None;
     }
     self.guess_effect.as_ref()?.progress_at(Instant::now())
+  }
+
+  // The in-radar higher/lower indicator holds for about a second after a guess.
+  pub fn feedback_visible(&self) -> bool {
+    self
+      .guess_effect
+      .as_ref()
+      .is_some_and(|effect| effect.started.elapsed() < FEEDBACK_DURATION)
   }
 
   pub fn result_progress(&self) -> Option<f32> {
@@ -594,19 +645,19 @@ impl AppState {
   }
 
   pub fn set_window_active(&mut self, active: bool) {
-    self.audio_active(active);
     if self.suspended != active {
       return;
     }
     self.suspended = !active;
     let now = Instant::now();
-    if !active {
-      self.update_mission(now, |mission| mission.pause(now));
-    } else if self.on_mission_screen() && self.mission_shown {
+    if active && self.on_mission_screen() && self.mission_shown {
       self.activate_mission(now);
+    } else if !active {
+      self.update_mission(now, |mission| mission.pause(now));
     }
   }
 
+  /// Frontends control background playback independently of mission suspension.
   pub fn audio_active(&mut self, active: bool) {
     self.audio_active = active;
     self.sync_audio();
@@ -620,8 +671,13 @@ impl AppState {
     self.audio.watch_availability()
   }
 
+  pub fn toggle_vibration_setting(&mut self) {
+    self.settings.vibration_enabled = !self.settings.vibration_enabled;
+    self.persist_settings();
+  }
+
   pub fn toggle_audio_setting(&mut self, ambient: bool) {
-    if self.audio_availability() != Availability::Available {
+    if self.audio_availability() == Availability::Unavailable {
       return;
     }
     if ambient {
@@ -633,7 +689,24 @@ impl AppState {
     self.sync_audio();
   }
 
+  pub fn set_audio_volume(&mut self, music: bool, volume: u8) {
+    let current = if music {
+      &mut self.settings.music_volume
+    } else {
+      &mut self.settings.effects_volume
+    };
+    let volume = volume.min(100);
+    if *current != volume {
+      *current = volume;
+      self.persist_settings();
+      self.sync_audio();
+    }
+  }
+
   pub fn sync_audio(&mut self) {
+    self
+      .audio
+      .set_volumes(self.settings.music_volume, self.settings.effects_volume);
     self.audio.set_enabled(
       self.audio_active && (self.settings.audio_enabled || self.settings.ambient_sound),
     );
@@ -678,21 +751,6 @@ pub fn mission_attempts(mission: &MissionState) -> String {
 
 pub fn mission_hits(mission: &MissionState) -> String {
   format!("◎ {} / {}", mission.hits(), mission.config().target_count)
-}
-
-pub fn mission_feedback(mission: &MissionState) -> String {
-  let Some(guess) = mission
-    .history()
-    .last()
-    .filter(|guess| guess.target_index == mission.target_index())
-  else {
-    return t!("cli.enter_number").to_string();
-  };
-  match guess.feedback {
-    Feedback::Higher => t!("play.too_low").to_string(),
-    Feedback::Lower => t!("play.too_high").to_string(),
-    Feedback::Hit => t!("play.won_msg", number = guess.number).to_string(),
-  }
 }
 
 pub fn difficulty_meta(level: Level) -> String {

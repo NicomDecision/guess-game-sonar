@@ -1,47 +1,49 @@
 # Frontends
 
-One rule set, three frontends. Rules come from `src/game.rs`; each frontend draws and forwards input.
+One rule set, three frontends. Rules come from `src/game.rs` and `src/game/mission.rs`; each frontend draws and forwards input.
 
-| Frontend | Entry | Shares |
-| --- | --- | --- |
-| Desktop GUI | `cargo run` | `AppState`, `GameState`, `GuiPalette`, locales |
-| Terminal CLI | `cargo run -- --cli` | `GameState`, `PlayerStats`, `Settings`, locales; own screens |
-| Mobile UI | Android / iOS host | the desktop code, through the symlinked modules |
+| Frontend     | Entry                | Shares                                                                          |
+| ------------ | -------------------- | ------------------------------------------------------------------------------- |
+| Desktop GUI  | `cargo run`          | `AppState`, `MissionState`, `GuiPalette`, audio, locales                        |
+| Terminal CLI | `cargo run -- --cli` | `MissionState`, `MissionStats`, `Settings`, `CustomField`, locales; own screens |
+| Mobile UI    | Android / iOS host   | desktop code through the symlinked modules                                      |
 
 ## Desktop GUI (`src/gui.rs`, `src/gui/`)
 
-480×750 window with a custom title bar: `SONAR` wordmark, difficulty pill, settings gear. Screens: menu, playing (radar ring tinted by proximity, choice chips, number line, hint), win/loss modal, stats, custom setup, settings.
+466×912 window (minimum 320×480) with a title bar showing the localized app name and a settings action outside Splash/Menu. Screens: Splash, Home (radar logo, skyline, four mission cards, Custom Mission / Stats), Playing (back/title/targets header, responsive radar, attempt meter and clock, active-range/history card, 5-column number grid), win/loss modal, Stats, Custom Setup, Settings.
 
-| Where | Keys |
-| --- | --- |
-| Menu | `1`–`4` start a level, `↑`/`k`, `↓`/`j`, `Enter` |
-| Playing | `h` hint, `r` new scan, `Esc` back to the menu, digits when the range has at most 10 numbers |
-| Finished round | `y`/`r` new scan, `n` quit, `Enter` on the selected button, `Tab` switches buttons |
-| Anywhere | `Esc` quits (from Playing it goes back first), `Cmd-Q` / `Ctrl-Q` |
+| Where                     | Keys                                                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Splash                    | No gameplay keys                                                                                                                                   |
+| Home                      | `1`–`4` start Training/Patrol/Night Watch/Last Line, `↑`/`k`, `↓`/`j`, `Enter`                                                                     |
+| Playing                   | `r` new scan, arrows move the candidate selection, `Enter` guesses the selected candidate, digits when the range is at most 10, `Esc` back to Home |
+| Finished round            | `Enter` activates the selected modal button, `y`/`r` new scan, `n` quit, `Tab`/`Shift-Tab` switch buttons                                          |
+| Custom / Stats / Settings | Pointer and control focus; `Esc` back to Home (Settings returns to its opener)                                                                     |
+| Anywhere                  | `Esc` on Home opens quit confirmation; `Cmd-Q` / `Ctrl-Q` opens quit confirmation                                                                  |
 
-Animations check `cx.reduce_motion()`. The theme follows the OS until pinned.
+Animations check `cx.reduce_motion()` and the saved Reduce motion setting. Home ↔ Gameplay uses the restored 600 ms radar morph; regular transitions are 190 ms fades / 170 ms panel pushes. Theme follows the OS unless Auto is overridden.
 
 ## CLI (`src/cli.rs`)
 
-Typed numbers, any number in range, no choice list. Own screen enum: `Splash`, `Playing`, `Won`, `Lost`, `Stats`, `CustomSetup`, `Settings`.
+Interactive terminal UI requiring a TTY; non-TTY exits with `NotConnected`. Typed numbers: any number in the mission range, plus the offered choice list. Own `Screen` enum: `Splash { selected }`, `Mission(Box<Mission>)`, `Stats`, `CustomSetup`, `Settings { selected }`.
 
-| Screen | Keys |
-| --- | --- |
-| Splash | `↑`/`k`, `↓`/`j`, `Enter` |
-| Playing | digits, `Backspace`, `Enter`, `h` hint |
-| Won | `y`/`Enter` menu, `n` exit |
-| Lost | `y`/`Enter` restart, `n` menu |
-| Stats | `r` resets stats |
-| Custom setup | `↑`/`↓` field, `←`/`→` adjust, `Enter` start |
-| Settings | `↑`/`↓`, `Enter` apply |
-| Stats, custom, settings | `Esc` back |
-| Splash, playing | `Esc` asks to quit |
+| Screen             | Keys                                                                           |
+| ------------------ | ------------------------------------------------------------------------------ |
+| Splash             | `↑`/`k`, `↓`/`j`, `Enter` choose mission, Custom, Stats or Settings            |
+| Playing            | Digits, `Backspace`, `Enter` submit                                            |
+| Won                | `y`/`Enter` replay same mission, `n` quit                                      |
+| Lost               | `y`/`Enter` replay same mission, `n` back to Splash                            |
+| Stats              | `r` resets mission stats                                                       |
+| Custom setup       | `↑`/`↓` or `j`/`k` field, `←`/`→` or `h`/`l` adjust, `Enter` start, `Esc` back |
+| Settings           | `↑`/`↓` or `j`/`k`, `Enter` toggle/apply, `←`/`→` volume, `Esc` back           |
+| Mission and Splash | `Esc` asks to quit                                                             |
 
-Bad input costs no try. Settings cover the language only; colours come from the terminal.
+Bad input costs no attempt. CLI settings cover language, sound-effects/ambient toggles and volume; colours come from the terminal and the mission uses the shared rules. There is no hint.
 
 ## Mobile (`mobile-rust/src/mobile_gui.rs`, `mobile_gui/`)
 
-- Same screens as desktop; a guess is always a tap on a chip, no keyboard.
-- Difficulty and settings pills on top, hint pill with the controls.
-- Keeps clear of the status bar and the bottom gesture area.
+- Same screens and hierarchy as desktop; guesses are taps on the candidate grid, with the same 10/20 choice counts.
+- Header back button returns from Playing, Stats, Custom Setup and Settings; safe areas keep content clear of the status bar and bottom gesture area.
+- Android back gesture requires a second back swipe within two seconds to exit.
+- Android supplies haptics where available; audio and haptics degrade to no-ops on unsupported hosts.
 - iOS forwards dark mode and reduce motion from Swift.

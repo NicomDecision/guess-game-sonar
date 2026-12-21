@@ -2851,26 +2851,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "guess-game-sonar"
-version = "0.2.23"
-dependencies = [
- "clap",
- "crossterm",
- "gpui-kit",
- "image",
- "libloading",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "rand 0.10.4",
- "ratatui",
- "rust-i18n",
- "serde",
- "serde_json",
- "sys-locale",
-]
-
-[[package]]
 name = "h2"
 version = "0.4.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4098,6 +4078,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "neboshchyt"
+version = "0.3.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "gpui-kit",
+ "image",
+ "libloading",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "rand 0.10.4",
+ "ratatui",
+ "rust-i18n",
+ "serde",
+ "serde_json",
+ "sys-locale",
 ]
 
 [[package]]

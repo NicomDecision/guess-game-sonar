@@ -64,7 +64,7 @@ fn typed_guess_outside_choices_is_accepted() {
     .unwrap();
   type_and_enter(&mut screen, &mut stats, guess);
   assert_eq!(state(&screen).history()[0].number, guess);
-  assert_eq!(state(&screen).attempts_remaining(), Some(19));
+  assert_eq!(state(&screen).attempts_remaining(), Some(34));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn invalid_input_and_hint_key_do_not_consume_attempts() {
     KeyAction::Play(cue) if cue == miss
   ));
   assert_eq!(state(&screen).history().len(), 2);
-  assert_eq!(state(&screen).attempts_remaining(), Some(18));
+  assert_eq!(state(&screen).attempts_remaining(), Some(33));
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn hits_advance_immediately_and_share_the_attempt_budget() {
   assert_eq!(state(&screen).phase(), Phase::Playing);
   assert_eq!(state(&screen).target_index(), 1);
   assert_eq!(state(&screen).hits(), 1);
-  assert_eq!(state(&screen).attempts_remaining(), Some(19));
+  assert_eq!(state(&screen).attempts_remaining(), Some(34));
   assert_eq!(state(&screen).history()[0].feedback, Feedback::Hit);
   assert_eq!(stats.totals(None).completed(), 0);
   for cue in [Cue::Hit, Cue::Win] {
@@ -125,7 +125,7 @@ fn hits_advance_immediately_and_share_the_attempt_budget() {
   test_key(&mut screen, &mut stats, KeyCode::Enter);
   assert_eq!(state(&screen).phase(), Phase::Playing);
   assert_eq!(state(&screen).config().stat_key(), "Medium");
-  assert_eq!(state(&screen).attempts_remaining(), Some(20));
+  assert_eq!(state(&screen).attempts_remaining(), Some(35));
 }
 
 #[test]
@@ -272,24 +272,47 @@ fn custom_fields_start_a_timed_multi_target_mission_with_equal_bounds_and_no_bud
 }
 
 #[test]
-fn interactive_audio_preferences_start_disabled_and_toggle_independently() {
+fn settings_popup_shows_all_options_and_keyboard_help() {
+  let screen = Screen::Settings { selected: 0 };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("settings.ambient_sound").as_ref()));
+  for line in t!("cli.settings_help").lines() {
+    let normalized = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(rendered.contains(&normalized), "missing help: {line}");
+  }
+}
+
+#[test]
+fn compact_settings_keeps_selected_option_and_wrapped_help_visible() {
+  let screen = Screen::Settings {
+    selected: AMBIENT_SETTING,
+  };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 40, 10)).join("\n");
+  assert!(rendered.contains(t!("settings.ambient_sound").as_ref()));
+  for word in t!("cli.settings_help").split_whitespace() {
+    assert!(rendered.contains(word), "missing help word: {word}");
+  }
+}
+
+#[test]
+fn interactive_audio_preferences_start_enabled_and_toggle_independently() {
   let mut settings = Settings::default();
   let mut stats = MissionStats::default();
   let mut screen = Screen::Settings {
     selected: EFFECTS_SETTING,
   };
-  assert!(!settings.audio_enabled && !settings.ambient_sound);
+  assert!(settings.audio_enabled && settings.ambient_sound);
   let mut key = |settings: &mut Settings, code| {
     handle_key(&mut screen, &mut stats, settings, None, None, code);
   };
   key(&mut settings, KeyCode::Enter);
-  assert!(settings.audio_enabled && !settings.ambient_sound);
+  assert!(!settings.audio_enabled && settings.ambient_sound);
   key(&mut settings, KeyCode::Down);
   key(&mut settings, KeyCode::Enter);
-  assert!(settings.audio_enabled && settings.ambient_sound);
+  assert!(!settings.audio_enabled && !settings.ambient_sound);
   key(&mut settings, KeyCode::Up);
   key(&mut settings, KeyCode::Enter);
-  assert!(!settings.audio_enabled && settings.ambient_sound);
+  assert!(settings.audio_enabled && !settings.ambient_sound);
   assert!(matches!(
     screen,
     Screen::Settings {

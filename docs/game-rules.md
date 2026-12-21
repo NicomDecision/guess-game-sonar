@@ -1,64 +1,68 @@
 # Game rules
 
-Rules live in `src/game.rs` and are tested there. No frontend reimplements them.
+Rules live in `src/game.rs` and `src/game/mission.rs`; tests live beside them. No frontend reimplements them.
 
-## Levels
+## Missions
 
-| Level | Range | Tries | Choices per turn |
-| --- | --- | --- | --- |
-| Easy | 1–10 | unlimited | all 10 |
-| Medium | 1–50 | 10 | 10 random |
-| Hard | 1–100 | 10 | 20 random |
-| Extreme | 1–250 | 5 | 20 random |
-| Custom | any bounds in 1–255 | 1–50 or unlimited | 10, or 20 when the span is at least 50 |
+| Mission     | Level   | Range | Targets | Shared attempts    | Clock                | Choices per turn                   |
+| ----------- | ------- | ----- | ------- | ------------------ | -------------------- | ---------------------------------- |
+| Training    | Easy    | 1–10  | 1       | Unlimited          | No limit (stopwatch) | 10                                 |
+| Patrol      | Medium  | 1–50  | 3       | 35                 | 3:00                 | 20                                 |
+| Night Watch | Hard    | 1–100 | 5       | 25                 | 2:00                 | 20                                 |
+| Last Line   | Extreme | 1–250 | 10      | 15                 | 1:30                 | 20                                 |
+| Custom      | —       | 1–255 | 1–48    | 1–250 or unlimited | 5–600 s or unlimited | 10, or 20 when span is at least 50 |
 
 `--level` skips the menu.
 
+Movement modes: `Still`, `Slow`, `OnMiss` (approach after a miss), `Continuous`. The mission clock starts paused; frontends start it on the first rendered active gameplay frame (CLI starts immediately), pause it in Settings or when the app is inactive, and stop it on finish.
+
 ## Choices
 
-- Span below 10 numbers: every number, and it stays offered.
-- Otherwise 10 choices, or 20 when the span is at least 50.
-- The secret is always offered; guessed numbers never come back; choices are shuffled and shown sorted.
+- Presets show 10 choices on Easy and 20 on Medium, Hard and Extreme. Custom shows 10, or 20 when `max - min >= 50`.
+- Choices sample from the original mission range, always include the target, and are shown sorted.
+- A wrong guess reshuffles the same count from the original range; misses narrow the displayed active bounds, not the candidate pool.
+- Guess history and narrowed bounds reset for each target; shared attempts and the clock continue across targets.
 
 ## Guessing
 
-| Input | Result | Counts as a try |
-| --- | --- | --- |
-| outside the range | `OutOfRange` | no |
-| already guessed | previous direction, or `Won` | no |
-| the secret | `Won { attempts }` | yes |
-| wrong, limit not reached | `TooHigh` / `TooLow` | yes |
-| wrong, limit reached | `Lost { secret, attempts }` | yes |
+| Input                             | Result                           | Costs an attempt                          |
+| --------------------------------- | -------------------------------- | ----------------------------------------- |
+| outside mission range             | rejected                         | no                                        |
+| already guessed wrong             | repeated direction feedback      | yes, and an extra attempt on Hard/Extreme |
+| the target                        | `Hit`, then target advances      | yes                                       |
+| wrong guess                       | `Higher` / `Lower` and reshuffle | yes                                       |
+| wrong guess with no attempts left | `AttemptsExhausted`              | yes                                       |
 
-A correct guess on the last try wins. Unlimited levels never lose. A wrong guess narrows the bounds.
+A correct guess on the final attempt wins if it hits the last target. Unlimited missions never run out of attempts. A committed final hit wins even if the timer would expire during the hit effect.
 
-## Proximity
+## Feedback and proximity
 
-distance = |secret - last guess|, width = range width (at least 1). The number line and `narrowed_pct` use the narrowed bounds.
+- Direction feedback: `Higher`, `Lower`, `Hit`.
+- Proximity uses the last guess, distance `|secret - guess|`, and the original range width `max - min` (at least 1):
+  - distance 0 → `Win`
+  - distance ≤ 2 or distance / width ≤ 0.05 → `Hot`
+  - distance / width ≤ 0.18 → `Warm`
+  - otherwise → `Cold`
+  - before any guess → `Ready`
+- The active-range indicator and `narrowed_pct` use the narrowed bounds.
 
-| Condition | Proximity |
-| --- | --- |
-| distance 0 | `Win` |
-| distance ≤ 2, or distance / width ≤ 0.05 | `Hot` |
-| distance / width ≤ 0.18 | `Warm` |
-| otherwise | `Cold` |
-
-## Hint
-
-One per round, free: whether the secret is even or odd.
+There is no hint mechanic in any frontend.
 
 ## Custom mode
 
-Defaults: 1, 100, 10 tries. Shared step functions keep the frontends in step:
+Defaults: `1–100`, 1 target, 10 attempts, `Still`, no time limit. Shared `CustomField` stepping keeps frontends aligned:
 
-| Field | Down | Up |
-| --- | --- | --- |
-| Min | -5, at least 1 | +5, at most `max - 1` |
-| Max | -10, at least `min + 1` | +10, up to 255 |
-| Tries | 50…1, then unlimited | unlimited → 1, else +1 up to 50 |
+| Field      | Down                                 | Up                            |
+| ---------- | ------------------------------------ | ----------------------------- |
+| Min        | −1, at least 1                       | +1, at most Max               |
+| Max        | −1, at least Min                     | +1, up to 255                 |
+| Targets    | −1, at least 1                       | +1, up to bundled capacity 48 |
+| Attempts   | −1, `1 → unlimited`, unlimited → 20  | +1, up to 250; unlimited → 1  |
+| Movement   | `Still ← OnMiss ← Slow ← Continuous` | cycle forward                 |
+| Time limit | −5 s, `5 s → unlimited`              | +5 s, up to 600 s             |
 
-Custom rounds count under the stats key `Custom`.
+Custom missions use the key `Custom`.
 
 ## Stats
 
-`PlayerStats` keeps the current and best streak plus per-level played, won and best attempts. A win adds, a loss resets the streak, and the UI can reset everything.
+`MissionStats` records each completed mission once under its id: level key (`Easy`, `Medium`, `Hard`, `Extreme`, `Custom`), hits, targets, attempts and outcome. Abandoned missions are not recorded. Totals expose hits, wins, losses, completed count, win rate, best attempts and best hits per level key; stats live in `missions.json`, separate from legacy `stats.json`.
