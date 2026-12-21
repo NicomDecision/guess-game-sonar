@@ -82,6 +82,7 @@ fn run_interactive(
   let mut audio = Audio::default();
 
   loop {
+    audio.set_volumes(settings.music_volume, settings.effects_volume);
     audio.set_enabled(focused && (settings.audio_enabled || settings.ambient_sound));
     audio.set_ambient(focused && settings.ambient_sound);
     if let Screen::Mission(mission) = &mut screen {
@@ -278,12 +279,20 @@ fn draw(
       let mut options: Vec<String> = std::iter::once(t!("cli.language_follow").to_string())
         .chain(Lang::ALL.iter().map(|lang| cli_language_label(*lang)))
         .collect();
-      for (label, enabled) in [
-        (t!("settings.sound_effects"), settings.audio_enabled),
-        (t!("settings.ambient_sound"), settings.ambient_sound),
+      for (label, enabled, volume) in [
+        (
+          t!("settings.sound_effects"),
+          settings.audio_enabled,
+          settings.effects_volume,
+        ),
+        (
+          t!("settings.ambient_sound"),
+          settings.ambient_sound,
+          settings.music_volume,
+        ),
       ] {
         let mark = if enabled { "[x]" } else { "[ ]" };
-        options.push(format!("{mark} {label}"));
+        options.push(format!("{mark} {label} · {}%", volume.min(100)));
       }
       let current = settings
         .language
@@ -312,7 +321,8 @@ fn draw(
         lines.push(Line::from(Span::styled(format!("{mark} {label}"), style)));
       }
       lines.push(Line::from(""));
-      lines.push(Line::from(t!("cli.settings_help").to_string()));
+      let help = t!("cli.settings_help");
+      lines.extend(help.lines().map(|line| Line::from(line.to_owned())));
       let popup = popup_rect(area, 54, 13);
       frame.render_widget(Clear, popup);
       frame.render_widget(
@@ -450,6 +460,12 @@ fn handle_key(
     Screen::Settings { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
       KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(AMBIENT_SETTING),
+      KeyCode::Left | KeyCode::Right if matches!(*selected, EFFECTS_SETTING | AMBIENT_SETTING) => {
+        settings.adjust_volume(*selected == AMBIENT_SETTING, code == KeyCode::Right);
+        if let Some(path) = settings_path {
+          settings.save(path);
+        }
+      }
       KeyCode::Enter => {
         match *selected {
           EFFECTS_SETTING => settings.audio_enabled = !settings.audio_enabled,
@@ -519,6 +535,7 @@ fn cli_language_label(lang: Lang) -> String {
     Lang::Uk => t!("cli.language_uk").to_string(),
     Lang::Fr => t!("cli.language_fr").to_string(),
     Lang::Es => t!("cli.language_es").to_string(),
+    Lang::Pl => t!("cli.language_pl").to_string(),
   }
 }
 

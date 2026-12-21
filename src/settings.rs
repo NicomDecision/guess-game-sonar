@@ -26,7 +26,7 @@ pub enum AppearancePref {
   Light,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
   #[serde(default)]
   pub language: Option<Lang>,
@@ -38,11 +38,51 @@ pub struct Settings {
   pub audio_enabled: bool,
   #[serde(default)]
   pub ambient_sound: bool,
+  #[serde(default = "default_music_volume")]
+  pub music_volume: u8,
+  #[serde(default = "default_effects_volume")]
+  pub effects_volume: u8,
   #[serde(default)]
   pub reduced_motion: bool,
 }
 
+pub(crate) const fn default_music_volume() -> u8 {
+  20
+}
+pub(crate) const fn default_effects_volume() -> u8 {
+  70
+}
+
+impl Default for Settings {
+  fn default() -> Self {
+    Self {
+      language: None,
+      theme: None,
+      appearance: AppearancePref::default(),
+      audio_enabled: false,
+      ambient_sound: false,
+      music_volume: default_music_volume(),
+      effects_volume: default_effects_volume(),
+      reduced_motion: false,
+    }
+  }
+}
+
 impl Settings {
+  pub fn adjust_volume(&mut self, music: bool, increase: bool) {
+    let volume = if music {
+      &mut self.music_volume
+    } else {
+      &mut self.effects_volume
+    };
+    let current = (*volume).min(100);
+    *volume = if increase {
+      (current + 10).min(100)
+    } else {
+      current.saturating_sub(10)
+    };
+  }
+
   pub fn load(path: &Path) -> Self {
     read_json(path)
   }
@@ -152,6 +192,8 @@ mod tests {
       appearance: AppearancePref::Dark,
       audio_enabled: true,
       ambient_sound: true,
+      music_volume: 20,
+      effects_volume: 90,
       reduced_motion: true,
     };
     settings.save(&path);
@@ -165,9 +207,12 @@ mod tests {
 
   #[test]
   fn audio_requires_opt_in_for_new_and_existing_settings() {
-    assert!(!Settings::default().audio_enabled);
+    let fresh = Settings::default();
+    assert!(!fresh.audio_enabled);
+    assert_eq!((fresh.music_volume, fresh.effects_volume), (20, 70));
     let existing: Settings = serde_json::from_str(r#"{"appearance":"dark"}"#).unwrap();
     assert!(!existing.audio_enabled);
+    assert_eq!((existing.music_volume, existing.effects_volume), (20, 70));
   }
 
   #[test]

@@ -190,7 +190,7 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
-pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
+pub const SPLASH_DURATION: Duration = Duration::from_millis(1600);
 pub fn splash_ready(
   first_frame: Option<Instant>,
   now: Instant,
@@ -453,8 +453,8 @@ impl AppState {
 
   fn activate_mission(&mut self, now: Instant) {
     self.update_mission(now, |mission| {
+      mission.tick(now);
       mission.start(now);
-      mission.resume(now);
     });
   }
 
@@ -473,7 +473,10 @@ impl AppState {
     self.on_mission_screen()
       && self.mission().is_some_and(|mission| match mission.phase() {
         Phase::HitFeedback => true,
-        Phase::Playing => mission.config().time_limit.is_some(),
+        Phase::Playing => {
+          mission.config().time_limit.is_some()
+            || matches!(mission.config().level, Some(Level::Easy))
+        }
         Phase::Finished(_) => false,
       })
   }
@@ -600,9 +603,7 @@ impl AppState {
     }
     self.suspended = !active;
     let now = Instant::now();
-    if !active {
-      self.update_mission(now, |mission| mission.pause(now));
-    } else if self.on_mission_screen() && self.mission_shown {
+    if active && self.on_mission_screen() && self.mission_shown {
       self.activate_mission(now);
     }
   }
@@ -621,7 +622,7 @@ impl AppState {
   }
 
   pub fn toggle_audio_setting(&mut self, ambient: bool) {
-    if self.audio_availability() != Availability::Available {
+    if self.audio_availability() == Availability::Unavailable {
       return;
     }
     if ambient {
@@ -633,7 +634,24 @@ impl AppState {
     self.sync_audio();
   }
 
+  pub fn set_audio_volume(&mut self, music: bool, volume: u8) {
+    let current = if music {
+      &mut self.settings.music_volume
+    } else {
+      &mut self.settings.effects_volume
+    };
+    let volume = volume.min(100);
+    if *current != volume {
+      *current = volume;
+      self.persist_settings();
+      self.sync_audio();
+    }
+  }
+
   pub fn sync_audio(&mut self) {
+    self
+      .audio
+      .set_volumes(self.settings.music_volume, self.settings.effects_volume);
     self.audio.set_enabled(
       self.audio_active && (self.settings.audio_enabled || self.settings.ambient_sound),
     );

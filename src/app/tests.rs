@@ -293,6 +293,27 @@ fn a_mission_selected_while_inactive_starts_on_activation() {
 }
 
 #[test]
+fn an_expired_background_mission_fails_on_activation() {
+  let mut app = app();
+  let limit = Duration::from_secs(5);
+  app.start_mission(
+    MissionConfig {
+      time_limit: Some(limit),
+      ..config(1, None)
+    },
+    false,
+  );
+  let now = Instant::now();
+  app.mark_playing_frame(now - limit);
+  app.set_window_active(false);
+  assert!(app.mission().unwrap().is_running());
+  assert!(!app.accepts_guesses());
+  app.set_window_active(true);
+  assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
+  assert_eq!(app.stats.totals(None).completed(), 1);
+}
+
+#[test]
 fn splash_waits_for_the_first_frame_and_resources() {
   let frame = Instant::now();
   let end = frame + SPLASH_DURATION;

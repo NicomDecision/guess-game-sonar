@@ -185,14 +185,29 @@ fn seeded_preset_balance_simulation() {
 fn preset_limits_match_requested_balance() {
   for (level, targets, budget, seconds) in [
     (Level::Easy, 1, None, None),
-    (Level::Medium, 3, Some(20), Some(120)),
-    (Level::Hard, 5, Some(25), Some(150)),
-    (Level::Extreme, 10, Some(35), Some(180)),
+    (Level::Medium, 3, Some(35), Some(180)),
+    (Level::Hard, 5, Some(25), Some(120)),
+    (Level::Extreme, 10, Some(15), Some(90)),
   ] {
     let config = MissionConfig::preset(level);
     assert_eq!(config.target_count, targets);
     assert_eq!(config.attempt_budget, budget);
     assert_eq!(config.time_limit, seconds.map(Duration::from_secs));
+    let mut mission = MissionState::seeded(config, LIMITS, 0, 4).unwrap();
+    let now = Instant::now();
+    mission.start(now);
+    let count = if matches!(level, Level::Easy) { 10 } else { 20 };
+    for _ in 0..3 {
+      let round = mission.round();
+      assert_eq!(round.current_buttons().len(), count);
+      assert!(round.current_buttons().contains(&round.secret));
+      let wrong = if round.secret == config.min {
+        config.max
+      } else {
+        config.min
+      };
+      assert!(mission.guess(wrong, now).is_some());
+    }
   }
 }
 
