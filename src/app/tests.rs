@@ -43,6 +43,18 @@ fn vibration_toggle_persists_independently_of_audio() {
 }
 
 #[test]
+fn window_suspension_leaves_audio_activation_to_the_frontend() {
+  let mut app = app();
+  app.audio_active(true);
+  app.set_window_active(false);
+  assert!(app.audio_active);
+  assert!(app.suspended);
+  app.set_window_active(true);
+  assert!(app.audio_active);
+  assert!(!app.suspended);
+}
+
+#[test]
 fn gameplay_begins_after_the_transition_and_hits_gate_input() {
   let mut app = app();
   app.start_game(Level::Medium, true);

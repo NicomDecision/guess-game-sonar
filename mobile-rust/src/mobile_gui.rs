@@ -127,6 +127,7 @@ impl MobileGuessGameSonar {
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
         this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
+        app.audio_active(window.is_window_active());
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -177,6 +178,7 @@ impl MobileGuessGameSonar {
     .detach();
     cx.observe_window_activation(window, |this, window, cx| {
       this.app.set_window_active(window.is_window_active());
+      this.app.audio_active(window.is_window_active());
       cx.notify();
     })
     .detach();

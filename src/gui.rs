@@ -110,7 +110,7 @@ impl GuessGameSonarApp {
       app.settings.theme.unwrap_or_default(),
       Theme::global(cx).is_dark(),
     );
-    let mut this = Self {
+    let this = Self {
       volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
       app,
       loading: true,
@@ -153,6 +153,7 @@ impl GuessGameSonarApp {
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
         this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
         app.set_window_active(window.is_window_active());
+        app.audio_active(true);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -160,7 +161,6 @@ impl GuessGameSonarApp {
     })
     .detach();
     window.focus(&this.focus_handle, cx);
-    this.app.audio_active(window.is_window_active());
     this
   }
 

@@ -625,7 +625,6 @@ impl AppState {
   }
 
   pub fn set_window_active(&mut self, active: bool) {
-    self.audio_active(active);
     if self.suspended != active {
       return;
     }
@@ -636,6 +635,7 @@ impl AppState {
     }
   }
 
+  /// Frontends control background playback independently of mission suspension.
   pub fn audio_active(&mut self, active: bool) {
     self.audio_active = active;
     self.sync_audio();
