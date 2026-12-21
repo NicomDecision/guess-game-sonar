@@ -134,15 +134,14 @@ impl MobileGuessGameSonar {
                 t!("win.badge").to_string(),
                 totals.won,
                 palette.win,
-                stat_icon(MissionIcon::Check, StatEmoji::Wins, 24.0, palette).into_any_element(),
+                stat_icon(MissionIcon::StatWins, StatEmoji::Wins, 32.0, palette).into_any_element(),
               ))
               .child(card(
                 t!("loss.badge").to_string(),
                 totals.lost,
                 palette.hot,
                 div()
-                  .text_color(rgb(palette.hot))
-                  .children(mission_icon(MissionIcon::Close, 24.0, palette))
+                  .children(mission_icon(MissionIcon::StatLosses, 32.0, palette))
                   .into_any_element(),
               )),
           )
@@ -152,9 +151,9 @@ impl MobileGuessGameSonar {
               .items_center()
               .justify_between()
               .child(stat_icon(
-                MissionIcon::Trophy,
+                MissionIcon::StatWinRate,
                 StatEmoji::Rate,
-                28.0,
+                32.0,
                 palette,
               ))
               .child(stat_value(rate, palette.accent)),

@@ -216,15 +216,16 @@ fn mission_panel_icons_are_available() {
     MissionIcon::Patrol,
     MissionIcon::Night,
     MissionIcon::LastLine,
-    MissionIcon::Trophy,
     MissionIcon::Check,
-    MissionIcon::Close,
     MissionIcon::Settings,
     MissionIcon::ChevronRight,
     MissionIcon::Sliders,
     MissionIcon::Stats,
     MissionIcon::Up,
     MissionIcon::Down,
+    MissionIcon::StatWins,
+    MissionIcon::StatLosses,
+    MissionIcon::StatWinRate,
   ] {
     for dark in [true, false] {
       assert!(mission_icon(icon, 24.0, GuiPalette::new(dark)).is_some());

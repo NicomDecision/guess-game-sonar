@@ -64,19 +64,20 @@ pub enum MissionIcon {
   Patrol,
   Night,
   LastLine,
-  Trophy,
   Check,
-  Close,
   Settings,
   ChevronRight,
   Sliders,
   Stats,
   Up,
   Down,
+  StatWins,
+  StatLosses,
+  StatWinRate,
 }
 
 pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option<Img> {
-  const COUNT: usize = MissionIcon::Down as usize + 1;
+  const COUNT: usize = MissionIcon::StatWinRate as usize + 1;
   static ICONS: [[OnceLock<Option<Arc<RenderImage>>>; COUNT]; 2] =
     [const { [const { OnceLock::new() }; COUNT] }; 2];
   let light = luminance(palette.background) >= 0.179;
@@ -95,15 +96,16 @@ pub fn mission_icon(kind: MissionIcon, size: f32, palette: GuiPalette) -> Option
       MissionIcon::Back => icon!("back"),
       MissionIcon::Night => icon!("night"),
       MissionIcon::LastLine => icon!("radar"),
-      MissionIcon::Trophy => icon!("trophy"),
       MissionIcon::Check => icon!("check"),
-      MissionIcon::Close => icon!("close"),
       MissionIcon::Settings => icon!("settings"),
       MissionIcon::ChevronRight => icon!("chevron_right"),
       MissionIcon::Sliders => icon!("sliders"),
       MissionIcon::Stats => icon!("stats"),
       MissionIcon::Up => icon!("up"),
       MissionIcon::Down => icon!("down"),
+      MissionIcon::StatWins => icon!("stat_wins"),
+      MissionIcon::StatLosses => icon!("stat_losses"),
+      MissionIcon::StatWinRate => icon!("stat_win_rate"),
       MissionIcon::Training => include_bytes!("../assets/neboshchyt/icons/training.png"),
       MissionIcon::Patrol => include_bytes!("../assets/neboshchyt/icons/patrol.png"),
     };
