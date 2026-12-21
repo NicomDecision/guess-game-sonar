@@ -369,7 +369,20 @@ pub(super) fn register_font(cx: &mut gpui_kit::App) {
   }
 }
 
+const SPLASH_LOGO: f32 = 142.0;
+const MENU_LOGO: f32 = 94.0;
+const BRAND_GAP: f32 = 12.0;
+const BRAND_TITLE_HEIGHT: f32 = 44.0;
+const LOADING_GAP: f32 = 18.0;
+const LOADING_HEIGHT: f32 = 7.0;
+pub(super) const MENU_TOP: f32 = 12.0;
+pub(super) const MENU_BRAND_TOP: f32 = 14.0;
+
 pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
+  brand_at_size(palette, if splash { SPLASH_LOGO } else { MENU_LOGO })
+}
+
+fn brand_at_size(palette: GuiPalette, logo_size: f32) -> AnyElement {
   static DARK: Sprite = OnceLock::new();
   static LIGHT: Sprite = OnceLock::new();
   let mark = if palette.background < 0x808080 {
@@ -383,18 +396,18 @@ pub(super) fn brand(palette: GuiPalette, splash: bool) -> AnyElement {
       include_bytes!("../../assets/neboshchyt/branding/radar_light.png"),
     )
   };
-  let logo_size = if splash { 142.0 } else { 94.0 };
   div()
     .flex()
     .flex_col()
     .items_center()
     .justify_center()
-    .gap(px(12.0))
+    .gap(px(BRAND_GAP))
     .children(mark.map(|image| image.size(px(logo_size))))
     .child(
       div()
         .font_family("Neboshchyt Pixel")
         .text_size(px(36.0))
+        .line_height(px(BRAND_TITLE_HEIGHT))
         .text_color(rgb(palette.foreground))
         .child(crate::i18n::app_name()),
     )
@@ -417,32 +430,33 @@ fn skyline(palette: GuiPalette) -> Option<Img> {
   }
 }
 
-pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32) -> AnyElement {
-  let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
-  let sweep = elapsed.map(|time| {
-    gpui_kit::canvas(
-      |_, _, _| (),
-      move |bounds, _, window, _| {
-        let center = bounds.center();
-        let angle = time.as_secs_f32() * std::f32::consts::TAU / 0.7;
-        let mut path = PathBuilder::fill();
-        path.move_to(center);
-        for i in 0..=8 {
-          let a = angle - i as f32 * 0.05;
-          path.line_to(center + point(px(65.0 * a.cos()), px(65.0 * a.sin())));
-        }
-        path.close();
-        if let Ok(path) = path.build() {
-          window.paint_path(path, rgb(palette.accent).opacity(0.25));
-        }
-      },
-    )
+pub(super) fn flying_brand(palette: GuiPalette, progress: f32) -> AnyElement {
+  let remaining = 1.0 - progress;
+  let splash_height = SPLASH_LOGO + BRAND_GAP + BRAND_TITLE_HEIGHT + LOADING_GAP + LOADING_HEIGHT;
+  div()
     .absolute()
-    .top_0()
-    .left_0()
+    .top(gpui_kit::relative(0.5 * remaining))
+    .mt(px(
+      (MENU_TOP + MENU_BRAND_TOP) * progress - splash_height * 0.5 * remaining,
+    ))
     .w_full()
-    .h(px(142.0))
-  });
+    .flex()
+    .justify_center()
+    .child(brand_at_size(
+      palette,
+      MENU_LOGO + (SPLASH_LOGO - MENU_LOGO) * remaining,
+    ))
+    .into_any_element()
+}
+
+pub(super) fn splash(
+  palette: GuiPalette,
+  elapsed: Option<Duration>,
+  bottom: f32,
+  flying: bool,
+) -> AnyElement {
+  let segment = elapsed.map(|time| (time.as_millis() / 58 % 12) as usize);
+
   div()
     .relative()
     .flex_1()
@@ -470,15 +484,12 @@ pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(18.0))
+        .gap(px(LOADING_GAP))
         .child(
           div()
-            .opacity(elapsed.map_or(1.0, |time| {
-              0.85 + 0.15 * (time.as_secs_f32() / 0.2).min(1.0)
-            }))
+            .opacity(if flying { 0.0 } else { 1.0 })
             .child(brand(palette, true)),
         )
-        .children(sweep)
         .child(div().flex().gap(px(4.0)).children((0..12).map(|index| {
           let opacity = segment.map_or(0.65, |head| match (head + 12 - index) % 12 {
             0 => 1.0,
@@ -488,7 +499,7 @@ pub(super) fn splash(palette: GuiPalette, elapsed: Option<Duration>, bottom: f32
           });
           div()
             .w(px(12.0))
-            .h(px(7.0))
+            .h(px(LOADING_HEIGHT))
             .rounded(px(2.0))
             .bg(rgb(palette.accent).opacity(opacity))
         }))),

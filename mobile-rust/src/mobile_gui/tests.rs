@@ -350,6 +350,59 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let mut app = AppState::with_paths(Screen::Splash, None, None);
+    app.settings.reduced_motion = true;
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    let _ = window.draw(cx);
+    assert!(matches!(game.read(cx).app.screen, Screen::Splash));
+    assert!(window.simulate_next_frame(cx) > 0);
+    let _ = window.draw(cx);
+    let game = game.read(cx);
+    assert!(matches!(game.app.screen, Screen::Menu { .. }));
+    assert!(game.app.transition.is_none());
+  });
+}
+
+#[gpui::test]
+fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
+  cx: &mut gpui::TestAppContext,
+) {
+  use super::{AppState, MobileGuessGameSonar, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileGuessGameSonar::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    game.update(cx, |game, cx| {
+      game.begin_transition(Screen::Stats, cx);
+      assert!(game.app.transition.is_some());
+      game.app.settings.reduced_motion = true;
+    });
+    let _ = window.draw(cx);
+    let game = game.read(cx);
+    assert!(game.app.transition.is_none());
+    assert!(matches!(game.app.screen, Screen::Stats));
+  });
+}
+
+#[gpui::test]
 fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileGuessGameSonar, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};

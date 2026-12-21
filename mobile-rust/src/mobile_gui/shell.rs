@@ -17,6 +17,7 @@ impl MobileGuessGameSonar {
           .filter(|_| !(cx.reduce_motion() || self.app.settings.reduced_motion))
           .map(|frame| frame.elapsed()),
         bottom_inset(),
+        self.app.transition.is_some(),
       ),
       Screen::Menu { .. } => self.render_menu(palette, cx, fade),
       Screen::Playing => self.render_playing(available, palette, cx, fade),
@@ -53,9 +54,9 @@ impl MobileGuessGameSonar {
         .flex_col()
         .child(self.render_screen(screen, available, palette, cx, fade));
       if splash {
-        let progress = trans.splash_fade();
+        let progress = trans.splash_flight();
         content
-          .opacity(if incoming { progress } else { 1.0 - progress })
+          .opacity(if incoming { 1.0 } else { 1.0 - progress })
           .into_any_element()
       } else if let Some((direction, progress)) = panel {
         let travel = direction * 14.0;
@@ -97,6 +98,10 @@ impl MobileGuessGameSonar {
           .left_0()
           .size_full()
           .child(layer(&trans.target, true, cx)),
+      )
+      .children(
+        (splash && !trans.is_finished(&self.app.screen))
+          .then(|| mission_assets::flying_brand(palette, trans.splash_flight())),
       )
       .into_any_element()
   }

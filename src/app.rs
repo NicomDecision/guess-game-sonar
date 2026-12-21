@@ -159,8 +159,23 @@ impl Transition {
     self.started.elapsed() >= duration
   }
 
-  pub fn splash_fade(&self) -> f32 {
-    (self.started.elapsed().as_secs_f32() / SPLASH_FADE_DURATION.as_secs_f32()).min(1.0)
+  pub fn splash_flight(&self) -> f32 {
+    Self::splash_fade_at(self.started.elapsed())
+  }
+
+  pub fn splash_reveal(&self, index: usize) -> (f32, f32) {
+    Self::splash_reveal_at(self.started.elapsed(), index)
+  }
+
+  fn splash_reveal_at(elapsed: Duration, index: usize) -> (f32, f32) {
+    let start = SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION * index as u32;
+    let progress = elapsed.saturating_sub(start).as_secs_f32() / SPLASH_ROW_DURATION.as_secs_f32();
+    (progress.min(1.0), (progress - 1.0).clamp(0.0, 1.0))
+  }
+
+  fn splash_fade_at(elapsed: Duration) -> f32 {
+    let progress = (elapsed.as_secs_f32() / SPLASH_FLIGHT_DURATION.as_secs_f32()).min(1.0);
+    progress * progress * (3.0 - 2.0 * progress)
   }
 
   pub fn panel_motion(&self, source: &Screen) -> Option<(f32, f32)> {
@@ -190,7 +205,7 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
-pub const SPLASH_DURATION: Duration = Duration::from_millis(1600);
+pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
 pub fn splash_ready(
   first_frame: Option<Instant>,
   now: Instant,
@@ -203,7 +218,9 @@ pub fn splash_ready(
     })
 }
 
-const SPLASH_FADE_DURATION: Duration = Duration::from_millis(200);
+const SPLASH_FLIGHT_DURATION: Duration = Duration::from_millis(500);
+const SPLASH_ROW_DURATION: Duration = Duration::from_millis(70);
+const SPLASH_FADE_DURATION: Duration = Duration::from_millis(1000);
 const HIT_DURATION: Duration = Duration::from_millis(500);
 const RESULT_DURATION: Duration = Duration::from_millis(420);
 

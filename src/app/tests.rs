@@ -336,7 +336,37 @@ fn an_expired_background_mission_fails_on_activation() {
 }
 
 #[test]
+fn splash_fade_eases_in_and_out_over_the_transition() {
+  assert_eq!(Transition::splash_fade_at(Duration::ZERO), 0.0);
+  assert_eq!(
+    Transition::splash_fade_at(SPLASH_FLIGHT_DURATION / 4),
+    0.15625
+  );
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION / 2), 0.5);
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION), 1.0);
+  assert_eq!(Transition::splash_fade_at(SPLASH_FLIGHT_DURATION * 2), 1.0);
+}
+
+#[test]
+fn splash_reveals_rows_only_after_the_logo_arrives() {
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FLIGHT_DURATION, 0),
+    (0.0, 0.0)
+  );
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION, 0),
+    (1.0, 0.0)
+  );
+  assert_eq!(
+    Transition::splash_reveal_at(SPLASH_FADE_DURATION, 3),
+    (1.0, 1.0)
+  );
+  assert!(SPLASH_FADE_DURATION >= SPLASH_FLIGHT_DURATION + SPLASH_ROW_DURATION * 5);
+}
+
+#[test]
 fn splash_waits_for_the_first_frame_and_resources() {
+  assert_eq!(SPLASH_DURATION, Duration::from_millis(700));
   let frame = Instant::now();
   let end = frame + SPLASH_DURATION;
   assert!(!splash_ready(None, end, true, true));
