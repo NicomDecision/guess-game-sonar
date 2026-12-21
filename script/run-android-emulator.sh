@@ -90,7 +90,7 @@ if [ -z "$serial" ]; then
   }
   log="${TMPDIR:-/tmp}/guessgamesonar-emulator.log"
   echo "==> starting emulator $avd"
-  nohup "$emulator" -avd "$avd" -no-boot-anim -no-audio >"$log" 2>&1 &
+  nohup "$emulator" -avd "$avd" -no-boot-anim >"$log" 2>&1 &
   echo "   (emulator PID $!, log: $log)"
   echo "==> waiting for the emulator to boot"
   "$adb" -e wait-for-device
