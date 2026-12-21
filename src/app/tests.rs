@@ -110,6 +110,25 @@ fn saves_only_completed_missions_and_reset_clears_the_injected_file() {
 }
 
 #[test]
+fn reset_stats_explicitly_replaces_a_file_after_a_failed_load() {
+  let dir = std::env::temp_dir().join(format!(
+    "guess-game-sonar-reset-blocked-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  std::fs::create_dir_all(&dir).unwrap();
+  let path = dir.join("missions.json");
+  std::fs::write(&path, "broken").unwrap();
+  std::fs::create_dir(path.with_extension("json.corrupt")).unwrap();
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));
+  app.save_stats();
+  assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+  app.reset_stats();
+  assert_eq!(MissionStats::load(&path).totals(None).completed(), 0);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_hit_on_the_last_try_can_end_in_a_mission_loss() {
   let mut app = app();
   app.start_mission(config(2, Some(1)), false);
@@ -368,7 +387,7 @@ fn a_mission_selected_while_inactive_starts_on_activation() {
 }
 
 #[test]
-fn an_expired_background_mission_fails_on_activation() {
+fn inactive_time_does_not_count_toward_the_mission_clock() {
   let mut app = app();
   let limit = Duration::from_secs(5);
   app.start_mission(
@@ -379,11 +398,18 @@ fn an_expired_background_mission_fails_on_activation() {
     false,
   );
   let now = Instant::now();
-  app.mark_playing_frame(now - limit);
+  app.mark_playing_frame(now - Duration::from_secs(1));
   app.set_window_active(false);
-  assert!(app.mission().unwrap().is_running());
+  assert!(!app.mission().unwrap().is_running());
   assert!(!app.accepts_guesses());
+  let paused = app.mission().unwrap().elapsed(now + limit * 2);
+  assert!(paused >= Duration::from_secs(1));
+  assert!(paused < limit);
+  app.advance_mission(now + limit * 2, true);
+  assert_eq!(app.mission().unwrap().elapsed(now + limit * 2), paused);
   app.set_window_active(true);
+  assert!(app.accepts_guesses());
+  app.advance_mission(Instant::now() + limit, true);
   assert_eq!(app.outcome(), Some(Outcome::TimeExpired));
   assert_eq!(app.stats.totals(None).completed(), 1);
 }

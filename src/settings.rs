@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
@@ -99,35 +101,63 @@ impl Settings {
   }
 }
 
-// Stats and settings are the only files whose loss matters: write through a
-// temp file and rename, and keep an unreadable file aside instead of replacing it.
+// Failed loads must not turn a later save of defaults into data loss.
+fn blocked_paths() -> &'static Mutex<HashSet<PathBuf>> {
+  static BLOCKED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+  BLOCKED.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
 pub(crate) fn read_json<T: DeserializeOwned + Default>(path: &Path) -> T {
   let text = match std::fs::read_to_string(path) {
     Ok(text) => text,
     Err(error) => {
-      if error.kind() != std::io::ErrorKind::NotFound {
+      let missing = error.kind() == std::io::ErrorKind::NotFound
+        && matches!(std::fs::symlink_metadata(path), Err(ref e) if e.kind() == std::io::ErrorKind::NotFound);
+      if !missing {
+        blocked_paths().lock().unwrap().insert(path.to_path_buf());
         warn(&format!("cannot read {}: {error}", path.display()));
       }
       return T::default();
     }
   };
   match serde_json::from_str(&text) {
-    Ok(value) => value,
+    Ok(value) => {
+      blocked_paths().lock().unwrap().remove(path);
+      value
+    }
     Err(error) => {
-      // One backup slot: a second corruption replaces the first.
       let damaged = path.with_extension("json.corrupt");
-      let _ = std::fs::rename(path, &damaged);
-      warn(&format!(
-        "{} is not valid JSON ({error}); kept as {}",
-        path.display(),
-        damaged.display()
-      ));
+      match std::fs::rename(path, &damaged) {
+        Ok(()) => warn(&format!(
+          "{} is not valid JSON ({error}); kept as {}",
+          path.display(),
+          damaged.display()
+        )),
+        Err(backup_error) => {
+          blocked_paths().lock().unwrap().insert(path.to_path_buf());
+          warn(&format!(
+            "{} is not valid JSON ({error}); cannot back up: {backup_error}",
+            path.display()
+          ));
+        }
+      }
       T::default()
     }
   }
 }
 
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
+  if blocked_paths().lock().unwrap().contains(path) {
+    warn(&format!(
+      "cannot save {} after a failed load",
+      path.display()
+    ));
+    return;
+  }
+  write_json_reset(path, value);
+}
+
+pub(crate) fn write_json_reset<T: Serialize>(path: &Path, value: &T) {
   let Ok(json) = serde_json::to_string_pretty(value) else {
     return;
   };
@@ -144,6 +174,8 @@ pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
   if let Err(error) = stored {
     let _ = std::fs::remove_file(&temp);
     warn(&format!("cannot save {}: {error}", path.display()));
+  } else {
+    blocked_paths().lock().unwrap().remove(path);
   }
 }
 
@@ -163,24 +195,9 @@ pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
     .map(|h| PathBuf::from(h).join(format!(".{name}")))
 }
 
-// Move stats/settings from the pre-rename directory once, so existing
-// players keep them after upgrading.
-pub(crate) fn migrate_legacy_file(file: &str) {
-  let (Some(new_dir), Some(old_dir)) = (data_dir("guess-game-sonar"), data_dir("guess-game"))
-  else {
-    return;
-  };
-  let new_path = new_dir.join(file);
-  let old_path = old_dir.join(file);
-  if !new_path.exists() && old_path.exists() {
-    let _ = std::fs::create_dir_all(&new_dir);
-    let _ = std::fs::rename(&old_path, &new_path);
-  }
-}
-
 pub fn default_settings_path() -> Option<PathBuf> {
   let dir = data_dir("guess-game-sonar")?;
-  migrate_legacy_file("settings.json");
+
   Some(dir.join("settings.json"))
 }
 
@@ -274,6 +291,51 @@ mod tests {
     assert_eq!(Settings::load(&path), Settings::default());
     assert!(!path.exists());
     assert!(dir.join("settings.json.corrupt").exists());
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn failed_backup_blocks_saves_until_a_successful_reload() {
+    let dir = std::env::temp_dir().join(format!(
+      "guess-game-sonar-blocked-settings-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::write(&path, "broken").unwrap();
+    std::fs::create_dir(path.with_extension("json.corrupt")).unwrap();
+    assert_eq!(Settings::load(&path), Settings::default());
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "broken");
+    std::fs::write(&path, "{}").unwrap();
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+    let mut recovered = Settings::load(&path);
+    recovered.language = Some(Lang::Fr);
+    recovered.save(&path);
+    assert_eq!(Settings::load(&path).language, Some(Lang::Fr));
+    let _ = std::fs::remove_dir_all(dir);
+  }
+
+  #[test]
+  fn failed_read_blocks_saves_even_if_the_path_becomes_writable() {
+    let dir = std::env::temp_dir().join(format!(
+      "guess-game-sonar-read-error-{}",
+      std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("settings.json");
+    std::fs::create_dir(&path).unwrap();
+    Settings::load(&path);
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    Settings::default().save(&path);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+    Settings::load(&path);
+    Settings::default().save(&path);
+    assert_ne!(std::fs::read_to_string(&path).unwrap(), "{}");
     let _ = std::fs::remove_dir_all(dir);
   }
 

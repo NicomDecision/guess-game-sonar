@@ -532,7 +532,7 @@ impl AppState {
   pub fn reset_stats(&mut self) {
     self.stats = MissionStats::default();
     if let Some(path) = &self.stats_path {
-      self.stats.save(path);
+      crate::settings::write_json_reset(path, &self.stats);
     }
   }
 
@@ -652,6 +652,8 @@ impl AppState {
     let now = Instant::now();
     if active && self.on_mission_screen() && self.mission_shown {
       self.activate_mission(now);
+    } else if !active {
+      self.update_mission(now, |mission| mission.pause(now));
     }
   }
 
