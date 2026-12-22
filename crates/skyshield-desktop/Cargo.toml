@@ -1,0 +1,30 @@
+[package]
+name = "skyshield-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "skyshield-game"
+path = "src/main.rs"
+
+[dependencies]
+skyshield-core = { path = "../skyshield-core" }
+skyshield-locales = { path = "../skyshield-locales" }
+skyshield-components = { path = "../skyshield-components" }
+skyshield-cli = { path = "../skyshield-cli" }
+clap.workspace = true
+gpui-kit.workspace = true
+rust-i18n.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+image.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-app-kit.workspace = true
+objc2-foundation.workspace = true

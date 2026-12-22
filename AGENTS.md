@@ -2,6 +2,8 @@
 
 Guidance for AI agents. Existing code is the source of truth for current behavior, not visual acceptance. For UI, the approved НЕБОЩИТ design handoff supersedes old Sonar appearance.
 
+**If you get stuck, always ask the user. Do not guess or silently pick a direction.**
+
 ## Skills
 
 Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code.
@@ -12,7 +14,7 @@ Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching co
 
 Use subagents for independent work with non-overlapping write scopes: research, test or build investigations, isolated modules, and platform-specific files. Prefer parallel subagents when tasks have disjoint files.
 
-Do not run parallel agents on the same files, worktree, or git index; shared files such as `src/app.rs`, symlinked mobile files, and root `locales/` overlap by definition. Keep one agent responsible for staging and commits, and never reset, amend, or commit work produced by another agent without coordination.
+Do not run parallel agents on the same files, worktree, or git index; shared files such as `crates/skyshield-core/src/app.rs` overlap by definition. Keep one agent responsible for staging and commits, and never reset, amend, or commit work produced by another agent without coordination.
 
 ## Project
 
@@ -20,7 +22,7 @@ Sky Shield (`NicomUA/neboshchyt`) is a radar-themed number-guessing game with on
 
 - **Desktop GUI** (GPUI Kit) — default.
 - **CLI** (Ratatui + crossterm) — `--cli`.
-- **Mobile touch UI** — `mobile-rust/`, hosted by Android and iOS.
+- **Mobile touch UI** — `crates/skyshield-mobile/`, hosted by Android and iOS.
 
 Mission presets in src/game/mission.rs: Easy 1–10 / 1 target / unlimited / no time limit; Medium 1–50 / 3 targets / 35 shared attempts / 180 s; Hard 1–100 / 5 targets / 25 attempts / 120 s; Extreme 1–250 / 10 targets / 15 attempts / 90 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
 
@@ -32,46 +34,49 @@ Rust 2024 edition.
 
 ## Crates
 
-Two independent crates, no workspace:
+One Cargo workspace (single `Cargo.lock`) with `[workspace.package]` holding the shared `version` and `edition = "2024"`:
 
-- Root — package `skyshield-game`, binary `skyshield-game` (desktop + CLI).
-- `mobile-rust/` — package `skyshield-game-android`, `cdylib`/`staticlib` for Android and iOS.
+- `crates/skyshield-core` — pure game logic (`game/`, `app/`, `settings/`, `audio/`). No `gpui`/`gpui-kit`/`ratatui`/`crossterm` deps.
+- `crates/skyshield-locales` — localization: `Lang`, `apply`, the `t!` re-export, and `locales/*.yml`. Owns the one `rust_i18n::i18n!` call.
+- `crates/skyshield-components` — shared GPUI components (`gui_theme`, `mission_assets`, `volume`) reused by desktop and mobile.
+- `crates/skyshield-cli` — terminal UI (`ratatui` + `crossterm`), depends only on core + locales.
+- `crates/skyshield-desktop` — thin binary `skyshield-game` (GPUI window + `--cli` flag).
+- `crates/skyshield-mobile` — Android/iOS entry points + `mobile_gui/`, `haptics`, `safe_area`; no symlinks.
 
-Under `mobile-rust/src/`, the shared `{game,app,audio,gui_theme,i18n,settings}.rs` files and the `game`, `app`, `audio`, and `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
+Downstream crates that use `t!` call `rust_i18n::i18n!("", backend = skyshield_locales::shared_backend())` so the YAML compiles once, in `skyshield-locales`.
 
 ## Layout
 
 ```
-src/            core (game.rs, app.rs), desktop GUI (gui.rs, gui/), CLI (cli.rs),
-                i18n.rs, settings.rs, gui_theme.rs
-mobile-rust/    Android/iOS entry points + mobile_gui/
-locales/        en.yml, uk.yml, fr.yml, es.yml, pl.yml
-android/ ios/   platform hosts
-packaging/ script/  desktop packaging and helper scripts
+crates/skyshield-core/       game, app, settings, audio (pure logic)
+crates/skyshield-locales/    i18n + locales/*.yml
+crates/skyshield-components/ gui_theme, mission_assets, volume (shared GPUI)
+crates/skyshield-cli/        terminal UI
+crates/skyshield-desktop/    desktop GUI (main.rs, gui/)
+crates/skyshield-mobile/     Android/iOS entry points + mobile_gui/
+android/ ios/                platform hosts
+packaging/ script/           desktop packaging and helper scripts
 ```
 
 ## Commands
 
 ```bash
-cargo build
-cargo run                   # desktop GUI
-cargo run -- --cli
-cargo run -- --level hard   # easy | medium | hard | extreme
+cargo build --workspace
+cargo run -p skyshield-desktop                    # desktop GUI
+cargo run -p skyshield-desktop -- --cli
+cargo run -p skyshield-desktop -- --level hard    # easy | medium | hard | extreme
 
-cargo test
-cargo test --manifest-path mobile-rust/Cargo.toml
-cargo test --manifest-path mobile-rust/Cargo.toml --features test-support
+cargo test --workspace
+cargo test -p skyshield-game-android --features test-support
 
-cargo clippy --all-targets -- -D warnings
-cargo clippy --manifest-path mobile-rust/Cargo.toml --all-targets -- -D warnings
-cargo fmt --all
-cargo fmt --manifest-path mobile-rust/Cargo.toml --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
 
 # Android (arm64 only): compile check without packaging
-(cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a --platform 26 check --lib --locked)
+(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a --platform 26 check --lib --locked)
 
 # Android APK
-(cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --release)
+(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --lib --release)
 ./android/gradlew -p android :app:assembleDebug
 
 # iOS (macOS)
@@ -82,9 +87,9 @@ xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'gene
 ## Style
 
 - Read and follow the [UI style guide](.agents/UI_STYLE_GUIDE.md) when changing or reviewing desktop or mobile UI. It is the authoritative visual contract for all eight GUI states. Read docs/design/DESIGN_HANDOFF.md, inspect docs/design/final/*.png, and use assets/neboshchyt/theme/layout_tokens.json. CLI has its own terminal presentation.
-- 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in both crates.
-- Game rules live in `src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
-- Shared state in `src/app.rs` stays platform-agnostic.
+- 2-space indent (`rustfmt.toml`); run `cargo fmt`. Clippy must stay clean in all crates.
+- Game rules live in `crates/skyshield-core/src/game.rs`; frontends render and delegate to `AppState`. Never reimplement rules in a UI.
+- Shared state in `crates/skyshield-core/src/app.rs` stays platform-agnostic.
 - Comments short and sparse: explain intent, constraints, or tradeoffs only.
 - Prefer existing patterns and idioms; no new dependencies without need.
 - Keep short unit test modules inline at the bottom of the file. Move longer suites to `<module>/tests.rs` (or `src/tests.rs` for a crate root). Use behavioral snake_case names.
@@ -103,7 +108,7 @@ xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'gene
 ## Platform notes
 
 - `gpui-kit` is pinned to a git revision shared with the mobile crate. Moving one pin means moving both.
-- Do not remove the dead-code allowance for non-mobile host builds in `mobile-rust/src/lib.rs`; the mobile UI modules must compile on Linux.
+- Do not remove the dead-code allowance for non-mobile host builds in `crates/skyshield-mobile/src/lib.rs`; the mobile UI modules must compile on Linux.
 - Android: JDK 17, minSdk 26, compile/target SDK 35, NDK 27.3.13750724, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 33+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
@@ -116,5 +121,5 @@ xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'gene
 - GitHub releases are published to `NicomUA/neboshchyt`. Platform asset filenames use `skyshield-game-*`; keep the workflow, `SHA256SUMS` lookup keys, installers, and package download URLs in sync when renaming assets.
 - The macOS ZIP contains `Sky Shield.app` with `Contents/MacOS/skyshield-game`. Keep `script/make-macos-app.sh`, `script/install.sh`, and `packaging/homebrew/neboshchyt.cask.rb` aligned. The bundle filename does not change with locale.
 - `publish.yml` publishes the `neboshchyt` cask to `NicomUA/homebrew-tap`. `HOMEBREW_TAP_TOKEN` must have write access to that repository. Install with `brew install --cask NicomUA/tap/neboshchyt`.
-- `release.yml` derives the next patch version from root `Cargo.toml`, sets both crate manifests and lockfiles to that version, then builds, tags, and publishes. Keep the crate versions in sync; do not bump versions by hand on `main`.
+- `release.yml` derives the next patch version from `[workspace.package]` in the root `Cargo.toml`, bumps the single `Cargo.lock`, then builds, tags, and publishes. Do not bump versions by hand on `main`.
 - `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs. Host tests with `test-support` exercise headless mobile UI; they do not replace native platform builds or device checks.

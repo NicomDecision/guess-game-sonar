@@ -31,12 +31,12 @@ jobs:
           - name: Desktop unit tests
             directory: .
             workspaces: ". -> target"
-            command: cargo test --locked
+            command: cargo test --workspace --locked --exclude skyshield-game-android
           # Keep the existing check name; these are headless host tests.
           - name: Android Rust unit tests
-            directory: mobile-rust
-            workspaces: "mobile-rust -> target"
-            command: cargo test --locked --features test-support
+            directory: .
+            workspaces: ". -> target"
+            command: cargo test --locked --features test-support -p skyshield-game-android
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -82,6 +82,6 @@ jobs:
           targets: aarch64-apple-ios
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: mobile-rust -> target
+          workspaces: . -> target
       - name: Check iOS device target
-        run: cargo check --locked --manifest-path mobile-rust/Cargo.toml --lib --target aarch64-apple-ios
+        run: cargo check --locked --manifest-path crates/skyshield-mobile/Cargo.toml --lib --target aarch64-apple-ios
