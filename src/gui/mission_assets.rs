@@ -690,8 +690,6 @@ fn brand_at_size(palette: GuiPalette, logo_size: f32) -> AnyElement {
     .into_any_element()
 }
 
-pub(super) const CITY_LIGHT_DURATION: Duration = Duration::from_millis(1300);
-
 // City silhouette traced from docs/design/final/01_home.png, shared by Splash and Home.
 // Rectangles are in reference pixels; the last tuple value selects the recessed tone.
 type CityRect = (u16, u16, u16, u16, bool);
@@ -700,7 +698,7 @@ const CITY_BUILDINGS: [CityRect; 25] = [
   (0, 58, 16, 83, false),
   (17, 63, 26, 83, false),
   (27, 50, 51, 83, false),
-  (52, 58, 58, 83, false),
+  (52, 58, 59, 83, false),
   (60, 38, 93, 83, false),
   (70, 34, 83, 83, false),
   (94, 58, 99, 83, false),
@@ -728,7 +726,6 @@ const CITY_BUILDINGS: [CityRect; 25] = [
 enum WindowTint {
   Warm,
   Accent,
-  Dim,
 }
 
 #[derive(Clone, Copy)]
@@ -737,34 +734,42 @@ struct CityWindow {
   y: u16,
   size: u16,
   tint: WindowTint,
-  delay_ms: u16,
+  default_lit: bool,
+  period_ms: u64,
+  phase_ms: u64,
 }
 
-const fn window(x: u16, y: u16, size: u16, tint: WindowTint, delay_ms: u16) -> CityWindow {
+const fn window(
+  x: u16,
+  y: u16,
+  size: u16,
+  tint: WindowTint,
+  default_lit: bool,
+  period_ms: u64,
+  phase_ms: u64,
+) -> CityWindow {
   CityWindow {
     x,
     y,
     size,
     tint,
-    delay_ms,
+    default_lit,
+    period_ms,
+    phase_ms,
   }
 }
 
-const fn dim_window(x: u16, y: u16, size: u16) -> CityWindow {
-  window(x, y, size, WindowTint::Dim, 0)
-}
-
 const CITY_WINDOWS: [CityWindow; 10] = [
-  window(69, 50, 6, WindowTint::Accent, 150),
-  window(81, 61, 6, WindowTint::Accent, 430),
-  window(339, 34, 6, WindowTint::Warm, 760),
-  window(350, 42, 6, WindowTint::Warm, 1120),
-  dim_window(40, 62, 6),
-  dim_window(110, 61, 6),
-  dim_window(219, 57, 6),
-  dim_window(311, 56, 6),
-  dim_window(350, 52, 6),
-  dim_window(378, 56, 6),
+  window(69, 50, 6, WindowTint::Accent, true, 2100, 150),
+  window(81, 61, 6, WindowTint::Accent, true, 2500, 630),
+  window(339, 34, 6, WindowTint::Warm, true, 2300, 940),
+  window(350, 42, 6, WindowTint::Warm, true, 2700, 410),
+  window(40, 62, 6, WindowTint::Accent, false, 1900, 320),
+  window(110, 61, 6, WindowTint::Warm, false, 2900, 1100),
+  window(219, 57, 6, WindowTint::Accent, false, 2400, 780),
+  window(311, 56, 6, WindowTint::Warm, false, 3100, 520),
+  window(350, 52, 6, WindowTint::Accent, false, 2200, 1450),
+  window(378, 56, 6, WindowTint::Warm, false, 2600, 890),
 ];
 
 #[derive(Clone, Copy)]
@@ -782,13 +787,6 @@ const CITY_LAYOUT: CityLayout = CityLayout {
   windows: &CITY_WINDOWS,
 };
 
-fn window_lit(window: CityWindow, elapsed: Option<Duration>) -> bool {
-  match window.tint {
-    WindowTint::Dim => false,
-    _ => elapsed.is_none_or(|elapsed| elapsed >= Duration::from_millis(window.delay_ms.into())),
-  }
-}
-
 fn blend_toward(color: u32, toward: u32, amount: f32) -> u32 {
   let amount = amount.clamp(0.0, 1.0);
   let channel = |shift: u32| {
@@ -804,7 +802,49 @@ pub(super) fn splash_city(palette: GuiPalette, elapsed: Option<Duration>) -> Any
 }
 
 pub(super) fn home_city(palette: GuiPalette, elapsed: Option<Duration>) -> AnyElement {
-  city(palette, CITY_LAYOUT, elapsed, 0.5)
+  city(palette, CITY_LAYOUT, elapsed, 1.0)
+}
+
+fn window_bucket_lit(index: usize, window: CityWindow, step: u64) -> bool {
+  if step == 0 {
+    return window.default_lit;
+  }
+  let mut x = (index as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    ^ step.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+  x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+  x ^= x >> 31;
+  let threshold = if window.default_lit { 72 } else { 36 };
+  (x % 100) < threshold
+}
+
+fn window_lit_factor(index: usize, window: CityWindow, elapsed: Option<Duration>) -> f32 {
+  let Some(elapsed) = elapsed else {
+    return if window.default_lit { 1.0 } else { 0.0 };
+  };
+  let ms = elapsed.as_millis() as u64 + window.phase_ms;
+  let period = window.period_ms.max(400);
+  let step = ms / period;
+  let into_step = ms % period;
+  let curr = if window_bucket_lit(index, window, step) {
+    1.0
+  } else {
+    0.0
+  };
+  let prev = if step == 0 {
+    curr
+  } else if window_bucket_lit(index, window, step - 1) {
+    1.0
+  } else {
+    0.0
+  };
+  let fade_ms = 220;
+  if into_step < fade_ms {
+    let t = into_step as f32 / fade_ms as f32;
+    prev + (curr - prev) * t
+  } else {
+    curr
+  }
 }
 
 fn city(
@@ -815,12 +855,12 @@ fn city(
 ) -> AnyElement {
   let base_opacity = base_opacity.clamp(0.0, 1.0);
   let tones = if palette.background < 0x808080 {
-    [0x203A48, 0x142838]
+    [0x02141F, 0x041A27]
   } else {
-    [0x93B4BE, 0xB6CBD6]
+    [0x93B4BE, 0xA8C2CC]
   };
   let tones = tones.map(|color| blend_toward(color, palette.background, base_opacity));
-  let dim = blend_toward(palette.accent, tones[0], 0.15 + 0.15 * (1.0 - base_opacity));
+  let dim = blend_toward(palette.accent, tones[0], 0.28);
   let width = layout.width;
   let height = layout.height;
   let buildings = layout.buildings;
@@ -841,33 +881,55 @@ fn city(
           color,
         ));
       };
-      for &(x0, y0, x1, y1, recessed) in buildings {
+      // Soft atmospheric teal horizon glow behind the dark skyline, matching 01_home.png.
+      for step in 0..8 {
+        let t = (step + 1) as f32 / 8.0;
+        let y = 4.0 + (height - 4.0) * (step as f32 / 8.0);
         paint(
-          f32::from(x0),
-          f32::from(y0),
-          f32::from(x1 - x0 + 1),
-          f32::from(y1 - y0 + 1),
-          rgb(tones[usize::from(recessed)]),
+          0.0,
+          y,
+          width,
+          height - y,
+          rgb(palette.accent).opacity(0.022 * t * base_opacity),
         );
       }
-      for &window_slot in windows {
-        let color = if window_lit(window_slot, elapsed) {
-          match window_slot.tint {
-            WindowTint::Warm => palette.warm,
-            WindowTint::Accent => palette.accent,
-            WindowTint::Dim => dim,
-          }
-        } else {
-          dim
+      for &(x0, y0, x1, y1, recessed) in buildings {
+        let bx = f32::from(x0);
+        let by = f32::from(y0);
+        let bw = f32::from(x1 - x0 + 1) + 0.5;
+        let bh = f32::from(y1 - y0 + 1);
+        paint(bx, by, bw, bh, rgb(tones[usize::from(recessed)]));
+      }
+      for (index, &window_slot) in windows.iter().enumerate() {
+        let lit_factor = window_lit_factor(index, window_slot, elapsed);
+        let lit_color = match window_slot.tint {
+          WindowTint::Warm => palette.warm,
+          WindowTint::Accent => palette.accent,
         };
         let window_size = f32::from(window_slot.size);
-        paint(
-          f32::from(window_slot.x),
-          f32::from(window_slot.y),
-          window_size,
-          window_size,
-          rgb(color),
-        );
+        let wx = f32::from(window_slot.x);
+        let wy = f32::from(window_slot.y);
+        if lit_factor > 0.01 {
+          let color = blend_toward(lit_color, dim, lit_factor);
+          paint(
+            wx - 2.0,
+            wy - 2.0,
+            window_size + 4.0,
+            window_size + 4.0,
+            rgb(lit_color).opacity(0.22 * lit_factor),
+          );
+          let dw = (window_size * (0.7 + 0.3 * lit_factor)).round();
+          paint(
+            wx + (window_size - dw) * 0.5,
+            wy,
+            dw,
+            window_size,
+            rgb(color),
+          );
+        } else {
+          let dw = (window_size * 0.7).round();
+          paint(wx + (window_size - dw) * 0.5, wy, dw, window_size, rgb(dim));
+        }
       }
     },
   )
@@ -958,13 +1020,6 @@ pub(super) fn splash(
 mod tests {
   use super::*;
 
-  fn lit_count(windows: &[CityWindow], elapsed: Option<Duration>) -> usize {
-    windows
-      .iter()
-      .filter(|window| window_lit(**window, elapsed))
-      .count()
-  }
-
   #[test]
   fn sweep_lights_targets_under_beam_and_fades_behind_it() {
     assert_eq!(sweep_target_opacity(0.0, 0.0), 1.0);
@@ -998,21 +1053,31 @@ mod tests {
   }
 
   #[test]
-  fn city_windows_light_progressively() {
-    let count = |ms| lit_count(&CITY_WINDOWS, Some(Duration::from_millis(ms)));
-    assert_eq!(count(0), 0);
-    assert_eq!(count(150), 1);
-    assert_eq!(count(430), 2);
-    assert_eq!(count(760), 3);
-    assert_eq!(count(1120), 4);
-    assert_eq!(lit_count(&CITY_WINDOWS, None), 4);
-    let mut previous = 0;
-    for step in 0..=CITY_LIGHT_DURATION.as_millis() / 50 {
-      let count = lit_count(&CITY_WINDOWS, Some(Duration::from_millis(step as u64 * 50)));
-      assert!(count >= previous);
-      previous = count;
+  fn city_windows_animate_randomly_and_respect_reduced_motion() {
+    let static_lit = CITY_WINDOWS
+      .iter()
+      .enumerate()
+      .filter(|&(index, &window)| window_lit_factor(index, window, None) > 0.5)
+      .count();
+    assert_eq!(static_lit, 4);
+
+    let mut saw_change = false;
+    let initial: Vec<bool> = CITY_WINDOWS
+      .iter()
+      .enumerate()
+      .map(|(index, &window)| window_lit_factor(index, window, Some(Duration::ZERO)) > 0.5)
+      .collect();
+    for step in 1..20 {
+      let elapsed = Some(Duration::from_millis(step * 1500));
+      for (index, &window) in CITY_WINDOWS.iter().enumerate() {
+        let factor = window_lit_factor(index, window, elapsed);
+        assert!((0.0..=1.0).contains(&factor));
+        if (factor > 0.5) != initial[index] {
+          saw_change = true;
+        }
+      }
     }
-    assert_eq!(previous, 4);
+    assert!(saw_change);
   }
 
   #[test]
