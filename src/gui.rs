@@ -468,12 +468,7 @@ impl Render for SkyShieldApp {
     } else {
       self.menu_frame = None;
     }
-    if menu_on_screen
-      && !reduced_motion
-      && self
-        .menu_frame
-        .is_some_and(|frame| frame.elapsed() < mission_assets::CITY_LIGHT_DURATION)
-    {
+    if menu_on_screen && !reduced_motion {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
     if matches!(self.app.screen, Screen::Splash) && self.app.transition.is_none() {
