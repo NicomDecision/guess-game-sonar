@@ -130,6 +130,13 @@ fn damage_deck_is_unique_and_capacity_is_configurable() {
     mission.damage_ids().flatten().collect::<HashSet<_>>().len(),
     48
   );
+  let mut models = [0usize; TARGET_MODELS];
+  for (damage, model) in mission.damage_ids().zip(mission.target_models()) {
+    let damage = damage.expect("all targets hit");
+    assert_eq!(model, damage / (48 / TARGET_MODELS));
+    models[model] += 1;
+  }
+  assert_eq!(models, [48 / TARGET_MODELS; TARGET_MODELS]);
   for limits in [
     MissionLimits {
       max_targets: 8,
