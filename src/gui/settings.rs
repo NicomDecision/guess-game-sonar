@@ -11,7 +11,8 @@ use super::gui_theme::on_fill_color;
 use super::gui_theme::{MissionIcon, SWITCH_DURATION, SwitchMotion, mission_icon};
 use super::*;
 use crate::game::mission::Movement;
-use crate::i18n::{language_option_icon, language_option_label};
+use crate::i18n::{ambient_track_label, language_option_icon, language_option_label};
+use crate::settings::AmbientTrack;
 
 #[derive(Clone)]
 pub(super) struct LanguageOption(Option<Lang>);
@@ -196,6 +197,60 @@ impl SkyShieldApp {
           .children(row.iter().copied().map(theme_tile))
       }));
 
+    let current_track = self.app.settings.ambient_track;
+    let track_app = cx.weak_entity();
+    let ambient_track_row = div()
+      .flex()
+      .items_center()
+      .justify_between()
+      .gap(px(8.0))
+      .py(px(6.0))
+      .border_b_1()
+      .border_color(rgba(border_strong(palette.muted)))
+      .child(
+        div()
+          .flex_1()
+          .min_w(px(0.0))
+          .text_size(px(15.0))
+          .text_color(rgb(palette.foreground))
+          .child(t!("settings.ambient_track").to_string()),
+      )
+      .child(
+        Button::new("settings-ambient-track")
+          .outline()
+          .flex_none()
+          .min_w(px(146.0))
+          .h(px(44.0))
+          .rounded(px(8.0))
+          .bg(rgb(palette.surface))
+          .border_color(rgba(border_subtle(palette.muted)))
+          .text_color(rgb(palette.foreground))
+          .text_sm()
+          .accessibility_label(format!(
+            "{}: {}",
+            t!("settings.ambient_track"),
+            ambient_track_label(current_track)
+          ))
+          .label(ambient_track_label(current_track))
+          .disabled(self.app.audio_availability() == crate::audio::Availability::Unavailable)
+          .dropdown_menu(move |menu, _, _| {
+            AmbientTrack::ALL.into_iter().fold(menu, |menu, track| {
+              let app = track_app.clone();
+              menu.item(
+                PopupMenuItem::new(ambient_track_label(track))
+                  .checked(track == current_track)
+                  .on_click(move |_, _, cx| {
+                    let _ = app.update(cx, |this, cx| {
+                      this.app.set_ambient_track(track);
+                      cx.notify();
+                    });
+                  }),
+              )
+            })
+          }),
+      );
+    let mut ambient_track_row = Some(ambient_track_row);
+
     let back = panel_back("settings-back", palette).on_click(cx.listener(|this, _, window, cx| {
       this.close_settings(window, cx);
     }));
@@ -211,74 +266,79 @@ impl SkyShieldApp {
           .child(language_row)
           .child(appearance_switcher)
           .child(theme_grid)
-          .child(
-            div().flex().flex_col().children(
-              [
-                ("settings.ambient_sound", self.app.settings.ambient_sound),
-                ("settings.sound_effects", self.app.settings.audio_enabled),
-                ("settings.reduced_motion", self.app.settings.reduced_motion),
-              ]
-              .map(|(id, enabled)| {
-                use crate::audio::Availability;
+          .child(div().flex().flex_col().children({
+            let mut rows = Vec::new();
+            for (id, enabled) in [
+              ("settings.ambient_sound", self.app.settings.ambient_sound),
+              ("settings.sound_effects", self.app.settings.audio_enabled),
+              ("settings.reduced_motion", self.app.settings.reduced_motion),
+            ] {
+              use crate::audio::Availability;
 
-                let audio = id != "settings.reduced_motion";
-                let music = id == "settings.ambient_sound";
-                let label = t!(id).to_string();
-                let suffix = match self.app.audio_availability() {
-                  Availability::Checking if audio => Some("settings.audio_checking"),
-                  Availability::Unavailable if audio => Some("settings.audio_unavailable"),
-                  _ => None,
-                };
-                let switch_label =
-                  suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
-                let toggle = switch_row(
-                  id,
-                  if audio {
-                    String::new()
-                  } else {
-                    switch_label.clone()
-                  },
-                  enabled && suffix.is_none(),
-                  palette,
-                  Some(self.app.settings.reduced_motion),
-                  cx,
-                )
-                .accessibility_label(switch_label.clone())
-                .disabled(suffix.is_some())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                  if audio {
-                    this.app.toggle_audio_setting(music);
-                  } else {
-                    this.app.settings.reduced_motion = !enabled;
-                    this.app.persist_settings();
-                  }
-                  cx.notify();
-                }));
-
-                let row = div()
-                  .border_b_1()
-                  .border_color(rgba(border_strong(palette.muted)));
+              let audio = id != "settings.reduced_motion";
+              let music = id == "settings.ambient_sound";
+              let label = t!(id).to_string();
+              let suffix = match self.app.audio_availability() {
+                Availability::Checking if audio => Some("settings.audio_checking"),
+                Availability::Unavailable if audio => Some("settings.audio_unavailable"),
+                _ => None,
+              };
+              let switch_label =
+                suffix.map_or_else(|| label.clone(), |key| format!("{label} · {}", t!(key)));
+              let toggle = switch_row(
+                id,
                 if audio {
-                  row
-                    .flex()
-                    .items_center()
-                    .py(px(6.0))
-                    .gap(px(8.0))
-                    .children(super::volume::volume_control(
-                      &self.volume_sliders[usize::from(!music)],
-                      switch_label,
-                      enabled,
-                      suffix.is_none(),
-                      palette,
-                      cx,
-                    ))
-                    .child(toggle.w(px(48.0)).flex_none())
+                  String::new()
                 } else {
-                  row.child(toggle)
+                  switch_label.clone()
+                },
+                enabled && suffix.is_none(),
+                palette,
+                Some(self.app.settings.reduced_motion),
+                cx,
+              )
+              .accessibility_label(switch_label.clone())
+              .disabled(suffix.is_some())
+              .on_click(cx.listener(move |this, _, _, cx| {
+                if audio {
+                  this.app.toggle_audio_setting(music);
+                } else {
+                  this.app.settings.reduced_motion = !enabled;
+                  this.app.persist_settings();
                 }
-              }),
-            ),
-          ),
+                cx.notify();
+              }));
+
+              let row = div()
+                .border_b_1()
+                .border_color(rgba(border_strong(palette.muted)));
+              let row = if audio {
+                row
+                  .flex()
+                  .items_center()
+                  .py(px(6.0))
+                  .gap(px(8.0))
+                  .children(super::volume::volume_control(
+                    &self.volume_sliders[usize::from(!music)],
+                    switch_label,
+                    enabled,
+                    suffix.is_none(),
+                    palette,
+                    cx,
+                  ))
+                  .child(toggle.w(px(48.0)).flex_none())
+              } else {
+                row.child(toggle)
+              };
+              rows.push(row);
+              if id == "settings.ambient_sound"
+                && let Some(picker) = ambient_track_row.take()
+              {
+                rows.push(picker);
+              }
+            }
+            rows
+          })),
       )
       .into_any_element()
   }

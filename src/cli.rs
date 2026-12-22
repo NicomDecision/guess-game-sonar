@@ -31,6 +31,7 @@ use self::{custom::CustomSetup, mission::Mission, sprites::DisplayMode};
 
 const EFFECTS_SETTING: usize = Lang::ALL.len() + 1;
 const AMBIENT_SETTING: usize = EFFECTS_SETTING + 1;
+const AMBIENT_TRACK_SETTING: usize = AMBIENT_SETTING + 1;
 
 enum KeyAction {
   Continue,
@@ -84,6 +85,7 @@ fn run_interactive(
   loop {
     audio.set_volumes(settings.music_volume, settings.effects_volume);
     audio.set_enabled(focused && (settings.audio_enabled || settings.ambient_sound));
+    audio.set_ambient_track(settings.ambient_track);
     audio.set_ambient(focused && settings.ambient_sound);
     if let Screen::Mission(mission) = &mut screen {
       let previous = mission.state.phase();
@@ -294,6 +296,11 @@ fn draw(
         let mark = if enabled { "[x]" } else { "[ ]" };
         options.push(format!("{mark} {label} · {}%", volume.min(100)));
       }
+      options.push(format!(
+        "{}: {}",
+        t!("settings.ambient_track"),
+        i18n::ambient_track_label(settings.ambient_track)
+      ));
       let current = settings
         .language
         .and_then(|lang| Lang::ALL.iter().position(|candidate| *candidate == lang))
@@ -525,9 +532,18 @@ fn handle_key(
     },
     Screen::Settings { selected } => match code {
       KeyCode::Up | KeyCode::Char('k') => *selected = selected.saturating_sub(1),
-      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(AMBIENT_SETTING),
-      KeyCode::Left | KeyCode::Right if matches!(*selected, EFFECTS_SETTING | AMBIENT_SETTING) => {
-        settings.adjust_volume(*selected == AMBIENT_SETTING, code == KeyCode::Right);
+      KeyCode::Down | KeyCode::Char('j') => *selected = (*selected + 1).min(AMBIENT_TRACK_SETTING),
+      KeyCode::Left | KeyCode::Right
+        if matches!(
+          *selected,
+          EFFECTS_SETTING | AMBIENT_SETTING | AMBIENT_TRACK_SETTING
+        ) =>
+      {
+        if *selected == AMBIENT_TRACK_SETTING {
+          settings.ambient_track = settings.ambient_track.step(code == KeyCode::Right);
+        } else {
+          settings.adjust_volume(*selected == AMBIENT_SETTING, code == KeyCode::Right);
+        }
         if let Some(path) = settings_path {
           settings.save(path);
         }
@@ -536,6 +552,7 @@ fn handle_key(
         match *selected {
           EFFECTS_SETTING => settings.audio_enabled = !settings.audio_enabled,
           AMBIENT_SETTING => settings.ambient_sound = !settings.ambient_sound,
+          AMBIENT_TRACK_SETTING => settings.ambient_track = settings.ambient_track.step(true),
           index => {
             settings.language = index
               .checked_sub(1)

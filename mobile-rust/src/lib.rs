@@ -16,10 +16,10 @@ mod i18n;
 mod settings;
 
 #[cfg(target_os = "android")]
-use gpui::{prelude::*, App, Application, WindowOptions};
+use gpui::{App, Application, WindowOptions, prelude::*};
 
 #[cfg(target_os = "ios")]
-use gpui::{prelude::*, App, WindowOptions};
+use gpui::{App, WindowOptions, prelude::*};
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -259,8 +259,8 @@ pub unsafe extern "C" fn skyshield_game_ios_free_string(ptr: *mut std::os::raw::
 #[cfg(target_os = "android")]
 fn query_system_is_dark(app: &android_activity::AndroidApp) -> Result<bool, jni::errors::Error> {
   use jni::{
-    objects::{JObject, JValue},
     JavaVM,
+    objects::{JObject, JValue},
   };
 
   let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
