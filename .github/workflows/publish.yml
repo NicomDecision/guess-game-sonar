@@ -68,9 +68,9 @@ jobs:
           VERSION="${TAG#v}"
           BASE="https://github.com/${{ github.repository }}/releases/download/${TAG}"
           fetch=(curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-all-errors)
-          "${fetch[@]}" "${BASE}/guess-game-sonar-linux" -o /tmp/bin
-          "${fetch[@]}" "${BASE}/ua.com.nicom.neboshchyt.desktop" -o /tmp/desktop
-          "${fetch[@]}" "${BASE}/ua.com.nicom.neboshchyt.png" -o /tmp/icon
+          "${fetch[@]}" "${BASE}/skyshield-game-linux" -o /tmp/bin
+          "${fetch[@]}" "${BASE}/skyshield-game-linux.desktop" -o /tmp/desktop
+          "${fetch[@]}" "${BASE}/skyshield-game-linux.png" -o /tmp/icon
           bin_sum=$(sha256sum < /tmp/bin)
           desktop_sum=$(sha256sum < /tmp/desktop)
           icon_sum=$(sha256sum < /tmp/icon)
@@ -128,7 +128,7 @@ jobs:
         run: |
           VERSION="${TAG#v}"
           curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 --retry-all-errors \
-            "https://github.com/${{ github.repository }}/releases/download/${TAG}/guess-game-sonar-macos.zip" -o /tmp/bin
+            "https://github.com/${{ github.repository }}/releases/download/${TAG}/skyshield-game-macos.zip" -o /tmp/bin
           checksum=$(sha256sum < /tmp/bin)
           printf 'version=%s\nsha256=%s\n' "$VERSION" "${checksum%% *}" >> "$GITHUB_OUTPUT"
       - name: Bump cask
@@ -168,12 +168,12 @@ jobs:
   #     - name: Download AAB
   #       env:
   #         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  #       run: gh release download "${{ needs.detect.outputs.tag }}" --repo "${{ github.repository }}" --pattern 'guess-game-sonar-android-arm64.aab'
+  #       run: gh release download "${{ needs.detect.outputs.tag }}" --repo "${{ github.repository }}" --pattern 'skyshield-game-android-arm64.aab'
   #     - name: Upload to Play
   #       uses: r0adkll/upload-google-play@v1
   #       with:
   #         serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
-  #         packageName: ua.com.nicom.neboshchyt
-  #         releaseFiles: guess-game-sonar-android-arm64.aab
+  #         packageName: ua.com.nicom.skyshield
+  #         releaseFiles: skyshield-game-android-arm64.aab
   #         track: internal
   #         status: completed

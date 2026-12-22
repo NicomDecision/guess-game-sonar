@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Sky Shield
+Name[uk]=НЕБОЩИТ
+GenericName=Number Guessing Game
+GenericName[uk]=Гра на вгадування чисел
+GenericName[fr]=Jeu de devinette de nombres
+GenericName[es]=Juego de adivinación de números
+Comment=Find hidden numbers in radar-themed missions
+Comment[uk]=Знаходьте приховані числа в місіях із радаром
+Comment[fr]=Trouvez les nombres cachés dans des missions au radar
+Comment[es]=Encuentra números ocultos en misiones con radar
+Exec=skyshield-game
+TryExec=skyshield-game
+Icon=ua.com.nicom.skyshield
+Terminal=false
+Categories=Game;LogicGame;
+Keywords=sky shield;skyshield;neboshchyt;guess;number;game;puzzle;radar;mission;
+Keywords[uk]=небощит;небо;щит;вгадай;число;гра;головоломка;радар;місія;
+Keywords[fr]=sky shield;skyshield;neboshchyt;deviner;nombre;jeu;énigme;radar;mission;
+Keywords[es]=sky shield;skyshield;neboshchyt;adivinar;número;juego;acertijo;radar;misión;
+StartupNotify=true
+StartupWMClass=ua.com.nicom.skyshield

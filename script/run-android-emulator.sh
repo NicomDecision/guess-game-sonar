@@ -8,13 +8,13 @@
 # --debug builds a debug APK, --no-build reinstalls the existing APK, and
 # --logs streams logcat for the app after launch.
 #
-# Env: APP_ID (default ua.com.nicom.neboshchyt), APP_VERSION, EMULATOR_AVD,
+# Env: APP_ID (default ua.com.nicom.skyshield), APP_VERSION, EMULATOR_AVD,
 #      ANDROID_SERIAL (reuse a specific device/emulator), ANDROID_ABI,
 #      ANDROID_HOME, ANDROID_NDK_HOME.
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-app_id="${APP_ID:-ua.com.nicom.neboshchyt}"
+app_id="${APP_ID:-ua.com.nicom.skyshield}"
 variant=release
 no_build=0
 logs=0
@@ -209,7 +209,7 @@ fi
 
 echo "==> launching $app_id"
 run_adb shell am force-stop "$app_id" 2>/dev/null || true
-run_adb shell am start -n "$app_id/.MainActivity" >/dev/null
+run_adb shell am start -n "$app_id/com.nicomua.guessgamesonar.MainActivity" >/dev/null
 echo "   (running on $serial)"
 
 if [ "$logs" = 1 ]; then

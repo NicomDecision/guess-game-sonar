@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bundle a guess-game-sonar executable into a macOS .app zip.
+# Bundle a skyshield-game executable into a macOS .app zip.
 #
 #   script/make-macos-app.sh BINARY OUTPUT.zip [VERSION]
 #
@@ -22,13 +22,14 @@ version="${3:-$(grep -m1 '^version = ' "$repo_root/Cargo.toml" | sed -E 's/versi
   exit 1
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/guess-game-sonar-app.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/skyshield-game-app.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-app="$work/Sonar - Guess the Number.app"
+app="$work/Sky Shield.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-install -m 755 "$binary" "$app/Contents/MacOS/guess-game-sonar"
+install -m 755 "$binary" "$app/Contents/MacOS/skyshield-game"
 cp "$repo_root/packaging/icons/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
+cp -R "$repo_root/packaging/macos/uk.lproj" "$app/Contents/Resources/uk.lproj"
 sed -e "s/__VERSION__/$version/g" "$repo_root/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
