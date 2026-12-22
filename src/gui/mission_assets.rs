@@ -931,6 +931,28 @@ fn city(
           paint(wx + (window_size - dw) * 0.5, wy, dw, window_size, rgb(dim));
         }
       }
+      // Fade left and right edges into the background so wide windows never show a clipped box.
+      let fade_w = 56.0;
+      let steps = 12;
+      for step in 0..steps {
+        let frac = 1.0 - step as f32 / steps as f32;
+        let strip_w = fade_w * frac;
+        let alpha = 0.22 * frac;
+        paint(
+          0.0,
+          0.0,
+          strip_w,
+          height,
+          rgb(palette.background).opacity(alpha),
+        );
+        paint(
+          width - strip_w,
+          0.0,
+          strip_w,
+          height,
+          rgb(palette.background).opacity(alpha),
+        );
+      }
     },
   )
   .w_full()
