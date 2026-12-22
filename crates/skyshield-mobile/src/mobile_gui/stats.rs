@@ -170,17 +170,18 @@ impl MobileSkyShield {
               .flex()
               .flex_col()
               .gap(px(8.0))
-              .children(Level::ALL.into_iter().enumerate().map(|(index, level)| {
+              .children(Level::ALL.into_iter().map(|level| {
                 let icon = match level {
                   Level::Easy => MissionIcon::Training,
                   Level::Medium => MissionIcon::Patrol,
                   Level::Hard => MissionIcon::Night,
                   Level::Extreme => MissionIcon::LastLine,
                 };
-                let stripe = if index < 2 {
-                  palette.accent
-                } else {
-                  palette.warm
+                let stripe = match level {
+                  Level::Easy => palette.cold,
+                  Level::Medium => palette.accent,
+                  Level::Hard => palette.warm,
+                  Level::Extreme => palette.hot,
                 };
                 record(level.stat_key(), level.label(), icon, stripe)
               }))
