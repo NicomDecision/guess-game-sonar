@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::settings::AmbientTrack;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Lang {
@@ -61,6 +63,17 @@ pub fn language_option_label(language: Option<Lang>) -> String {
     Some(Lang::Fr) => "settings.french",
     Some(Lang::Es) => "settings.spanish",
     Some(Lang::Pl) => "settings.polish",
+  };
+  rust_i18n::t!(key).to_string()
+}
+
+pub fn ambient_track_label(track: AmbientTrack) -> String {
+  let key = match track {
+    AmbientTrack::FallNoMore => "settings.ambient_fall_no_more",
+    AmbientTrack::TearsInRain => "settings.ambient_tears_in_rain",
+    AmbientTrack::RetroWave => "settings.ambient_retro_wave",
+    AmbientTrack::Phantom => "settings.ambient_phantom",
+    AmbientTrack::Original => "settings.ambient_original",
   };
   rust_i18n::t!(key).to_string()
 }
