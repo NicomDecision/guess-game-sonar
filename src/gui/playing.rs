@@ -61,7 +61,6 @@ impl SkyShieldApp {
       movement_time,
       fx,
       progress,
-      self.app.feedback_visible(),
     );
     let attempts = mission_assets::attempt_meter(mission, palette);
 

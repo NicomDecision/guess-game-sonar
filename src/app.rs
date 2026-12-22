@@ -216,7 +216,6 @@ impl Transition {
 }
 
 const GUESS_EFFECT_DURATION: Duration = Duration::from_millis(420);
-const FEEDBACK_DURATION: Duration = Duration::from_millis(1000);
 pub const SPLASH_DURATION: Duration = Duration::from_millis(700);
 pub fn splash_ready(
   first_frame: Option<Instant>,
@@ -583,14 +582,6 @@ impl AppState {
       return None;
     }
     self.guess_effect.as_ref()?.progress_at(Instant::now())
-  }
-
-  // The in-radar higher/lower indicator holds for about a second after a guess.
-  pub fn feedback_visible(&self) -> bool {
-    self
-      .guess_effect
-      .as_ref()
-      .is_some_and(|effect| effect.started.elapsed() < FEEDBACK_DURATION)
   }
 
   pub fn result_progress(&self) -> Option<f32> {
