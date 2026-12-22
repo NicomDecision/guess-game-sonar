@@ -174,6 +174,50 @@ pub(super) fn mission_heading(mission: &MissionState, palette: GuiPalette) -> im
     .child(mission_title(mission))
 }
 
+const SWEEP_SPEED: f32 = 0.8;
+const SWEEP_STEPS: usize = 12;
+const SWEEP_STEP: f32 = 0.04;
+const SWEEP_WIDTH: f32 = SWEEP_STEPS as f32 * SWEEP_STEP;
+// Short phosphor tail, matching the beam width.
+const SWEEP_TRAIL: f32 = SWEEP_WIDTH;
+// First target angle before movement; the sweep starts centered on it.
+const TARGET_ANGLE_OFFSET: f32 = -0.85;
+const SWEEP_START: f32 = TARGET_ANGLE_OFFSET - SWEEP_WIDTH * 0.5;
+
+// Targets light under the sweep wedge and fade over the trail behind it.
+fn sweep_target_opacity(angle: f32, motion: f32) -> f32 {
+  let offset = (angle - motion).rem_euclid(std::f32::consts::TAU);
+  if offset <= SWEEP_WIDTH {
+    1.0
+  } else {
+    let behind = std::f32::consts::TAU - offset;
+    if behind < SWEEP_TRAIL {
+      1.0 - behind / SWEEP_TRAIL
+    } else {
+      0.0
+    }
+  }
+}
+
+// Only the active target appears on the radar during play.
+fn radar_target_opacity(
+  active: bool,
+  hit_feedback: bool,
+  masked: bool,
+  angle: f32,
+  motion: f32,
+) -> f32 {
+  if !masked {
+    1.0
+  } else if !active {
+    0.0
+  } else if hit_feedback {
+    1.0
+  } else {
+    sweep_target_opacity(angle, motion)
+  }
+}
+
 pub(super) fn radar(
   mission: &MissionState,
   size: f32,
@@ -190,7 +234,10 @@ pub(super) fn radar(
   } else {
     20.0_f32.min(size * 0.056)
   };
-  let motion = movement_time.unwrap_or(0.0) * 0.8;
+  let motion = movement_time.unwrap_or(0.0) * SWEEP_SPEED;
+  let sweep_angle = motion + SWEEP_START;
+  let mask_targets = movement_time.is_some() && !matches!(mission.phase(), Phase::Finished(_));
+  let hit_feedback = mission.phase() == Phase::HitFeedback;
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
     move |bounds, _, window, _| {
@@ -207,12 +254,16 @@ pub(super) fn radar(
           rgb(palette.accent).opacity(0.30).into(),
         );
       }
-      // Crosshair snapped to whole pixels.
+      // Crosshair spans the radar bounds, snapped to whole pixels.
+      let left = f32::from(bounds.origin.x).round();
+      let top = f32::from(bounds.origin.y).round();
+      let right = left + f32::from(bounds.size.width).round();
+      let bottom = top + f32::from(bounds.size.height).round();
       let mut cross = PathBuilder::stroke(px(1.0));
-      cross.move_to(point(px(0.0), px(cy)));
-      cross.line_to(point(px(size), px(cy)));
-      cross.move_to(point(px(cx), px(0.0)));
-      cross.line_to(point(px(cx), px(size)));
+      cross.move_to(point(px(left), px(cy)));
+      cross.line_to(point(px(right), px(cy)));
+      cross.move_to(point(px(cx), px(top)));
+      cross.line_to(point(px(cx), px(bottom)));
       if let Ok(path) = cross.build() {
         window.paint_path(path, rgb(palette.accent).opacity(0.25));
       }
@@ -237,8 +288,8 @@ pub(super) fn radar(
       // Sweep beam with stepped pixel edges.
       let mut beam = PathBuilder::fill();
       beam.move_to(point(px(cx), px(cy)));
-      for step in 0..=12 {
-        let angle = motion + step as f32 * 0.04;
+      for step in 0..=SWEEP_STEPS {
+        let angle = sweep_angle + step as f32 * SWEEP_STEP;
         beam.line_to(point(
           px((cx + radius * angle.cos()).round()),
           px((cy + radius * angle.sin()).round()),
@@ -292,7 +343,7 @@ pub(super) fn radar(
           let ring_count = (count - ring * 16).min(16);
           let angle = std::f32::consts::TAU * (index % 16) as f32 / ring_count as f32
             + ring as f32 * 0.31
-            - 0.85
+            + TARGET_ANGLE_OFFSET
             + match mission.config().movement {
               Movement::Slow => motion * 0.15,
               Movement::Continuous => motion * 0.50,
@@ -306,6 +357,8 @@ pub(super) fn radar(
             };
           let radius =
             size * (if count <= 8 { 0.31 } else { 0.39 } - ring as f32 * 0.108) - approach;
+          let opacity =
+            radar_target_opacity(active, hit_feedback, mask_targets, angle, sweep_angle);
           let origin = center - sprite_size / 2.0;
           Some(
             div()
@@ -313,6 +366,7 @@ pub(super) fn radar(
               .left(px(origin + radius * angle.cos()))
               .top(px(origin + radius * angle.sin()))
               .size(px(sprite_size))
+              .opacity(opacity)
               .children(target(damage, model, active).map(|img| img.size(px(sprite_size))))
               .children(
                 hit_progress
@@ -943,6 +997,38 @@ mod tests {
       .iter()
       .filter(|window| window_lit(**window, elapsed))
       .count()
+  }
+
+  #[test]
+  fn sweep_lights_targets_under_beam_and_fades_behind_it() {
+    assert_eq!(sweep_target_opacity(0.0, 0.0), 1.0);
+    assert_eq!(sweep_target_opacity(SWEEP_WIDTH * 0.5, 0.0), 1.0);
+    assert_eq!(sweep_target_opacity(SWEEP_WIDTH + 0.01, 0.0), 0.0);
+    assert_eq!(sweep_target_opacity(3.0, 0.0), 0.0);
+    assert!((sweep_target_opacity(0.0, SWEEP_TRAIL * 0.5) - 0.5).abs() < 1e-5);
+    assert_eq!(sweep_target_opacity(0.0, SWEEP_TRAIL + 0.01), 0.0);
+  }
+
+  #[test]
+  fn sweep_starts_with_the_first_target_under_its_light() {
+    assert_eq!(sweep_target_opacity(TARGET_ANGLE_OFFSET, SWEEP_START), 1.0);
+  }
+
+  #[test]
+  fn only_the_active_target_is_drawn_while_the_sweep_masks_targets() {
+    assert_eq!(radar_target_opacity(false, false, true, 0.0, 0.0), 0.0);
+    assert_eq!(radar_target_opacity(true, false, true, 0.0, 0.0), 1.0);
+    assert_eq!(radar_target_opacity(true, false, true, 3.0, 0.0), 0.0);
+    assert_eq!(radar_target_opacity(true, true, true, 3.0, 0.0), 1.0);
+    assert_eq!(radar_target_opacity(false, false, false, 3.0, 0.0), 1.0);
+  }
+
+  #[test]
+  fn sweep_lighting_wraps_across_zero() {
+    let motion = std::f32::consts::TAU - 0.1;
+    assert_eq!(sweep_target_opacity(0.05, motion), 1.0);
+    let expected = 1.0 - 0.1 / SWEEP_TRAIL;
+    assert!((sweep_target_opacity(0.0, 0.1) - expected).abs() < 1e-5);
   }
 
   #[test]
