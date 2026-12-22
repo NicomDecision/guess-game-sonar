@@ -84,9 +84,9 @@ fi
 
 echo "==> building native library ($abi)"
 (
-  cd "$repo_root/mobile-rust"
+  cd "$repo_root/crates/skyshield-mobile"
   RUST_FONTCONFIG_DLOPEN=on cargo ndk -t "$abi" \
-    -o ../android/app/src/main/jniLibs --platform 26 build --lib --release
+    -o ../../android/app/src/main/jniLibs --platform 26 build --lib --release
 )
 
 echo "==> assembling APK ($abi)"

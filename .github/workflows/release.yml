@@ -30,16 +30,11 @@ jobs:
           CURRENT=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
           NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
-          for manifest in Cargo.toml mobile-rust/Cargo.toml; do
-            sed "1,/^version = /s/^version = .*/version = \"$NEW_VERSION\"/" "$manifest" > "$manifest.tmp"
-            mv "$manifest.tmp" "$manifest"
-            if [[ "$(grep -m1 '^version = ' "$manifest")" != "version = \"$NEW_VERSION\"" ]]; then
-              echo "Failed to set $manifest to $NEW_VERSION" >&2
-              exit 1
-            fi
+          sed "1,/^version = /s/^version = .*/version = \"$NEW_VERSION\"/" Cargo.toml > Cargo.toml.tmp
+          mv Cargo.toml.tmp Cargo.toml
+          for pkg in skyshield-core skyshield-locales skyshield-components skyshield-cli skyshield-desktop skyshield-game-android; do
+            cargo update -p "$pkg" --precise "$NEW_VERSION"
           done
-          cargo update -p skyshield-game --precise "$NEW_VERSION"
-          (cd mobile-rust && cargo update -p skyshield-game-android --precise "$NEW_VERSION")
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
           echo "version-code=$((NMJ * 1000000 + NMN * 1000 + NMP))" >> "$GITHUB_OUTPUT"
@@ -51,7 +46,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Cargo.toml Cargo.lock mobile-rust/Cargo.toml mobile-rust/Cargo.lock
+          git add Cargo.toml Cargo.lock
           # Keep the commit SHA stable when rerunning the same release.
           GIT_AUTHOR_DATE=$(git show -s --format=%cI HEAD)
           export GIT_AUTHOR_DATE GIT_COMMITTER_DATE="$GIT_AUTHOR_DATE"

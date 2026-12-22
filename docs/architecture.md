@@ -5,13 +5,13 @@ Two packages, no workspace:
 | Package                  | Path           | Output                                      |
 | ------------------------ | -------------- | ------------------------------------------- |
 | `skyshield-game`         | repo root      | `skyshield-game` binary (desktop GUI + CLI) |
-| `skyshield-game-android` | `mobile-rust/` | `cdylib` + `staticlib` for Android and iOS  |
+| `skyshield-game-android` | `crates/skyshield-mobile/` | `cdylib` + `staticlib` for Android and iOS  |
 
-`mobile-rust/src/{game,app,audio,gui_theme,i18n,settings}.rs` and the `game`, `app`, `audio`, `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace a symlink with a copy.
+`crates/skyshield-mobile/src/{game,app,audio,gui_theme,i18n,settings}.rs` and the `game`, `app`, `audio`, `gui_theme` directories are symlinks into the root crate, as is `crates/skyshield-mobile/locales`. Edit the root files; never replace a symlink with a copy.
 
 ## Layering
 
-`src/game.rs` owns the round rules; `src/game/mission.rs` owns missions, shared attempt/timer budgets, movement, target damage and `MissionStats`. `src/app.rs` owns `AppState`, screen flow, settings and audio availability, and stays platform-agnostic. Frontends render and delegate; no rules in a UI module. The CLI keeps its own `Screen` enum and `Mission` wrapper, but runs the shared `MissionState` and `CustomField` stepping. `src/main.rs` selects GUI or `--cli`; `mobile-rust/src/lib.rs` holds Android/iOS entry points.
+`src/game.rs` owns the round rules; `src/game/mission.rs` owns missions, shared attempt/timer budgets, movement, target damage and `MissionStats`. `src/app.rs` owns `AppState`, screen flow, settings and audio availability, and stays platform-agnostic. Frontends render and delegate; no rules in a UI module. The CLI keeps its own `Screen` enum and `Mission` wrapper, but runs the shared `MissionState` and `CustomField` stepping. `src/main.rs` selects GUI or `--cli`; `crates/skyshield-mobile/src/lib.rs` holds Android/iOS entry points.
 
 ## Flow
 

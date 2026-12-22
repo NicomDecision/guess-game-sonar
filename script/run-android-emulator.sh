@@ -178,9 +178,9 @@ if [ "$no_build" = 0 ]; then
 
   echo "==> building native library ($abi, $variant)"
   (
-    cd "$repo_root/mobile-rust"
+    cd "$repo_root/crates/skyshield-mobile"
     RUST_FONTCONFIG_DLOPEN=on cargo ndk -t "$abi" \
-      -o ../android/app/src/main/jniLibs --platform 26 "${cargo_flags[@]}"
+      -o ../../android/app/src/main/jniLibs --platform 26 "${cargo_flags[@]}"
   )
 
   echo "==> assembling APK ($variant, $abi)"

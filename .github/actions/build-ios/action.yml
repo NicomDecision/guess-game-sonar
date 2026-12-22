@@ -15,7 +15,7 @@ runs:
   steps:
     - uses: ./.github/actions/setup
       with:
-        workspaces: mobile-rust -> target
+        workspaces: . -> target
     - name: Install XcodeGen
       shell: bash
       env:
