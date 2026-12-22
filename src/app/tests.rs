@@ -43,6 +43,21 @@ fn vibration_toggle_persists_independently_of_audio() {
 }
 
 #[test]
+fn ambient_track_selection_persists() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-ambient-track-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("settings.json");
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, Some(path.clone()), None);
+  assert_eq!(app.settings.ambient_track, AmbientTrack::Original);
+  app.set_ambient_track(AmbientTrack::RetroWave);
+  assert_eq!(Settings::load(&path).ambient_track, AmbientTrack::RetroWave);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn window_suspension_leaves_audio_activation_to_the_frontend() {
   let mut app = app();
   app.audio_active(true);

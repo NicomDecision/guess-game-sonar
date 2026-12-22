@@ -10,7 +10,7 @@ use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, Level, Step,
 };
 use crate::i18n::{self, Lang};
-use crate::settings::{AppearancePref, Settings, ThemePref, default_settings_path};
+use crate::settings::{AmbientTrack, AppearancePref, Settings, ThemePref, default_settings_path};
 use rust_i18n::t;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -703,6 +703,15 @@ impl AppState {
     }
   }
 
+  pub fn set_ambient_track(&mut self, track: AmbientTrack) {
+    if self.settings.ambient_track == track {
+      return;
+    }
+    self.settings.ambient_track = track;
+    self.persist_settings();
+    self.sync_audio();
+  }
+
   pub fn sync_audio(&mut self) {
     self
       .audio
@@ -710,6 +719,7 @@ impl AppState {
     self.audio.set_enabled(
       self.audio_active && (self.settings.audio_enabled || self.settings.ambient_sound),
     );
+    self.audio.set_ambient_track(self.settings.ambient_track);
     self
       .audio
       .set_ambient(self.audio_active && self.settings.ambient_sound);

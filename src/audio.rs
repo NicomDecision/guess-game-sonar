@@ -1,8 +1,10 @@
 use std::sync::{
   Arc, Mutex, Weak,
-  atomic::{AtomicBool, AtomicU16, Ordering::Relaxed},
+  atomic::{AtomicBool, AtomicU8, AtomicU16, Ordering::Relaxed},
   mpsc::{self, Receiver, SyncSender, TryRecvError},
 };
+
+use crate::settings::AmbientTrack;
 
 #[cfg(target_os = "android")]
 #[path = "audio/android.rs"]
@@ -201,7 +203,18 @@ mod output {
 
 const WAV_RATE: usize = 22_050;
 const QUEUE_LEN: usize = 8;
-const AMBIENT: &[u8] = include_bytes!("audio/wav/ambient_loop.wav");
+
+impl AmbientTrack {
+  fn wav(self) -> &'static [u8] {
+    match self {
+      Self::FallNoMore => include_bytes!("audio/wav/ambient_fall_no_more.wav"),
+      Self::TearsInRain => include_bytes!("audio/wav/ambient_tears_in_rain.wav"),
+      Self::RetroWave => include_bytes!("audio/wav/ambient_retro_wave.wav"),
+      Self::Phantom => include_bytes!("audio/wav/ambient_phantom.wav"),
+      Self::Original => include_bytes!("audio/wav/ambient_loop.wav"),
+    }
+  }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
@@ -334,6 +347,7 @@ impl Default for Volumes {
 pub struct Audio {
   enabled: bool,
   ambient: bool,
+  ambient_track: AmbientTrack,
   worker: Option<Worker>,
   device: Arc<DeviceStatus>,
   watching: AtomicBool,
@@ -406,6 +420,17 @@ impl Audio {
     }
   }
 
+  /// Switches the loop for the next playing ambient track on the worker.
+  pub fn set_ambient_track(&mut self, track: AmbientTrack) {
+    if self.ambient_track == track {
+      return;
+    }
+    self.ambient_track = track;
+    if let Some(worker) = &self.worker {
+      worker.ambient_track.store(track as u8, Relaxed);
+    }
+  }
+
   fn send(&mut self, cue: Option<Cue>) {
     if self.availability() == Availability::Unavailable {
       return;
@@ -414,7 +439,13 @@ impl Audio {
       // Saturation drops effects.
       let _ = worker.send.try_send(cue);
     } else {
-      self.worker = Worker::spawn(self.ambient, cue, self.device.clone(), self.volumes.clone());
+      self.worker = Worker::spawn(
+        self.ambient,
+        self.ambient_track,
+        cue,
+        self.device.clone(),
+        self.volumes.clone(),
+      );
       if self.worker.is_none() {
         self.device.set(Availability::Unavailable);
       }
@@ -425,11 +456,13 @@ impl Audio {
 struct Worker {
   send: SyncSender<Option<Cue>>,
   ambient: Arc<AtomicBool>,
+  ambient_track: Arc<AtomicU8>,
 }
 
 impl Worker {
   fn spawn(
     ambient: bool,
+    track: AmbientTrack,
     cue: Option<Cue>,
     device: Arc<DeviceStatus>,
     volumes: Arc<Volumes>,
@@ -437,26 +470,34 @@ impl Worker {
     let (send, receive) = mpsc::sync_channel(QUEUE_LEN);
     send.try_send(cue).ok()?;
     let ambient = Arc::new(AtomicBool::new(ambient));
+    let ambient_track = Arc::new(AtomicU8::new(track as u8));
     let state = ambient.clone();
+    let track_state = ambient_track.clone();
     std::thread::Builder::new()
       .name("sonar-audio".into())
       .spawn(move || {
-        let _ = run(&receive, &state, &device, &volumes);
+        let _ = run(&receive, &state, &track_state, &device, &volumes);
       })
       .ok()?;
-    Some(Self { send, ambient })
+    Some(Self {
+      send,
+      ambient,
+      ambient_track,
+    })
   }
 }
 
 fn run(
   receive: &Receiver<Option<Cue>>,
   ambient: &AtomicBool,
+  ambient_track: &AtomicU8,
   status: &DeviceStatus,
   volumes: &Volumes,
 ) -> Option<()> {
   loop {
     let mut effect = receive.recv().ok()?.and_then(|cue| Track::new(cue.wav()));
     let mut background = None;
+    let mut playing_track = None;
     let mut output = None;
     let mut tail = 0;
     let mut buffer = [0; 1024];
@@ -470,11 +511,14 @@ fn run(
         }
       }
       if ambient.load(Relaxed) {
-        if background.is_none() {
-          background = Track::new(AMBIENT);
+        let track = AmbientTrack::from_u8(ambient_track.load(Relaxed));
+        if playing_track != Some(track) {
+          background = Track::new(track.wav());
+          playing_track = Some(track);
         }
       } else {
         background = None;
+        playing_track = None;
       }
       let active = effect.is_some() || background.is_some();
       if !active && tail == 0 {
@@ -634,7 +678,13 @@ mod tests {
       assert!(pcm.iter().any(|byte| *byte != 0), "{cue:?} is silent");
       assert!(pcm_data(&cue.wav()[..20]).is_none());
     }
-    assert!(pcm_data(AMBIENT).unwrap().iter().any(|byte| *byte != 0));
+    for track in AmbientTrack::ALL {
+      let wav = track.wav();
+      let pcm = pcm_data(wav).unwrap();
+      assert!(pcm.iter().any(|byte| *byte != 0), "{track:?} is silent");
+      assert!(pcm_data(&wav[..20]).is_none());
+      assert_eq!(AmbientTrack::from_u8(track as u8), track);
+    }
   }
 
   #[test]
