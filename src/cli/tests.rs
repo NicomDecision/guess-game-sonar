@@ -322,6 +322,38 @@ fn interactive_audio_preferences_start_enabled_and_toggle_independently() {
 }
 
 #[test]
+fn interactive_ambient_track_cycles_with_keys() {
+  let mut settings = Settings::default();
+  let mut stats = MissionStats::default();
+  let mut screen = Screen::Settings {
+    selected: AMBIENT_TRACK_SETTING,
+  };
+  let mut key = |settings: &mut Settings, code| {
+    handle_key(&mut screen, &mut stats, settings, None, None, code);
+  };
+  key(&mut settings, KeyCode::Right);
+  assert_eq!(
+    settings.ambient_track,
+    crate::settings::AmbientTrack::FallNoMore
+  );
+  key(&mut settings, KeyCode::Left);
+  assert_eq!(
+    settings.ambient_track,
+    crate::settings::AmbientTrack::Original
+  );
+  key(&mut settings, KeyCode::Left);
+  assert_eq!(
+    settings.ambient_track,
+    crate::settings::AmbientTrack::Phantom
+  );
+  key(&mut settings, KeyCode::Enter);
+  assert_eq!(
+    settings.ambient_track,
+    crate::settings::AmbientTrack::Original
+  );
+}
+
+#[test]
 fn version_badge_sits_in_the_bottom_right_corner() {
   let screen = Screen::Splash { selected: 0 };
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
