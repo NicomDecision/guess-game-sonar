@@ -5,9 +5,18 @@
   "targets": {
     "native_grid": [32, 32],
     "export_size": [64, 64],
-    "intact": "sprites/target_intact.png",
-    "active": "sprites/target_active.png",
-    "inactive": "sprites/target_dim.png",
+    "models": 3,
+    "damage_per_model": 16,
+    "active": [
+      "sprites/target_active_01.png",
+      "sprites/target_active_02.png",
+      "sprites/target_active_03.png"
+    ],
+    "inactive": [
+      "sprites/target_dim_01.png",
+      "sprites/target_dim_02.png",
+      "sprites/target_dim_03.png"
+    ],
     "damage": [
       "sprites/target_hit_01.png",
       "sprites/target_hit_02.png",

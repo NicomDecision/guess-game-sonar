@@ -116,7 +116,7 @@ impl MobileSkyShield {
                 totals.hits,
                 palette.warm,
                 div()
-                  .children(mission_assets::target(Some(0), false))
+                  .children(mission_assets::target(Some(0), 0, false))
                   .into_any_element(),
               ))
               .child(card(

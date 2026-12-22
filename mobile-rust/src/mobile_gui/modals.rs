@@ -310,12 +310,16 @@ fn result_rating(mission: &crate::game::mission::MissionState) -> gpui::Stateful
         .flex_wrap()
         .justify_center()
         .gap(px(8.0))
-        .children(mission.damage_ids().map(|damage| {
-          div()
-            .size(px(52.0))
-            .flex_none()
-            .children(mission_assets::target(damage, false).map(|icon| icon.size(px(52.0))))
-        })),
+        .children(
+          mission
+            .damage_ids()
+            .zip(mission.target_models())
+            .map(|(damage, model)| {
+              div().size(px(52.0)).flex_none().children(
+                mission_assets::target(damage, model, false).map(|icon| icon.size(px(52.0))),
+              )
+            }),
+        ),
     )
 }
 

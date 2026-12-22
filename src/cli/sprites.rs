@@ -66,8 +66,8 @@ impl DisplayMode {
     if self.unicode && self.color {
       match status {
         TargetStatus::Hit(_) => "✹",
-        TargetStatus::Active => "▲",
-        TargetStatus::Pending => "△",
+        TargetStatus::Active(_) => "▲",
+        TargetStatus::Pending(_) => "△",
       }
     } else {
       ascii_symbol(status)
@@ -139,8 +139,8 @@ impl DisplayMode {
         for &status in group {
           let color = match status {
             TargetStatus::Hit(_) => Color::Cyan,
-            TargetStatus::Active => Color::Yellow,
-            TargetStatus::Pending => Color::DarkGray,
+            TargetStatus::Active(_) => Color::Yellow,
+            TargetStatus::Pending(_) => Color::DarkGray,
           };
           spans.push(Span::styled(
             self.target_symbol(status),
@@ -168,8 +168,8 @@ impl DisplayMode {
 fn ascii_symbol(status: TargetStatus) -> &'static str {
   match status {
     TargetStatus::Hit(_) => "[X]",
-    TargetStatus::Active => "[>]",
-    TargetStatus::Pending => "[.]",
+    TargetStatus::Active(_) => "[>]",
+    TargetStatus::Pending(_) => "[.]",
   }
 }
 
@@ -193,7 +193,9 @@ fn sprite(status: TargetStatus) -> Option<&'static Sprite> {
   let sheet = SHEET.as_ref()?;
   match status {
     TargetStatus::Hit(id) => sheet.sprites.get(&format!("target_hit_{:02}", id + 1)),
-    TargetStatus::Active => sheet.sprites.get("target_active"),
-    TargetStatus::Pending => sheet.sprites.get("target_dim"),
+    TargetStatus::Active(model) => sheet
+      .sprites
+      .get(&format!("target_active_{:02}", model + 1)),
+    TargetStatus::Pending(model) => sheet.sprites.get(&format!("target_dim_{:02}", model + 1)),
   }
 }
