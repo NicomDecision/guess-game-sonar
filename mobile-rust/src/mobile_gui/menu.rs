@@ -3,7 +3,7 @@ use crate::game::mission::MissionConfig;
 use crate::gui_theme::{MissionIcon, mission_icon};
 use std::time::Duration;
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub(super) fn render_menu(
     &self,
     palette: GuiPalette,

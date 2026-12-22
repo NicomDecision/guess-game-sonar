@@ -3,7 +3,7 @@ use std::path::PathBuf;
 // Unique per test and process, so a run never reads or writes the player's
 // real settings/stats.
 fn temp_paths(name: &str) -> (PathBuf, PathBuf, PathBuf) {
-  let dir = std::env::temp_dir().join(format!("guess-game-sonar-{name}-{}", std::process::id()));
+  let dir = std::env::temp_dir().join(format!("skyshield-game-{name}-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
   (dir.join("settings.json"), dir.join("stats.json"), dir)
 }
@@ -28,7 +28,7 @@ fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
   let (settings, stats, dir) = temp_paths("difficulty-layout");
   let (_root, cx) = cx.add_window_view(|window, cx| {
     let app = test_state(settings, stats);
-    let content = cx.new(|cx| super::MobileGuessGameSonar::with_app(app, window, cx));
+    let content = cx.new(|cx| super::MobileSkyShield::with_app(app, window, cx));
     gpui_kit::component::Root::new(content, window, cx)
   });
 
@@ -53,7 +53,7 @@ fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 fn all_twenty_candidates_fit_in_a_short_viewport(cx: &mut gpui::TestAppContext) {
-  use super::{Level, MobileGuessGameSonar};
+  use super::{Level, MobileSkyShield};
   use gpui::{VisualTestContext, px, size};
 
   cx.update(gpui_kit::init);
@@ -62,7 +62,7 @@ fn all_twenty_candidates_fit_in_a_short_viewport(cx: &mut gpui::TestAppContext) 
   let window = cx.open_window(viewport, |window, cx| {
     let mut app = test_state(settings, stats);
     app.start_game(Level::Medium, false);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
@@ -84,7 +84,7 @@ fn all_twenty_candidates_fit_in_a_short_viewport(cx: &mut gpui::TestAppContext) 
 
 #[gpui::test]
 fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+  use super::{AppState, Level, MobileSkyShield, Screen};
   use crate::gui_theme::GuiPalette;
   use gpui::{VisualTestContext, px, rgb, size};
 
@@ -95,7 +95,7 @@ fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
     app.start_game(Level::Easy, false);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
@@ -112,7 +112,7 @@ fn unlimited_tries_still_show_a_segmented_meter(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, MobileGuessGameSonar, Screen};
+  use super::{AppState, MobileSkyShield, Screen};
   use crate::settings::Settings;
   use gpui::{VisualTestContext, px, size};
 
@@ -120,7 +120,7 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
   let (settings, stats, dir) = temp_paths("volume-sliders");
   let window = cx.open_window(size(px(320.0), px(900.0)), |window, cx| {
     let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), Some(stats));
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
@@ -213,7 +213,7 @@ fn volume_bar_accepts_clicks(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, Lang, MobileGuessGameSonar, Screen};
+  use super::{AppState, Lang, MobileSkyShield, Screen};
   use crate::settings::Settings;
   use gpui::{Focusable, VisualTestContext, px, size};
 
@@ -221,7 +221,7 @@ fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestApp
   let (settings, stats, dir) = temp_paths("language-picker");
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), Some(stats));
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   window
     .update(cx, |game, window, cx| {
@@ -242,7 +242,7 @@ fn language_picker_persists_an_override_and_follow_system(cx: &mut gpui::TestApp
 
 #[gpui::test]
 fn four_theme_cards_fit_in_two_rows_and_save_the_selection(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, MobileGuessGameSonar, Screen, ThemePref};
+  use super::{AppState, MobileSkyShield, Screen, ThemePref};
 
   use crate::settings::Settings;
   use gpui::{Modifiers, VisualTestContext, point, px, size};
@@ -251,7 +251,7 @@ fn four_theme_cards_fit_in_two_rows_and_save_the_selection(cx: &mut gpui::TestAp
   let (settings, _, dir) = temp_paths("theme-grid");
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let app = AppState::with_paths(Screen::Settings, Some(settings.clone()), None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   let mut cx = VisualTestContext::from_window(*window, cx);
   let click = cx.update(|window, cx| {
@@ -322,7 +322,7 @@ fn theme_artwork_fits_inside_the_card_at_mobile_and_desktop_widths(cx: &mut gpui
 
 #[gpui::test]
 fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, CustomField, MIN_TOUCH_SIZE, MobileGuessGameSonar, Screen};
+  use super::{AppState, CustomField, MIN_TOUCH_SIZE, MobileSkyShield, Screen};
   use crate::gui_theme::GuiPalette;
   use gpui::{VisualTestContext, px, rgb, size};
 
@@ -334,7 +334,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
     let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
     let target = app.custom_setup_target().unwrap();
     app.begin_transition(target, false);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);
@@ -352,7 +352,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, MobileGuessGameSonar, Screen};
+  use super::{AppState, MobileSkyShield, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
 
   cx.update(|cx| {
@@ -362,7 +362,7 @@ fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestA
   let (game, cx) = cx.add_window_view(|window, cx| {
     let mut app = AppState::with_paths(Screen::Splash, None, None);
     app.settings.reduced_motion = true;
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
     let _ = window.draw(cx);
@@ -377,12 +377,12 @@ fn saved_reduce_motion_setting_skips_splash_wait_and_reveal(cx: &mut gpui::TestA
 
 #[gpui::test]
 fn actions_complete_active_transitions_before_running(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, Level, MobileGuessGameSonar, Screen};
+  use super::{AppState, Level, MobileSkyShield, Screen};
 
   cx.update(gpui_kit::init);
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|_, cx| {
     game.update(cx, |game, cx| {
@@ -427,7 +427,7 @@ fn actions_complete_active_transitions_before_running(cx: &mut gpui::TestAppCont
 fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
   cx: &mut gpui::TestAppContext,
 ) {
-  use super::{AppState, MobileGuessGameSonar, Screen};
+  use super::{AppState, MobileSkyShield, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
 
   cx.update(|cx| {
@@ -436,7 +436,7 @@ fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
     game.update(cx, |game, cx| {
@@ -453,7 +453,7 @@ fn enabling_reduce_motion_setting_finishes_an_active_panel_transition(
 
 #[gpui::test]
 fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, MobileGuessGameSonar, Screen};
+  use super::{AppState, MobileSkyShield, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
 
   cx.update(|cx| {
@@ -462,7 +462,7 @@ fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::Tes
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
     game.update(cx, |game, cx| {
@@ -479,7 +479,7 @@ fn enabling_reduce_motion_finishes_an_active_panel_transition(cx: &mut gpui::Tes
 
 #[gpui::test]
 fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, Level, MobileGuessGameSonar, Outcome, Phase, Screen};
+  use super::{AppState, Level, MobileSkyShield, Outcome, Phase, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
 
   cx.update(|cx| {
@@ -489,7 +489,7 @@ fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestApp
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
     game.update(cx, |game, cx| game.start_game(Level::Medium, cx));
@@ -516,7 +516,7 @@ fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestApp
 fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
   cx: &mut gpui::TestAppContext,
 ) {
-  use super::{AppState, MobileGuessGameSonar, PALETTE_DURATION, Screen, ThemePref};
+  use super::{AppState, MobileSkyShield, PALETTE_DURATION, Screen, ThemePref};
   use gpui_kit::component::theme::{Theme, ThemeMode};
   use std::time::Instant;
 
@@ -525,7 +525,7 @@ fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
     Theme::change(ThemeMode::Light, None, cx);
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
-    MobileGuessGameSonar::with_app(
+    MobileSkyShield::with_app(
       AppState::with_paths(Screen::Settings, None, None),
       window,
       cx,
@@ -560,7 +560,7 @@ fn palette_changes_retarget_from_the_visible_color_and_respect_reduced_motion(
 
 #[gpui::test]
 fn appearance_palette_retargets_and_respects_app_reduced_motion(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, AppearancePref, MobileGuessGameSonar, PALETTE_DURATION, Screen};
+  use super::{AppState, AppearancePref, MobileSkyShield, PALETTE_DURATION, Screen};
   use gpui_kit::component::theme::{Theme, ThemeMode};
   use std::time::Instant;
 
@@ -569,7 +569,7 @@ fn appearance_palette_retargets_and_respects_app_reduced_motion(cx: &mut gpui::T
     Theme::change(ThemeMode::Light, None, cx);
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
-    MobileGuessGameSonar::with_app(
+    MobileSkyShield::with_app(
       AppState::with_paths(Screen::Settings, None, None),
       window,
       cx,
@@ -613,7 +613,7 @@ fn appearance_override_keeps_the_theme_pair_and_auto_restores_ios_appearance(
   let (settings, stats, dir) = temp_paths("ios-preferences");
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = test_state(settings.clone(), stats);
-    super::MobileGuessGameSonar::with_app(app, window, cx)
+    super::MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|_, cx| {
     crate::IosPreferences {

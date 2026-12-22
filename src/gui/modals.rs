@@ -3,7 +3,7 @@ use gpui_kit::prelude::FluentBuilder;
 use super::gui_theme::{MissionIcon, mission_icon, on_fill_color};
 use super::*;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn render_win_modal(
     &self,
     palette: GuiPalette,

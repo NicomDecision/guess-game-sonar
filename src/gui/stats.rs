@@ -2,7 +2,7 @@ use super::gui_theme::{MissionIcon, mission_icon};
 use super::settings::{panel_back, panel_column, panel_heading, panel_scroll};
 use super::*;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn render_stats(
     &self,
     palette: GuiPalette,

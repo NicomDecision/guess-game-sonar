@@ -1,7 +1,7 @@
 use super::*;
 use crate::gui_theme::{MissionIcon, mission_icon, on_fill_color};
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub(super) fn render_win_modal(
     &self,
     palette: GuiPalette,

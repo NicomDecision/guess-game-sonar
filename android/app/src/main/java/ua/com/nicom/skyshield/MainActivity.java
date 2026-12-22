@@ -1,4 +1,4 @@
-package ua.com.nicom.neboshchyt;
+package ua.com.nicom.skyshield;
 
 import android.app.NativeActivity;
 import android.graphics.Color;

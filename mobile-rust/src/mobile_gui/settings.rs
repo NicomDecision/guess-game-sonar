@@ -112,7 +112,7 @@ fn every_language_icon_rasterizes_to_visible_pixels() {
 
 pub(super) type LanguagePicker = SelectState<Vec<LanguageOption>>;
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub(super) fn language_picker(
     language: Option<Lang>,
     window: &mut Window,

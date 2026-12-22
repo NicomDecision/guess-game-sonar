@@ -56,7 +56,7 @@ impl LanguageOption {
 
 pub(super) type LanguagePicker = SelectState<Vec<LanguageOption>>;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn language_picker(
     language: Option<Lang>,
     window: &mut Window,

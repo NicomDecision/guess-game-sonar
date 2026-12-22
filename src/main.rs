@@ -1,12 +1,9 @@
 use clap::Parser;
-use gpui_kit::{px, size, App, AppContext, Bounds, WindowBounds, WindowOptions};
-use neboshchyt::game::Level;
-use neboshchyt::{cli, gui};
+use gpui_kit::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use skyshield_game::game::Level;
+use skyshield_game::{cli, gui};
 
-#[cfg(target_os = "linux")]
 const APP_ID: &str = "ua.com.nicom.skyshield";
-#[cfg(not(target_os = "linux"))]
-const APP_ID: &str = "com.nicomua.guessgamesonar";
 const APP_NAME: &str = "НЕБОЩИТ";
 
 #[derive(Parser)]
@@ -61,11 +58,11 @@ fn main() {
       gpui_kit::init(cx);
       #[cfg(target_os = "macos")]
       set_macos_app_icon();
-      let settings = neboshchyt::settings::default_settings_path()
-        .map(|path| neboshchyt::settings::Settings::load(&path))
+      let settings = skyshield_game::settings::default_settings_path()
+        .map(|path| skyshield_game::settings::Settings::load(&path))
         .unwrap_or_default();
-      neboshchyt::i18n::apply(settings.language);
-      let app_name = neboshchyt::i18n::app_name();
+      skyshield_game::i18n::apply(settings.language);
+      let app_name = skyshield_game::i18n::app_name();
       cx.set_app_identity(APP_ID, &app_name);
       // Quit when the window closes.
       cx.on_window_closed(|cx, _| cx.quit()).detach();
@@ -88,7 +85,7 @@ fn main() {
       // Keep the custom transparent bar, but let AppKit handle title-bar dragging.
       window_options.app_owns_titlebar_drag = false;
       let window = gpui_kit::open_window(window_options, cx, |window, cx| {
-        cx.new(|cx| gui::GuessGameSonarApp::new(level, window, cx))
+        cx.new(|cx| gui::SkyShieldApp::new(level, window, cx))
       })
       .expect("failed to open game window");
 

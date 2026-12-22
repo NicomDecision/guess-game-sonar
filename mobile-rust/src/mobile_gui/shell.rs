@@ -1,6 +1,6 @@
 use super::*;
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub(super) fn render_screen(
     &self,
     screen: &Screen,

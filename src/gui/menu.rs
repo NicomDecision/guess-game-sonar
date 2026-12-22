@@ -3,7 +3,7 @@ use super::*;
 use crate::game::mission::MissionConfig;
 use std::time::Duration;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn render_menu(
     &self,
     palette: GuiPalette,

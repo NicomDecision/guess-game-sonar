@@ -68,7 +68,11 @@ Update with `brew upgrade --cask neboshchyt` and remove with `brew uninstall --c
 - Languages: English, Ukrainian, French, Spanish, Polish. By default the game follows the OS locale and falls back to English.
 - Appearance: Auto (follow the OS), Dark, or Light, with four theme pairs.
 - Separate controls for retrowave background music and sound effects, plus vibration on mobile and reduced motion. Music and effects default to 20% and 70% volume; audio and vibration are enabled by default.
-- Desktop settings and mission stats live in `~/.guess-game-sonar/` or `$XDG_DATA_HOME/guess-game-sonar/`: `settings.json` and `missions.json`. Legacy `stats.json` aggregates are not imported.
+- Desktop settings and mission stats live in `~/.skyshield-game/` or `$XDG_DATA_HOME/skyshield-game/`: `settings.json` and `missions.json`. Existing files are migrated once from the previous `guess-game-sonar` or legacy `guess-game` folder; legacy `stats.json` aggregates are not imported.
+
+The `PATH` line the installer added to your shell profile stays behind; delete the `# Added by the skyshield-game installer` block if you added it only for this app. Settings and stats in `~/.skyshield-game/` (or `$XDG_DATA_HOME/skyshield-game`) are kept; delete that folder to remove them too.
+
+Other ways in: Android goes with `adb uninstall ua.com.nicom.skyshield`, iOS by deleting the app. The new mobile ID makes this a separate app, so existing mobile app data is not migrated automatically.
 
 ## Build and run
 

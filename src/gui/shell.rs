@@ -2,7 +2,7 @@ use gpui_kit::component::{Icon, IconName};
 
 use super::*;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn render_title_bar(&self, palette: GuiPalette, cx: &mut Context<Self>) -> AnyElement {
     let mut actions = div()
       .flex()

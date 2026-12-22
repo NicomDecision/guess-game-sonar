@@ -10,7 +10,7 @@ val abis = (providers.gradleProperty("abi").orNull?.takeIf { it.isNotBlank() } ?
   .filter { it.isNotEmpty() }
 
 android {
-  namespace = "ua.com.nicom.neboshchyt"
+  namespace = "ua.com.nicom.skyshield"
   compileSdk = 35
 
   defaultConfig {
@@ -22,7 +22,7 @@ android {
     ndk {
       abiFilters += abis
     }
-    manifestPlaceholders["nativeLibraryName"] = "guess_game_sonar"
+    manifestPlaceholders["nativeLibraryName"] = "skyshield_game"
   }
 
   buildTypes {
