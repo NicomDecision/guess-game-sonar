@@ -89,6 +89,13 @@
   },
   "audio": {
     "ambient": "audio/ambient_loop.wav",
+    "ambient_tracks": [
+      "audio/ambient_loop.wav",
+      "audio/ambient_fall_no_more.wav",
+      "audio/ambient_tears_in_rain.wav",
+      "audio/ambient_retro_wave.wav",
+      "audio/ambient_phantom.wav"
+    ],
     "effects": [
       "audio/click.wav",
       "audio/scan.wav",

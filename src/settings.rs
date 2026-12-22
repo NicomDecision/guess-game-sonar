@@ -28,6 +28,53 @@ pub enum AppearancePref {
   Light,
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AmbientTrack {
+  #[default]
+  #[serde(rename = "original", alias = "16bit")]
+  Original,
+  #[serde(rename = "fall_no_more")]
+  FallNoMore,
+  #[serde(rename = "tears_in_rain", alias = "tiers_is_rain")]
+  TearsInRain,
+  #[serde(rename = "retro_wave")]
+  RetroWave,
+  #[serde(rename = "phantom", alias = "gothic_organ")]
+  Phantom,
+}
+
+impl AmbientTrack {
+  pub const ALL: [Self; 5] = [
+    Self::Original,
+    Self::FallNoMore,
+    Self::TearsInRain,
+    Self::RetroWave,
+    Self::Phantom,
+  ];
+
+  pub const fn step(self, forward: bool) -> Self {
+    let index = self as usize;
+    let next = if forward {
+      (index + 1) % Self::ALL.len()
+    } else {
+      (index + Self::ALL.len() - 1) % Self::ALL.len()
+    };
+    Self::ALL[next]
+  }
+
+  pub(crate) const fn from_u8(value: u8) -> Self {
+    match value {
+      0 => Self::Original,
+      1 => Self::FallNoMore,
+      2 => Self::TearsInRain,
+      3 => Self::RetroWave,
+      4 => Self::Phantom,
+      _ => Self::Original,
+    }
+  }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
   #[serde(default)]
@@ -42,6 +89,8 @@ pub struct Settings {
   pub vibration_enabled: bool,
   #[serde(default = "default_audio_enabled")]
   pub ambient_sound: bool,
+  #[serde(default)]
+  pub ambient_track: AmbientTrack,
   #[serde(default = "default_music_volume")]
   pub music_volume: u8,
   #[serde(default = "default_effects_volume")]
@@ -74,6 +123,7 @@ impl Default for Settings {
       audio_enabled: default_audio_enabled(),
       vibration_enabled: default_vibration_enabled(),
       ambient_sound: default_audio_enabled(),
+      ambient_track: AmbientTrack::default(),
       music_volume: default_music_volume(),
       effects_volume: default_effects_volume(),
       reduced_motion: false,
@@ -243,6 +293,7 @@ mod tests {
       audio_enabled: true,
       vibration_enabled: false,
       ambient_sound: true,
+      ambient_track: AmbientTrack::RetroWave,
       music_volume: 20,
       effects_volume: 90,
       reduced_motion: true,
@@ -282,6 +333,42 @@ mod tests {
     let disabled: Settings =
       serde_json::from_str(r#"{"audio_enabled":false,"ambient_sound":false}"#).unwrap();
     assert!(!disabled.audio_enabled && !disabled.ambient_sound);
+  }
+
+  #[test]
+  fn ambient_track_defaults_to_original_and_preserves_saved_choice() {
+    assert_eq!(Settings::default().ambient_track, AmbientTrack::Original);
+    for (json, track) in [
+      ("{}", AmbientTrack::Original),
+      (r#"{"ambient_track":"16bit"}"#, AmbientTrack::Original),
+      (
+        r#"{"ambient_track":"fall_no_more"}"#,
+        AmbientTrack::FallNoMore,
+      ),
+      (
+        r#"{"ambient_track":"tiers_is_rain"}"#,
+        AmbientTrack::TearsInRain,
+      ),
+      (
+        r#"{"ambient_track":"tears_in_rain"}"#,
+        AmbientTrack::TearsInRain,
+      ),
+      (r#"{"ambient_track":"retro_wave"}"#, AmbientTrack::RetroWave),
+      (r#"{"ambient_track":"phantom"}"#, AmbientTrack::Phantom),
+      (r#"{"ambient_track":"gothic_organ"}"#, AmbientTrack::Phantom),
+      (r#"{"ambient_track":"original"}"#, AmbientTrack::Original),
+    ] {
+      let settings: Settings = serde_json::from_str(json).unwrap();
+      assert_eq!(settings.ambient_track, track);
+    }
+    assert_eq!(AmbientTrack::ALL[0], AmbientTrack::Original);
+    let mut track = AmbientTrack::Original;
+    for _ in 0..AmbientTrack::ALL.len() {
+      track = track.step(true);
+    }
+    assert_eq!(track, AmbientTrack::Original);
+    assert_eq!(AmbientTrack::FallNoMore.step(false), AmbientTrack::Original);
+    assert_eq!(AmbientTrack::Original.step(false), AmbientTrack::Phantom);
   }
 
   #[test]
