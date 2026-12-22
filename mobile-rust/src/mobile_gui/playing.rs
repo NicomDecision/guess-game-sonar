@@ -60,15 +60,7 @@ impl MobileSkyShield {
     // Reserve space for the header, clock, attempt meter and range/history card.
     let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
     let radar_size = mission_assets::radar_size(width).min(radar_height);
-    let radar = mission_assets::radar(
-      mission,
-      radar_size,
-      palette,
-      movement_time,
-      fx,
-      progress,
-      self.app.feedback_visible(),
-    );
+    let radar = mission_assets::radar(mission, radar_size, palette, movement_time, fx, progress);
     let attempts = mission_assets::attempt_meter(mission, palette);
 
     let numberline_card = self.render_numberline(palette, state, progress);
