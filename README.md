@@ -1,10 +1,12 @@
-# НЕБОЩИТ · Sky Shield
+# Sky Shield
 
-A radar-themed number-guessing game. Track targets, narrow the range with each miss, and finish the mission before the shared attempt budget or timer runs out. Play in the desktop GUI, keyboard-driven terminal UI, or touch interface on Android and iOS.
+English · [Українська](README.uk.md)
+
+A radar-themed number-guessing game for desktop, terminal, and mobile. Track targets on a radar, narrow the range with higher/lower feedback, and finish each mission before the shared attempt budget or timer runs out. Play in the desktop GUI, the keyboard-driven terminal UI, or the touch interface on Android and iOS.
 
 ## Screenshots
 
-Home, Night Watch, and Settings, captured from the Android debug build running on an ARM64 emulator.
+Home, Night Watch, and Settings, captured from the Android build running on an ARM64 emulator.
 
 |                      [Home](docs/screenshots/android-home.png)                      |                         [Gameplay](docs/screenshots/android-gameplay.png)                          |                                  [Settings](docs/screenshots/android-settings.png)                                  |
 | :---------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------: |
@@ -12,33 +14,38 @@ Home, Night Watch, and Settings, captured from the Android debug build running o
 
 ## Install and play
 
-Get desktop builds, the Android APK, or the Apple Silicon iOS simulator build from [GitHub Releases](https://github.com/NicomUA/neboshchyt/releases).
-
-**Linux (x86_64 and arm64) and macOS (Apple Silicon):**
+Linux (x86_64 and arm64) and macOS (Apple Silicon):
 
 ```bash
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomUA/neboshchyt/HEAD/script/install.sh)"
 ```
 
-The installer verifies downloads against the release checksums. Restart your shell if it adds `~/.local/bin` to your `PATH`. Use `-- --prefix DIR` to set a different install location or `-- --uninstall` to remove the application while keeping settings and stats.
+The installer verifies every download against the release's `SHA256SUMS` and sets up desktop integration: a localized application entry and icon on Linux, and `Sky Shield.app` in `~/Applications` on macOS. It installs `skyshield-game` into `~/.local/bin` (or `--prefix DIR` / `PREFIX`) and adds that directory to your shell profile when needed; restart your shell after the first install. Use `-- --uninstall` to remove the app while keeping settings and stats.
 
-**Homebrew (Apple Silicon):**
+```bash
+skyshield-game                 # desktop GUI
+skyshield-game --cli           # terminal UI
+skyshield-game --level hard    # start Night Watch directly
+```
+
+In the interactive CLI, use arrow keys to navigate, Enter to confirm, Esc to go back, and type a number followed by Enter to guess. In the desktop GUI, pick a number button or type a number when the range is small. In Settings, use Left/Right to adjust volume.
+
+### Homebrew (macOS)
+
+The cask is published from the project's tap and installs `Sky Shield.app` (displayed as НЕБОЩИТ in Ukrainian) into `/Applications`, linking `skyshield-game` onto your `PATH`:
 
 ```bash
 brew tap NicomUA/tap
-brew trust --cask NicomUA/tap/neboshchyt  # if Homebrew requires explicit trust
 brew install --cask NicomUA/tap/neboshchyt
 ```
 
-The unsigned macOS bundle is still named `Sonar - Guess the Number.app`. If Gatekeeper blocks the cask build, see [macOS packaging notes](docs/platforms.md#desktop).
+If you already use `NicomUA/tap`, skip the first command. The build is not signed or notarized; if Gatekeeper blocks the first launch, clear the quarantine flag and retry:
 
 ```bash
-guess-game-sonar                     # desktop GUI
-guess-game-sonar --cli               # terminal UI
-guess-game-sonar --level hard        # start Night Watch directly
+xattr -dr com.apple.quarantine "/Applications/Sky Shield.app"
 ```
 
-In the interactive CLI, use arrow keys to navigate, Enter to confirm, Esc to go back, and type a number followed by Enter to guess. In Settings, use Left/Right to adjust audio volume.
+Update with `brew upgrade --cask neboshchyt` and remove with `brew uninstall --cask neboshchyt`.
 
 ## Missions
 
@@ -49,45 +56,72 @@ In the interactive CLI, use arrow keys to navigate, Enter to confirm, Esc to go 
 | Night Watch | `hard`    | 1–100 |       5 |              25 | 2:00      |             20 |
 | Last Line   | `extreme` | 1–250 |      10 |              15 | 1:30      |             20 |
 
-- Candidates are sampled from the original mission range and always include the target. Misses narrow the displayed active range, not the candidate pool. The CLI also accepts typed guesses within the original mission range.
-- A repeated incorrect guess against the same target costs two attempts in Night Watch and Last Line. Repeat tracking resets when you hit a target; the attempt budget and timer do not.
-- Custom missions let you choose the range, target count, shared attempts, target movement, and time limit.
-- Settings offer system or manual language selection (English, Ukrainian, French, Spanish, Polish), appearance and color themes, reduced motion, and separate controls for retrowave background music and sound effects. Music and sound effects are enabled by default, at 20% and 70% volume respectively.
-- Desktop settings and mission stats live in `~/.guess-game-sonar/` or `$XDG_DATA_HOME/guess-game-sonar/`. Mission records use `missions.json`; legacy aggregates are not imported.
+- Candidates are sampled from the original mission range and always include the target. Misses narrow the displayed active range, not the candidate pool; wrong-guess histories reset per target.
+- Each valid guess costs one attempt. A repeated incorrect guess against the same target costs one extra attempt in Night Watch and Last Line.
+- On a hit the next target starts with the original range; shared attempts and the clock continue across targets.
+- The CLI also accepts any typed guess within the original mission range.
+- Custom missions let you choose the range, target count (up to 48), shared attempts, target movement, and time limit.
+- The mission clock starts on the first active gameplay frame (in the CLI it starts immediately), pauses outside gameplay, and stops on win or loss.
 
-## Build from source
+## Settings and data
 
-Use stable Rust. Linux desktop builds need `libfontconfig1-dev`, `libxcb1-dev`, `libxkbcommon-dev`, and `libxkbcommon-x11-dev`.
+- Languages: English, Ukrainian, French, Spanish, Polish. By default the game follows the OS locale and falls back to English.
+- Appearance: Auto (follow the OS), Dark, or Light, with four theme pairs.
+- Separate controls for retrowave background music and sound effects, plus vibration on mobile and reduced motion. Music and effects default to 20% and 70% volume; audio and vibration are enabled by default.
+- Desktop settings and mission stats live in `~/.guess-game-sonar/` or `$XDG_DATA_HOME/guess-game-sonar/`: `settings.json` and `missions.json`. Legacy `stats.json` aggregates are not imported.
+
+## Build and run
+
+Use stable Rust (2024 edition). Linux desktop builds need `libfontconfig1-dev`, `libxcb1-dev`, `libxkbcommon-dev`, and `libxkbcommon-x11-dev`.
 
 ```bash
 cargo run --locked                   # desktop GUI
 cargo run --locked -- --cli          # terminal UI
-cargo build --locked --release       # target/release/neboshchyt
+cargo build --locked --release       # target/release/skyshield-game
 ```
 
-### Android
+The release binary is `target/release/skyshield-game`. To package a macOS `.app` from an existing binary, run `script/make-macos-app.sh target/release/skyshield-game skyshield-game-macos.zip` (the release pipeline uses this).
 
-Install Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, platform-tools, and the Android emulator with an ARM64 system image. The Java build targets JDK 17; the Gradle wrapper requests a JDK 25 daemon.
+## Android
+
+Touch-first GPUI frontend in `mobile-rust`, packaged by Gradle in `android/`. The app ID is `ua.com.nicom.skyshield`.
+
+Requires JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.3.13750724, and an ARM64 device or emulator.
+
+Install the SDK packages and tools:
 
 ```bash
+sdkmanager --licenses
+sdkmanager \
+  "platform-tools" \
+  "platforms;android-35" \
+  "build-tools;35.0.0" \
+  "ndk;27.3.13750724" \
+  "emulator" \
+  "system-images;android-35;google_apis;arm64-v8a"
+
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin"
+
 rustup target add aarch64-linux-android
 cargo install cargo-ndk --locked
 script/run-android-emulator.sh --debug
 ```
 
-The helper builds, installs, and launches `ua.com.nicom.neboshchyt`. For a connected ARM64 device:
+The helper builds, installs, and launches the app on an emulator. For a connected ARM64 device:
 
 ```bash
 (cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --locked)
 ./android/gradlew -p android :app:installDebug
-adb shell monkey -p ua.com.nicom.neboshchyt 1
+"$ANDROID_HOME/platform-tools/adb" shell monkey -p ua.com.nicom.skyshield 1
 ```
 
-Release APKs are debug-signed. Do not rely on them for in-place updates across CI runs.
+Release APKs are debug-signed, so do not rely on them for in-place updates across CI runs. GitHub Releases include `skyshield-game-android-arm64.apk`.
 
-### iOS
+## iOS
 
-Use macOS with Xcode 15+, XcodeGen, and an Apple Silicon simulator or iOS 16+ device.
+Requires macOS, Xcode 15+, XcodeGen, and iOS 16+ on the target. The Xcode project runs the Rust static-library build as a pre-build step for device and Apple Silicon simulator targets. Intel simulators are not supported.
 
 ```bash
 brew install xcodegen
@@ -95,13 +129,23 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 script/run-ios-sim.sh
 ```
 
-For a physical device, generate the project with `xcodegen generate --spec ios/project.yml`, then configure signing in Xcode. The bundle ID is `ua.com.nicom.neboshchyt`.
+`script/run-ios-sim.sh` builds, installs, and launches on a simulator. Pass a simulator name or UDID (or set `SIMULATOR_DEVICE`); when omitted, it shows a picker, or uses the first available simulator when not interactive. `--release` builds the Release configuration and `--logs` streams the app output. For a physical device, generate the project with `xcodegen generate --spec ios/project.yml`, then configure signing in Xcode. The bundle ID is `ua.com.nicom.skyshield`.
 
-### Tests
+GitHub Releases include `skyshield-game-ios-simulator.zip` for Apple Silicon simulators. Unzip it, then:
 
 ```bash
-cargo test --locked
-cargo test --manifest-path mobile-rust/Cargo.toml --locked --features test-support
+xcrun simctl install booted SkyShield.app
+xcrun simctl launch booted ua.com.nicom.skyshield
+```
+
+Releases also include an unsigned device IPA, which will not install on a simulator. It needs Apple code signing before installing on an iPhone and is not a TestFlight archive. The device IPA build is currently disabled in CI, so releases carry only the simulator zip.
+
+## Testing
+
+```bash
+cargo test
+cargo test --manifest-path mobile-rust/Cargo.toml
+cargo test --manifest-path mobile-rust/Cargo.toml --features test-support
 ./android/gradlew -p android :app:testDebugUnitTest
 ```
 

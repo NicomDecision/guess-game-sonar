@@ -37,17 +37,17 @@ runs:
     #   id: device
     #   shell: bash
     #   run: |
-    #     xcodebuild -project ios/GuessGameSonar.xcodeproj \
-    #       -scheme GuessGameSonar \
+    #     xcodebuild -project ios/SkyShield.xcodeproj \
+    #       -scheme SkyShield \
     #       -destination 'generic/platform=iOS' \
     #       -configuration Release \
     #       -derivedDataPath ios/build \
     #       CODE_SIGNING_ALLOWED=NO build
-    #     test -d ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app
+    #     test -d ios/build/Build/Products/Release-iphoneos/SkyShield.app
     #     mkdir Payload
-    #     cp -R ios/build/Build/Products/Release-iphoneos/GuessGameSonar.app Payload/
-    #     ditto -c -k --sequesterRsrc --keepParent Payload guess-game-sonar-ios-unsigned.ipa
-    #     echo "ipa-path=guess-game-sonar-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"
+    #     cp -R ios/build/Build/Products/Release-iphoneos/SkyShield.app Payload/
+    #     ditto -c -k --sequesterRsrc --keepParent Payload skyshield-game-ios-unsigned.ipa
+    #     echo "ipa-path=skyshield-game-ios-unsigned.ipa" >> "$GITHUB_OUTPUT"
     - name: Read Xcode version
       id: xcode
       shell: bash
@@ -66,13 +66,13 @@ runs:
       id: simulator
       shell: bash
       run: |
-        xcodebuild -project ios/GuessGameSonar.xcodeproj \
-          -scheme GuessGameSonar \
+        xcodebuild -project ios/SkyShield.xcodeproj \
+          -scheme SkyShield \
           -destination 'generic/platform=iOS Simulator' \
           -configuration Release \
           -derivedDataPath ios/build-sim \
           CODE_SIGNING_ALLOWED=NO build
-        APP=ios/build-sim/Build/Products/Release-iphonesimulator/GuessGameSonar.app
+        APP=ios/build-sim/Build/Products/Release-iphonesimulator/SkyShield.app
         test -d "$APP"
-        ditto -c -k --sequesterRsrc --keepParent "$APP" guess-game-sonar-ios-simulator.zip
-        echo "zip-path=guess-game-sonar-ios-simulator.zip" >> "$GITHUB_OUTPUT"
+        ditto -c -k --sequesterRsrc --keepParent "$APP" skyshield-game-ios-simulator.zip
+        echo "zip-path=skyshield-game-ios-simulator.zip" >> "$GITHUB_OUTPUT"

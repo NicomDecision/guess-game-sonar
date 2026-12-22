@@ -8,11 +8,11 @@
 # --release (or RELEASE=1) builds the Release configuration.
 # --logs (or LOGS=1) streams the app's stdout/stderr afterwards.
 #
-# Env: SIMULATOR_DEVICE, APP_ID (default ua.com.nicom.neboshchyt), OPEN_SIMULATOR=0
+# Env: SIMULATOR_DEVICE, APP_ID (default ua.com.nicom.skyshield), OPEN_SIMULATOR=0
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-app_id="${APP_ID:-ua.com.nicom.neboshchyt}"
+app_id="${APP_ID:-ua.com.nicom.skyshield}"
 device="${SIMULATOR_DEVICE:-}"
 configuration=Debug
 release="${RELEASE:-0}"
@@ -156,15 +156,15 @@ fi
 
 echo "==> building $configuration for simulator ($udid)"
 (cd "$repo_root/ios" && xcodebuild \
-  -project GuessGameSonar.xcodeproj \
-  -scheme GuessGameSonar \
+  -project SkyShield.xcodeproj \
+  -scheme SkyShield \
   -configuration "$configuration" \
   -destination "id=$udid" \
   -derivedDataPath build \
   CODE_SIGNING_ALLOWED=NO \
   build | (xcrun xcbeautify --renderer terminal 2>/dev/null || cat))
 
-app="$repo_root/ios/build/Build/Products/$configuration-iphonesimulator/GuessGameSonar.app"
+app="$repo_root/ios/build/Build/Products/$configuration-iphonesimulator/SkyShield.app"
 if [ ! -d "$app" ]; then
   echo "error: build did not produce $app" >&2
   exit 1

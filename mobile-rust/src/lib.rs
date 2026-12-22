@@ -16,10 +16,10 @@ mod i18n;
 mod settings;
 
 #[cfg(target_os = "android")]
-use gpui::{App, Application, WindowOptions, prelude::*};
+use gpui::{prelude::*, App, Application, WindowOptions};
 
 #[cfg(target_os = "ios")]
-use gpui::{App, WindowOptions, prelude::*};
+use gpui::{prelude::*, App, WindowOptions};
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
@@ -212,7 +212,7 @@ pub extern "C" fn guess_game_sonar_ios_register_app() {
   // actually show up. Only compiled for real Apple builds (`os-logging` feature).
   #[cfg(feature = "os-logging")]
   {
-    let _ = oslog::OsLogger::new("ua.com.nicom.neboshchyt")
+    let _ = oslog::OsLogger::new("ua.com.nicom.skyshield")
       .level_filter(log::LevelFilter::Debug)
       .category_level_filter("startup", log::LevelFilter::Trace)
       .init();
@@ -259,8 +259,8 @@ pub unsafe extern "C" fn guess_game_sonar_ios_free_string(ptr: *mut std::os::raw
 #[cfg(target_os = "android")]
 fn query_system_is_dark(app: &android_activity::AndroidApp) -> Result<bool, jni::errors::Error> {
   use jni::{
-    JavaVM,
     objects::{JObject, JValue},
+    JavaVM,
   };
 
   let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };

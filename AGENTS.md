@@ -16,7 +16,7 @@ Do not run parallel agents on the same files, worktree, or git index; shared fil
 
 ## Project
 
-`neboshchyt` is a number-guessing game with one core and three frontends:
+Sky Shield (`NicomUA/neboshchyt`) is a radar-themed number-guessing game with one core and three frontends:
 
 - **Desktop GUI** (GPUI Kit) — default.
 - **CLI** (Ratatui + crossterm) — `--cli`.
@@ -34,7 +34,7 @@ Rust 2024 edition.
 
 Two independent crates, no workspace:
 
-- Root — package `neboshchyt`, desktop + CLI.
+- Root — package `guess-game-sonar`, binary `skyshield-game` (desktop + CLI).
 - `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
 
 Under `mobile-rust/src/`, the shared `{game,app,audio,gui_theme,i18n,settings}.rs` files and the `game`, `app`, `audio`, and `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
@@ -76,7 +76,7 @@ cargo fmt --manifest-path mobile-rust/Cargo.toml --all
 
 # iOS (macOS)
 (cd ios && xcodegen generate --spec project.yml)
-xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
 ## Style
@@ -97,7 +97,8 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
 - Settings and new mission statistics (missions.json, separate from old stats.json; do not import historical aggregates) live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
 - All frontends retain their existing settings capabilities; GUI shares the same design. Audio must degrade gracefully on unavailable platforms.
-- UI text always goes through `rust_i18n` keys; no hardcoded strings.
+- In-app UI text goes through `rust_i18n` keys; no hardcoded strings.
+- OS launcher and package display names use **НЕБОЩИТ** in Ukrainian and **Sky Shield** by default. Keep these localized labels separate from executable names, bundle paths, and app IDs.
 
 ## Platform notes
 
@@ -106,8 +107,14 @@ xcodebuild -project ios/GuessGameSonar.xcodeproj -scheme GuessGameSonar -destina
 - Android: JDK 17, minSdk 26, compile/target SDK 35, NDK 27.3.13750724, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 33+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
-- iOS requires macOS + Xcode 15+. `os-logging` is only enabled for real Apple builds.
-- Preserve app/bundle id `ua.com.nicom.neboshchyt` and release compatibility. User-facing game branding is НЕБОЩИТ; do not change package IDs or native release metadata without an explicit request.
+- iOS requires macOS + Xcode 15+. XcodeGen uses `SkyShield` for the project, scheme, and product (`SkyShield.app`). `os-logging` is only enabled for real Apple builds.
+- Preserve mobile app/bundle ID `ua.com.nicom.skyshield`, Android namespace `ua.com.nicom.skyshield`, Linux desktop ID `ua.com.nicom.skyshield`, and macOS desktop ID `ua.com.nicom.skyshield`. Do not change package IDs or native release metadata without an explicit request.
 - The in-app version comes from `CARGO_PKG_VERSION` in the Rust crate built for that platform, not from Android or iOS bundle metadata.
+
+## Releases and packaging
+
+- GitHub releases are published to `NicomUA/neboshchyt`. Platform asset filenames use `skyshield-game-*`; keep the workflow, `SHA256SUMS` lookup keys, installers, and package download URLs in sync when renaming assets.
+- The macOS ZIP contains `Sky Shield.app` with `Contents/MacOS/skyshield-game`. Keep `script/make-macos-app.sh`, `script/install.sh`, and `packaging/homebrew/neboshchyt.cask.rb` aligned. The bundle filename does not change with locale.
+- `publish.yml` publishes the `neboshchyt` cask to `NicomUA/homebrew-tap`. `HOMEBREW_TAP_TOKEN` must have write access to that repository. Install with `brew install --cask NicomUA/tap/neboshchyt`.
 - `release.yml` derives the next patch version from root `Cargo.toml`, sets both crate manifests and lockfiles to that version, then builds, tags, and publishes. Keep the crate versions in sync; do not bump versions by hand on `main`.
 - `test.yml` runs desktop and mobile tests plus the iOS cross-check on PRs. Host tests with `test-support` exercise headless mobile UI; they do not replace native platform builds or device checks.

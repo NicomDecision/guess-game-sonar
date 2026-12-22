@@ -3,7 +3,7 @@
 #
 #   script/push-vphone.sh [APP.ipa] [--cid N]
 #
-# With no APP.ipa it downloads guess-game-sonar-ios-unsigned.ipa from the newest
+# With no APP.ipa it downloads skyshield-game-ios-unsigned.ipa from the newest
 # release into IPA_DIR, then runs (as in the vphone docs):
 #
 #   $VPHONE_LINUX/tools/install-ipa.py <ipa> --cid N
@@ -21,7 +21,7 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 vphone="${VPHONE_LINUX:-$repo_root/../vphone-linux}"
 ipa_dir="${IPA_DIR:-$repo_root/../ios-device-ipa}"
 repo_slug="${REPO_SLUG:-NicomUA/neboshchyt}"
-asset="guess-game-sonar-ios-unsigned.ipa"
+asset="skyshield-game-ios-unsigned.ipa"
 cid="${CID:-3}"
 ipa=""
 

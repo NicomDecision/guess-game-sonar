@@ -14,7 +14,7 @@ android {
   compileSdk = 35
 
   defaultConfig {
-    applicationId = "ua.com.nicom.neboshchyt"
+    applicationId = "ua.com.nicom.skyshield"
     minSdk = 26
     targetSdk = 35
     versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orNull?.toIntOrNull() ?: 1

@@ -4,6 +4,7 @@ use std::ptr::null;
 use libloading::Library;
 
 use super::WAV_RATE;
+use crate::i18n::{Lang, system_lang};
 
 #[repr(C)]
 struct SampleSpec {
@@ -62,9 +63,13 @@ impl Output {
         minreq: u32::MAX,
         fragsize: u32::MAX,
       };
+      let app_name = match system_lang() {
+        Lang::Uk => c"НЕБОЩИТ",
+        _ => c"Sky Shield",
+      };
       let stream = new(
         null(),
-        c"НЕБОЩИТ".as_ptr(),
+        app_name.as_ptr(),
         1, // PA_STREAM_PLAYBACK
         null(),
         c"Game audio".as_ptr(),

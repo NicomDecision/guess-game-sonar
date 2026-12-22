@@ -2,10 +2,14 @@
 name = "neboshchyt"
 version = "0.3.1"
 edition = "2024"
-default-run = "neboshchyt"
-description = "A mission-based number-guessing game for desktop, terminal, and mobile"
+default-run = "skyshield-game"
+description = "Radar-themed number-guessing game with desktop and terminal interfaces"
 license = "MIT"
 repository = "https://github.com/NicomUA/neboshchyt"
+
+[[bin]]
+name = "skyshield-game"
+path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
