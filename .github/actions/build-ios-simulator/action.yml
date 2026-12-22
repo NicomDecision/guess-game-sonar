@@ -14,7 +14,7 @@ runs:
         targets: aarch64-apple-ios-sim
     - uses: Swatinem/rust-cache@v2
       with:
-        workspaces: mobile-rust -> target
+        workspaces: . -> target
     - name: Install XcodeGen
       shell: bash
       env:

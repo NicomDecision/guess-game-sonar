@@ -40,7 +40,7 @@ Interactive terminal UI requiring a TTY; non-TTY exits with `NotConnected`. Type
 
 Bad input costs no attempt. CLI settings cover language, sound-effects/ambient toggles and volume; colours come from the terminal and the mission uses the shared rules. There is no hint.
 
-## Mobile (`mobile-rust/src/mobile_gui.rs`, `mobile_gui/`)
+## Mobile (`crates/skyshield-mobile/src/mobile_gui.rs`, `mobile_gui/`)
 
 - Same screens and hierarchy as desktop; guesses are taps on the candidate grid, with the same 10/20 choice counts.
 - Header back button returns from Playing, Stats, Custom Setup and Settings; safe areas keep content clear of the status bar and bottom gesture area.

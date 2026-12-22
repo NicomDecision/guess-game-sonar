@@ -28,7 +28,7 @@ runs:
         targets: aarch64-linux-android
     - uses: Swatinem/rust-cache@v2
       with:
-        workspaces: mobile-rust -> target
+        workspaces: . -> target
     - uses: actions/setup-java@v6
       with:
         distribution: temurin
@@ -62,8 +62,8 @@ runs:
     - uses: gradle/actions/setup-gradle@v5
     - name: Build Android native library
       shell: bash
-      working-directory: mobile-rust
-      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --locked --lib --release
+      working-directory: crates/skyshield-mobile
+      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --release
     - name: Assemble Android APK
       id: assemble
       shell: bash

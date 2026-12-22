@@ -88,7 +88,7 @@ The release binary is `target/release/skyshield-game`. To package a macOS `.app`
 
 ## Android
 
-Touch-first GPUI frontend in `mobile-rust`, packaged by Gradle in `android/`. The app ID is `ua.com.nicom.skyshield`.
+Touch-first GPUI frontend in `crates/skyshield-mobile`, packaged by Gradle in `android/`. The app ID is `ua.com.nicom.skyshield`.
 
 Requires JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.3.13750724, and an ARM64 device or emulator.
 
@@ -116,7 +116,7 @@ script/run-android-emulator.sh --debug
 The helper builds, installs, and launches the app on an emulator. For a connected ARM64 device:
 
 ```bash
-(cd mobile-rust && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --locked)
+(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --locked)
 ./android/gradlew -p android :app:installDebug
 "$ANDROID_HOME/platform-tools/adb" shell monkey -p ua.com.nicom.skyshield 1
 ```
@@ -148,14 +148,14 @@ Releases also include an unsigned device IPA, which will not install on a simula
 
 ```bash
 cargo test
-cargo test --manifest-path mobile-rust/Cargo.toml
-cargo test --manifest-path mobile-rust/Cargo.toml --features test-support
+cargo test --manifest-path crates/skyshield-mobile/Cargo.toml
+cargo test --manifest-path crates/skyshield-mobile/Cargo.toml --features test-support
 ./android/gradlew -p android :app:testDebugUnitTest
 ```
 
 ## Repository guide
 
 - [`src/`](src/) — shared mission rules and state, GPUI desktop UI, and Ratatui CLI.
-- [`mobile-rust/`](mobile-rust/) — touch frontend and native Rust entry points. [`android/`](android/) and [`ios/`](ios/) contain the platform hosts.
+- [`crates/skyshield-mobile/`](crates/skyshield-mobile/) — touch frontend and native Rust entry points. [`android/`](android/) and [`ios/`](ios/) contain the platform hosts.
 - [`locales/`](locales/) — translation catalogs. [`assets/neboshchyt/`](assets/neboshchyt/) — pixel art, fonts, and audio.
 - [`docs/`](docs/README.md) — architecture, [platforms and releases](docs/platforms.md), and [design handoff](docs/design/DESIGN_HANDOFF.md).
