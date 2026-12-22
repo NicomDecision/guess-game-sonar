@@ -1,4 +1,4 @@
-pkgbase = guess-game-sonar-bin
+pkgbase = skyshield-game-bin
 	pkgdesc = Radar-themed number-guessing game with desktop and terminal interfaces
 	pkgver = __VERSION__
 	pkgrel = 1
@@ -9,13 +9,13 @@ pkgbase = guess-game-sonar-bin
 	depends = libxcb
 	depends = libxkbcommon
 	depends = libxkbcommon-x11
-	provides = guess-game-sonar
-	conflicts = guess-game-sonar
-	source = skyshield-game-linux-__VERSION__::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/skyshield-game-linux
-	source = ua.com.nicom.skyshield.desktop::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/skyshield-game-linux.desktop
-	source = ua.com.nicom.skyshield.png::https://github.com/NicomDecision/guess-game-sonar/releases/download/v__VERSION__/skyshield-game-linux.png
+	provides = skyshield-game
+	conflicts = skyshield-game
+	source = skyshield-game-linux-__VERSION__::https://github.com/NicomUA/neboshchyt/releases/download/v__VERSION__/skyshield-game-linux
+	source = ua.com.nicom.skyshield.desktop::https://github.com/NicomUA/neboshchyt/releases/download/v__VERSION__/skyshield-game-linux.desktop
+	source = ua.com.nicom.skyshield.png::https://github.com/NicomUA/neboshchyt/releases/download/v__VERSION__/skyshield-game-linux.png
 	sha256sums = __SHA256__
 	sha256sums = __DESKTOP_SHA256__
 	sha256sums = __ICON_SHA256__
 
-pkgname = guess-game-sonar-bin
+pkgname = skyshield-game-bin

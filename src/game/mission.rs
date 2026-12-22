@@ -513,7 +513,9 @@ impl MissionStats {
 }
 
 pub fn mission_stats_path() -> Option<PathBuf> {
-  crate::settings::data_dir("guess-game-sonar").map(|dir| dir.join("missions.json"))
+  let dir = crate::settings::data_dir("skyshield-game")?;
+  crate::settings::migrate_legacy_file("missions.json");
+  Some(dir.join("missions.json"))
 }
 
 #[cfg(test)]

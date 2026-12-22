@@ -34,8 +34,8 @@ Rust 2024 edition.
 
 Two independent crates, no workspace:
 
-- Root — package `guess-game-sonar`, binary `skyshield-game` (desktop + CLI).
-- `mobile-rust/` — package `guess-game-sonar-android`, `cdylib`/`staticlib` for Android and iOS.
+- Root — package `skyshield-game`, binary `skyshield-game` (desktop + CLI).
+- `mobile-rust/` — package `skyshield-game-android`, `cdylib`/`staticlib` for Android and iOS.
 
 Under `mobile-rust/src/`, the shared `{game,app,audio,gui_theme,i18n,settings}.rs` files and the `game`, `app`, `audio`, and `gui_theme` directories are symlinks into the root crate, as is `mobile-rust/locales`. Edit the root files; never replace the symlinks with copies.
 
@@ -95,7 +95,7 @@ xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'gene
 - OS locale via `sys-locale`; unknown locales fall back to English. `rust_i18n` fallback is also `en`.
 - Persisted keys stay canonical English (`Level::stat_key()`, `"Custom"`); localize display only.
 - Prefer `Label: N` phrasing over inflected sentences so Ukrainian plurals need no special handling.
-- Settings and new mission statistics (missions.json, separate from old stats.json; do not import historical aggregates) live in `~/.guess-game-sonar/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
+- Settings and new mission statistics (missions.json, separate from old stats.json; do not import historical aggregates) live in `~/.skyshield-game/` (`$XDG_DATA_HOME` respected); legacy `~/.guess-game/` is migrated once. `language: null` follows the OS locale; `theme: null` uses Abyss / Arctic. Appearance defaults to Auto (follow the OS); Dark and Light are optional overrides.
 - All frontends retain their existing settings capabilities; GUI shares the same design. Audio must degrade gracefully on unavailable platforms.
 - In-app UI text goes through `rust_i18n` keys; no hardcoded strings.
 - OS launcher and package display names use **НЕБОЩИТ** in Ukrainian and **Sky Shield** by default. Keep these localized labels separate from executable names, bundle paths, and app IDs.

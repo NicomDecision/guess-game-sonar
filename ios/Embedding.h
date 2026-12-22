@@ -1,11 +1,11 @@
 #import <UIKit/UIKit.h>
 #include <stdbool.h>
 
-void guess_game_sonar_ios_register_app(void);
+void skyshield_game_ios_register_app(void);
 void guess_game_sonar_ios_set_haptic(void (*callback)(int));
-void guess_game_sonar_ios_set_preferences(bool dark, bool reduce_motion);
-char *guess_game_sonar_ios_startup_error(void);
-void guess_game_sonar_ios_free_string(char *ptr);
+void skyshield_game_ios_set_preferences(bool dark, bool reduce_motion);
+char *skyshield_game_ios_startup_error(void);
+void skyshield_game_ios_free_string(char *ptr);
 void gpui_ios_set_embedded(void);
 void gpui_ios_run_demo(void);
 void *gpui_ios_get_window(void);

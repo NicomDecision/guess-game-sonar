@@ -78,7 +78,7 @@ impl PaletteTransition {
   }
 }
 
-pub struct MobileGuessGameSonar {
+pub struct MobileSkyShield {
   app: AppState,
   loading: bool,
   splash_frame: Option<Instant>,
@@ -96,7 +96,7 @@ pub struct MobileGuessGameSonar {
   created_at: std::time::Instant,
 }
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
     #[cfg(target_os = "android")]
     {
@@ -433,7 +433,7 @@ fn bottom_inset() -> f32 {
   }
 }
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   // Whether Android hasn't reported its status bar inset yet.
   fn waiting_for_insets(&self) -> bool {
     #[cfg(target_os = "android")]
@@ -451,7 +451,7 @@ impl MobileGuessGameSonar {
   }
 }
 
-impl Render for MobileGuessGameSonar {
+impl Render for MobileSkyShield {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     if cx.reduce_motion() || self.app.settings.reduced_motion {
       self.finish_transition(cx);
@@ -695,7 +695,7 @@ fn reduced_motion_displays_splash_then_starts_gameplay(cx: &mut gpui::TestAppCon
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
     let app = AppState::with_paths(Screen::Splash, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
     let _ = window.draw(cx);

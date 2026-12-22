@@ -86,7 +86,7 @@ fn gameplay_begins_after_the_transition_and_hits_gate_input() {
 
 #[test]
 fn saves_only_completed_missions_and_reset_clears_the_injected_file() {
-  let dir = std::env::temp_dir().join(format!("guess-game-sonar-app-stats-{}", std::process::id()));
+  let dir = std::env::temp_dir().join(format!("skyshield-game-app-stats-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
   let path = dir.join("missions.json");
   let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));

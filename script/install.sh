@@ -151,9 +151,9 @@ else
 fi
 
 if [ -n "${XDG_DATA_HOME:-}" ]; then
-  data_dir="$XDG_DATA_HOME/guess-game-sonar"
+  data_dir="$XDG_DATA_HOME/skyshield-game"
 else
-  data_dir="$HOME/.guess-game-sonar"
+  data_dir="$HOME/.skyshield-game"
 fi
 
 refresh_desktop_caches() {
