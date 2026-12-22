@@ -1,6 +1,6 @@
 [package]
 name = "skyshield-game"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 default-run = "skyshield-game"
 description = "Radar-themed number-guessing game with desktop and terminal interfaces"

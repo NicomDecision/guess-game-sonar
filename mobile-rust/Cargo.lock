@@ -6237,7 +6237,7 @@ dependencies = [
 
 [[package]]
 name = "skyshield-game-android"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "android-activity",
  "android_logger",
