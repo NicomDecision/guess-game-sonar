@@ -1,5 +1,6 @@
 use ratatui::{
   Frame,
+  buffer::{Buffer, CellDiffOption},
   crossterm::{
     event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
     execute,
@@ -12,7 +13,9 @@ use ratatui::{
 rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
 use rust_i18n::t;
-use skyshield_core::app::VERSION_LABEL;
+use skyshield_core::app::{
+  OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL, VERSION_LABEL,
+};
 use skyshield_core::audio::{Audio, Cue};
 use skyshield_core::game::{
   CUSTOM_KEY, Level,
@@ -22,6 +25,7 @@ use skyshield_core::settings::{Settings, default_settings_path, write_json_reset
 use skyshield_locales::{self as i18n, Lang};
 use std::{
   io::IsTerminal,
+  num::NonZeroU16,
   time::{Duration, Instant},
 };
 
@@ -417,6 +421,9 @@ fn draw(
   if !matches!(screen, Screen::Mission(_) | Screen::Settings { .. }) {
     draw_version(frame, area);
   }
+  if matches!(screen, Screen::Splash { .. }) {
+    draw_home_links(frame, area);
+  }
   if !mode.color {
     for cell in &mut frame.buffer_mut().content {
       cell.fg = Color::Reset;
@@ -436,6 +443,43 @@ fn draw_version(frame: &mut Frame, area: Rect) {
     Paragraph::new(VERSION_LABEL).style(Style::default().fg(Color::DarkGray)),
     badge,
   );
+}
+
+fn draw_home_links(frame: &mut Frame, area: Rect) {
+  if area.width < 30 || area.height < 4 {
+    return;
+  }
+  let y = area.bottom() - 2;
+  let style = Style::default().fg(Color::DarkGray);
+  let mut x = area.x + 2;
+  for (label, url) in [
+    (SITE_LABEL, SITE_URL),
+    ("<3", SUPPORT_SAVELIFE_URL),
+    ("U24", SUPPORT_U24_URL),
+    ("OLD", OLDBOI_URL),
+  ] {
+    if !write_link(frame.buffer_mut(), x, y, label, url, style) {
+      break;
+    }
+    x = x.saturating_add(label.chars().count() as u16 + 2);
+  }
+}
+
+fn write_link(buffer: &mut Buffer, x: u16, y: u16, label: &str, url: &str, style: Style) -> bool {
+  let width = label.chars().count() as u16;
+  let Some(width) = NonZeroU16::new(width) else {
+    return false;
+  };
+  if y >= buffer.area.height || x.saturating_add(width.get()) > buffer.area.right() {
+    return false;
+  }
+  let Some(cell) = buffer.cell_mut((x, y)) else {
+    return false;
+  };
+  let symbol = format!("\x1b]8;;{url}\x1b\\{label}\x1b]8;;\x1b\\");
+  cell.set_symbol(&symbol).set_style(style);
+  cell.set_diff_option(CellDiffOption::ForcedWidth(width));
+  true
 }
 
 fn popup_rect(area: Rect, width: u16, height: u16) -> Rect {

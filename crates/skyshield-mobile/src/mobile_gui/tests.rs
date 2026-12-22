@@ -752,3 +752,41 @@ fn appearance_override_keeps_the_theme_pair_and_auto_restores_ios_appearance(
   assert_eq!(saved.appearance, AppearancePref::Dark);
   let _ = std::fs::remove_dir_all(dir);
 }
+
+#[gpui::test]
+fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppContext) {
+  use super::MobileSkyShield;
+  use gpui::{VisualTestContext, px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("home-footer-fit");
+  let viewport = size(px(393.0), px(763.0));
+  let window = cx.open_window(viewport, |window, cx| {
+    let app = test_state(settings, stats);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let footer = visual
+    .debug_bounds("home-footer")
+    .expect("home footer buttons must be laid out");
+  let site = visual
+    .debug_bounds("home-site-link")
+    .expect("home site link must be laid out");
+  let version = visual
+    .debug_bounds("home-version")
+    .expect("home version must be laid out");
+  assert!(
+    footer.bottom() <= site.top(),
+    "footer: {footer:?}, site: {site:?}"
+  );
+  assert!(site.bottom() <= viewport.height, "site: {site:?}");
+  assert!(version.bottom() <= viewport.height, "version: {version:?}");
+  assert!(
+    site.right() < version.left(),
+    "site: {site:?}, version: {version:?}"
+  );
+  let _ = std::fs::remove_dir_all(dir);
+}

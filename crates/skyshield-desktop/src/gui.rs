@@ -643,7 +643,7 @@ impl Render for SkyShieldApp {
       .child(body);
 
     // Version badge: small and muted, above the screens but below the modals.
-    if !matches!(self.app.screen, Screen::Splash) {
+    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
       root = root.child(
         div()
           .absolute()

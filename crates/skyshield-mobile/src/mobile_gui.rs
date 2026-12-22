@@ -615,7 +615,7 @@ impl Render for MobileSkyShield {
       );
 
     // Version badge: small and muted, clear of the bottom safe area.
-    if !matches!(self.app.screen, Screen::Splash) {
+    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
       app = app.child(
         div()
           .absolute()

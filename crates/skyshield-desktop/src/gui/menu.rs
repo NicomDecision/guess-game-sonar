@@ -29,13 +29,15 @@ impl SkyShieldApp {
     let mut content = div()
       .w_full()
       .max_w(px(398.0))
-      .flex_none()
+      .h_full()
+      .min_h(px(mission_assets::MENU_MIN_HEIGHT))
       .flex()
       .flex_col()
       .gap(px(12.0))
       .child(
         div()
           .relative()
+          .flex_none()
           .min_h(px(246.0))
           .pt(px(mission_assets::MENU_BRAND_TOP))
           .pb(px(68.0))
@@ -70,7 +72,7 @@ impl SkyShieldApp {
         Level::Easy => (MissionIcon::Training, palette.accent),
         Level::Medium => (MissionIcon::Patrol, palette.accent),
         Level::Hard => (MissionIcon::Night, palette.warm),
-        Level::Extreme => (MissionIcon::LastLine, palette.warm),
+        Level::Extreme => (MissionIcon::LastLine, palette.hot),
       };
       let selected = index == selected;
       let attempts = config
@@ -80,12 +82,15 @@ impl SkyShieldApp {
       content = content.child(
         div()
           .relative()
+          .h(px(mission_assets::MENU_CARD_MAX_HEIGHT))
+          .min_h(px(mission_assets::MENU_CARD_MIN_HEIGHT))
+          .flex_shrink(1.0)
           .child(
             div()
               .opacity(opacity)
               .id(("diff-card", index))
               .relative()
-              .min_h(px(84.0))
+              .h_full()
               .px(px(12.0))
               .py(px(8.0))
               .rounded(px(14.0))
@@ -167,13 +172,14 @@ impl SkyShieldApp {
     let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
       action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
     };
+    let content = content.child(div().flex_1().min_h(px(0.0)));
     let content = content.child(
       div()
         .opacity(footer_opacity)
+        .flex_none()
         .grid()
         .grid_cols(2)
         .gap(px(12.0))
-        .mt(px(16.0))
         .child(
           footer_button(
             "menu-custom",
@@ -199,6 +205,13 @@ impl SkyShieldApp {
             this.begin_transition(Screen::Stats, window, cx);
           })),
         ),
+    );
+    let content = content.child(
+      div()
+        .opacity(footer_opacity)
+        .flex_none()
+        .w_full()
+        .child(skyshield_components::corner_links::home_links(palette)),
     );
     let fade_duration = self.content_fade_duration();
     let content = match fade {

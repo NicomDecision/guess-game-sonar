@@ -650,6 +650,11 @@ const LOADING_GAP: f32 = 18.0;
 const LOADING_HEIGHT: f32 = 7.0;
 pub const MENU_TOP: f32 = 12.0;
 pub const MENU_BRAND_TOP: f32 = 14.0;
+pub const MENU_CARD_MAX_HEIGHT: f32 = 84.0;
+// Cards can shrink to this on short viewports before Home scrolls.
+pub const MENU_CARD_MIN_HEIGHT: f32 = 76.0;
+// Brand block, four minimum cards, spacer, footer buttons and links, and seven gaps.
+pub const MENU_MIN_HEIGHT: f32 = 246.0 + 4.0 * MENU_CARD_MIN_HEIGHT + 48.0 + 44.0 + 7.0 * 12.0;
 
 // The radar mark's outer ring is 100 of 256 SVG units inside the logo box.
 const LOGO_RING_RATIO: f32 = 100.0 / 256.0;

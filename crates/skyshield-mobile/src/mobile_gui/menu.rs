@@ -8,6 +8,7 @@ impl MobileSkyShield {
   pub(super) fn render_menu(
     &self,
     palette: GuiPalette,
+    available_height: f32,
     cx: &mut Context<Self>,
     fade: ScreenFade,
   ) -> gpui::AnyElement {
@@ -42,16 +43,19 @@ impl MobileSkyShield {
         .menu_frame
         .map_or(Duration::ZERO, |frame| frame.elapsed())
     });
+    let content_height =
+      (available_height - mission_assets::MENU_TOP - 16.0).max(mission_assets::MENU_MIN_HEIGHT);
     let mut content = div()
       .w_full()
       .max_w(px(398.0))
-      .flex_none()
+      .h(px(content_height))
       .flex()
       .flex_col()
       .gap(px(12.0))
       .child(
         div()
           .relative()
+          .flex_none()
           .min_h(px(246.0))
           .pt(px(mission_assets::MENU_BRAND_TOP))
           .pb(px(68.0))
@@ -87,7 +91,7 @@ impl MobileSkyShield {
         Level::Easy => (MissionIcon::Training, palette.accent),
         Level::Medium => (MissionIcon::Patrol, palette.accent),
         Level::Hard => (MissionIcon::Night, palette.warm),
-        Level::Extreme => (MissionIcon::LastLine, palette.warm),
+        Level::Extreme => (MissionIcon::LastLine, palette.hot),
       };
       let selected = false;
       let attempts = config
@@ -97,12 +101,15 @@ impl MobileSkyShield {
       content = content.child(
         div()
           .relative()
+          .h(px(mission_assets::MENU_CARD_MAX_HEIGHT))
+          .min_h(px(mission_assets::MENU_CARD_MIN_HEIGHT))
+          .flex_shrink(1.0)
           .child(
             div()
               .opacity(opacity)
               .id(("mode", index))
               .relative()
-              .min_h(px(84.0))
+              .h_full()
               .px(px(12.0))
               .py(px(8.0))
               .rounded(px(14.0))
@@ -184,13 +191,15 @@ impl MobileSkyShield {
     let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
       action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
     };
+    let content = content.child(div().flex_1().min_h(px(0.0)));
     let content = content.child(
       div()
         .opacity(footer_opacity)
+        .flex_none()
+        .debug_selector(|| "home-footer".into())
         .grid()
         .grid_cols(2)
         .gap(px(12.0))
-        .mt(px(16.0))
         .child(
           footer_button(
             "mobile-custom",
@@ -225,6 +234,13 @@ impl MobileSkyShield {
           })),
         ),
     );
+    let content = content.child(
+      div()
+        .opacity(footer_opacity)
+        .flex_none()
+        .w_full()
+        .child(skyshield_components::corner_links::home_links(palette)),
+    );
     let fade_duration = self.content_fade_duration();
     let content = match fade {
       ScreenFade::None => content.into_any_element(),
@@ -249,13 +265,14 @@ impl MobileSkyShield {
       .flex_1()
       .w_full()
       .min_h_0()
+      .mb(px(bottom_inset()))
       .overflow_y_scroll()
       .flex()
       .flex_col()
       .items_center()
       .px(px(12.0))
       .pt(px(mission_assets::MENU_TOP))
-      .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
+      .pb(px(16.0))
       .child(content)
       .into_any_element()
   }

@@ -21,7 +21,7 @@ impl MobileSkyShield {
         self.app.transition.is_some(),
         reduced_motion,
       ),
-      Screen::Menu { .. } => self.render_menu(palette, cx, fade),
+      Screen::Menu { .. } => self.render_menu(palette, available.1, cx, fade),
       Screen::Playing => self.render_playing(available, palette, cx, fade),
       Screen::Stats => self.render_stats(palette, cx),
       Screen::CustomSetup(config) => self.render_custom_setup(palette, *config, cx),

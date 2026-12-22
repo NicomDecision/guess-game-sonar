@@ -19,6 +19,12 @@ use std::time::{Duration, Instant};
 /// `Cargo.toml` version, which `release.yml` bumps for both at once.
 pub const VERSION_LABEL: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
+pub const SITE_LABEL: &str = "@NicomUA";
+pub const SITE_URL: &str = "https://nicom.com.ua/";
+pub const SUPPORT_SAVELIFE_URL: &str = "https://savelife.in.ua/";
+pub const SUPPORT_U24_URL: &str = "https://u24.gov.ua/uk";
+pub const OLDBOI_URL: &str = "https://www.youtube.com/@oldboiua";
+
 #[derive(Clone)]
 pub enum Screen {
   Splash,

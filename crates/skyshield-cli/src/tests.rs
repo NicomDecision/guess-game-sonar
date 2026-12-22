@@ -361,6 +361,17 @@ fn version_badge_sits_in_the_bottom_right_corner() {
 }
 
 #[test]
+fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
+  let screen = Screen::Splash { selected: 0 };
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
+  let row = &rendered[22];
+  assert!(row.contains("\x1b]8;;https://nicom.com.ua/\x1b\\@NicomUA\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\<3\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://u24.gov.ua/uk\x1b\\U24\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OLD\x1b]8;;\x1b\\"));
+}
+
+#[test]
 fn custom_setup_draws_and_starts_a_mission() {
   let mut screen = Screen::CustomSetup(CustomSetup::default());
   let mut stats = MissionStats::default();
