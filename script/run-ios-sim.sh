@@ -4,7 +4,8 @@
 #   script/run-ios-sim.sh [--release] [device]
 #
 # `device` is a simulator name or UDID. When omitted, an interactive picker is
-# shown (or SIMULATOR_DEVICE is used, else the first available simulator).
+# shown only if several simulators exist; a single one is chosen automatically
+# (or SIMULATOR_DEVICE is used, else the first available simulator).
 # --release (or RELEASE=1) builds the Release configuration.
 # --logs (or LOGS=1) streams the app's stdout/stderr afterwards.
 #
@@ -110,20 +111,25 @@ else
     echo "error: no available simulators; open Xcode › Settings › Components" >&2
     exit 1
   fi
-  echo "available simulators:" >&2
-  for i in "${!sims[@]}"; do
-    printf '  %2d) %s\n' "$((i + 1))" "${sims[$i]}" >&2
-  done
-  while :; do
-    printf 'select simulator [1-%d, Enter=1]: ' "${#sims[@]}" >&2
-    read -r choice || choice=""
-    [ -z "$choice" ] && choice=1
-    if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#sims[@]}" ]; then
-      break
-    fi
-    echo "  invalid choice: $choice" >&2
-  done
-  apply_entry "${sims[$((choice - 1))]}"
+  if [ "${#sims[@]}" -eq 1 ]; then
+    apply_entry "${sims[0]}"
+    echo "==> only one simulator available; using $device_name"
+  else
+    echo "available simulators:" >&2
+    for i in "${!sims[@]}"; do
+      printf '  %2d) %s\n' "$((i + 1))" "${sims[$i]}" >&2
+    done
+    while :; do
+      printf 'select simulator [1-%d, Enter=1]: ' "${#sims[@]}" >&2
+      read -r choice || choice=""
+      [ -z "$choice" ] && choice=1
+      if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#sims[@]}" ]; then
+        break
+      fi
+      echo "  invalid choice: $choice" >&2
+    done
+    apply_entry "${sims[$((choice - 1))]}"
+  fi
 fi
 
 echo "==> booting $device_name ($udid)"
