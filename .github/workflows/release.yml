@@ -38,8 +38,8 @@ jobs:
               exit 1
             fi
           done
-          cargo update -p neboshchyt --precise "$NEW_VERSION"
-          (cd mobile-rust && cargo update -p guess-game-sonar-android --precise "$NEW_VERSION")
+          cargo update -p skyshield-game --precise "$NEW_VERSION"
+          (cd mobile-rust && cargo update -p skyshield-game-android --precise "$NEW_VERSION")
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
           IFS='.' read -r NMJ NMN NMP <<< "$NEW_VERSION"
           echo "version-code=$((NMJ * 1000000 + NMN * 1000 + NMP))" >> "$GITHUB_OUTPUT"

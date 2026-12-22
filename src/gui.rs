@@ -38,7 +38,7 @@ const CONTENT_GAP: f32 = 14.0;
 // Keep the guess history row (track dots + chips) to one row so the page height stays put while playing.
 const RECENT_GUESS_LIMIT: usize = 6;
 
-actions!(guess_game_sonar, [SwitchWinButton, QuitGame]);
+actions!(skyshield_game, [SwitchWinButton, QuitGame]);
 
 fn key_bindings() -> [KeyBinding; 4] {
   let quit_key = if cfg!(target_os = "macos") {
@@ -47,10 +47,10 @@ fn key_bindings() -> [KeyBinding; 4] {
     "ctrl-q"
   };
   [
-    KeyBinding::new("tab", SwitchWinButton, Some("GuessGameSonarWin")),
-    KeyBinding::new("shift-tab", SwitchWinButton, Some("GuessGameSonarWin")),
-    KeyBinding::new(quit_key, QuitGame, Some("GuessGameSonar")),
-    KeyBinding::new(quit_key, QuitGame, Some("GuessGameSonarWin")),
+    KeyBinding::new("tab", SwitchWinButton, Some("SkyShieldWin")),
+    KeyBinding::new("shift-tab", SwitchWinButton, Some("SkyShieldWin")),
+    KeyBinding::new(quit_key, QuitGame, Some("SkyShield")),
+    KeyBinding::new(quit_key, QuitGame, Some("SkyShieldWin")),
   ]
 }
 
@@ -78,7 +78,7 @@ impl PaletteTransition {
   }
 }
 
-pub struct GuessGameSonarApp {
+pub struct SkyShieldApp {
   app: AppState,
   loading: bool,
   splash_frame: Option<Instant>,
@@ -101,7 +101,7 @@ pub struct GuessGameSonarApp {
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub fn new(initial_level: Option<Level>, window: &mut Window, cx: &mut Context<Self>) -> Self {
     cx.bind_keys(key_bindings());
     mission_assets::register_font(cx);
@@ -449,13 +449,13 @@ impl GuessGameSonarApp {
   }
 }
 
-impl Focusable for GuessGameSonarApp {
+impl Focusable for SkyShieldApp {
   fn focus_handle(&self, _: &App) -> FocusHandle {
     self.focus_handle.clone()
   }
 }
 
-impl Render for GuessGameSonarApp {
+impl Render for SkyShieldApp {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     if cx.reduce_motion() || self.app.settings.reduced_motion {
       self.finish_transition(window, cx);
@@ -599,9 +599,9 @@ impl Render for GuessGameSonarApp {
     let mut root = div()
       .relative()
       .key_context(if result_modal {
-        "GuessGameSonarWin"
+        "SkyShieldWin"
       } else {
-        "GuessGameSonar"
+        "SkyShield"
       })
       .track_focus(&self.focus_handle)
       .on_action(cx.listener(|this, _: &SwitchWinButton, _, cx| {

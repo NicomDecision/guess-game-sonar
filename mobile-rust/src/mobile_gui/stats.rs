@@ -2,7 +2,7 @@ use super::settings::{panel_back, panel_column, panel_heading, panel_scroll};
 use super::*;
 use crate::gui_theme::{MissionIcon, mission_icon};
 
-impl MobileGuessGameSonar {
+impl MobileSkyShield {
   pub(super) fn render_stats(
     &self,
     palette: GuiPalette,
@@ -229,7 +229,7 @@ fn stats_keep_two_summary_columns_at_narrow_width(cx: &mut gpui::TestAppContext)
   });
   let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
     let app = AppState::with_paths(Screen::Stats, None, None);
-    MobileGuessGameSonar::with_app(app, window, cx)
+    MobileSkyShield::with_app(app, window, cx)
   });
   VisualTestContext::from_window(*window, cx).update(|window, cx| {
     let _ = window.draw(cx);

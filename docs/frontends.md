@@ -1,4 +1,4 @@
-# Frontends
+# Sky Shield frontends
 
 One rule set, three frontends. Rules come from `src/game.rs` and `src/game/mission.rs`; each frontend draws and forwards input.
 

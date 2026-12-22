@@ -199,9 +199,32 @@ pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
     .map(|h| PathBuf::from(h).join(format!(".{name}")))
 }
 
-pub fn default_settings_path() -> Option<PathBuf> {
-  let dir = data_dir("guess-game-sonar")?;
+// Move stats/settings from the pre-rename directories once, so existing
+// players keep them after upgrading.
+pub(crate) fn migrate_legacy_file(file: &str) {
+  let Some(new_dir) = data_dir("skyshield-game") else {
+    return;
+  };
+  let new_path = new_dir.join(file);
+  if new_path.exists() {
+    return;
+  }
+  for old_name in ["guess-game-sonar", "guess-game"] {
+    let Some(old_dir) = data_dir(old_name) else {
+      continue;
+    };
+    let old_path = old_dir.join(file);
+    if old_path.exists() {
+      let _ = std::fs::create_dir_all(&new_dir);
+      let _ = std::fs::rename(&old_path, &new_path);
+      return;
+    }
+  }
+}
 
+pub fn default_settings_path() -> Option<PathBuf> {
+  let dir = data_dir("skyshield-game")?;
+  migrate_legacy_file("settings.json");
   Some(dir.join("settings.json"))
 }
 
@@ -211,8 +234,7 @@ mod tests {
 
   #[test]
   fn settings_round_trip() {
-    let dir =
-      std::env::temp_dir().join(format!("guess-game-sonar-settings-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skyshield-game-settings-{}", std::process::id()));
     let path = dir.join("settings.json");
     let settings = Settings {
       language: Some(Lang::Uk),
@@ -287,7 +309,7 @@ mod tests {
   #[test]
   fn unreadable_settings_are_kept_aside() {
     let dir = std::env::temp_dir().join(format!(
-      "guess-game-sonar-corrupt-settings-{}",
+      "skyshield-game-corrupt-settings-{}",
       std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&dir);
@@ -348,8 +370,7 @@ mod tests {
 
   #[test]
   fn save_leaves_no_temp_file_behind() {
-    let dir =
-      std::env::temp_dir().join(format!("guess-game-sonar-save-temp-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("skyshield-game-save-temp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");

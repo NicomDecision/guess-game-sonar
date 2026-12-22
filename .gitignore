@@ -5,7 +5,6 @@
 mobile-rust/target/
 android/.idea/
 android/.gradle/
-/ios/GuessGameSonar.xcodeproj/
 /ios/SkyShield.xcodeproj/
 /ios/Info.plist
 /ios/build/

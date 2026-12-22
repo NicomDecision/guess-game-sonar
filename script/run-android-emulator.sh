@@ -88,7 +88,7 @@ if [ -z "$serial" ]; then
     echo "error: no AVD found; create one in Android Studio (Device Manager) or set EMULATOR_AVD" >&2
     exit 1
   }
-  log="${TMPDIR:-/tmp}/guessgamesonar-emulator.log"
+  log="${TMPDIR:-/tmp}/skyshield-emulator.log"
   echo "==> starting emulator $avd"
   nohup "$emulator" -avd "$avd" -no-boot-anim >"$log" 2>&1 &
   echo "   (emulator PID $!, log: $log)"
@@ -209,7 +209,7 @@ fi
 
 echo "==> launching $app_id"
 run_adb shell am force-stop "$app_id" 2>/dev/null || true
-run_adb shell am start -n "$app_id/com.nicomua.guessgamesonar.MainActivity" >/dev/null
+run_adb shell am start -n "$app_id/ua.com.nicom.skyshield.MainActivity" >/dev/null
 echo "   (running on $serial)"
 
 if [ "$logs" = 1 ]; then

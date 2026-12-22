@@ -2,7 +2,7 @@ use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 
 use super::*;
 
-impl GuessGameSonarApp {
+impl SkyShieldApp {
   pub(super) fn render_playing(
     &self,
     width: f32,

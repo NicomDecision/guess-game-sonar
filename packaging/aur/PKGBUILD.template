@@ -1,5 +1,5 @@
 # Maintainer: NicomDecision <nicom@nicom.com.ua>
-pkgname=guess-game-sonar-bin
+pkgname=skyshield-game-bin
 pkgver=__VERSION__
 pkgrel=1
 pkgdesc="Radar-themed number-guessing game with desktop and terminal interfaces"
@@ -7,12 +7,12 @@ arch=('x86_64')
 url="https://github.com/NicomUA/neboshchyt"
 license=('MIT')
 depends=('fontconfig' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11')
-provides=('guess-game-sonar')
-conflicts=('guess-game-sonar')
+provides=('skyshield-game')
+conflicts=('skyshield-game')
 source=(
-  "skyshield-game-linux-${pkgver}::https://github.com/NicomDecision/guess-game-sonar/releases/download/v${pkgver}/skyshield-game-linux"
-  "ua.com.nicom.skyshield.desktop::https://github.com/NicomDecision/guess-game-sonar/releases/download/v${pkgver}/skyshield-game-linux.desktop"
-  "ua.com.nicom.skyshield.png::https://github.com/NicomDecision/guess-game-sonar/releases/download/v${pkgver}/skyshield-game-linux.png"
+  "skyshield-game-linux-${pkgver}::https://github.com/NicomUA/neboshchyt/releases/download/v${pkgver}/skyshield-game-linux"
+  "ua.com.nicom.skyshield.desktop::https://github.com/NicomUA/neboshchyt/releases/download/v${pkgver}/skyshield-game-linux.desktop"
+  "ua.com.nicom.skyshield.png::https://github.com/NicomUA/neboshchyt/releases/download/v${pkgver}/skyshield-game-linux.png"
 )
 sha256sums=('__SHA256__' '__DESKTOP_SHA256__' '__ICON_SHA256__')
 

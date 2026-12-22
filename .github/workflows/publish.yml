@@ -100,7 +100,7 @@ jobs:
           ICON_SHA256: ${{ steps.aur-meta.outputs.icon_sha256 }}
         run: |
           for attempt in 1 2 3; do
-            if timeout 30s git clone --depth=1 ssh://aur@aur.archlinux.org/guess-game-sonar-bin.git aur-repo; then break; fi
+            if timeout 30s git clone --depth=1 ssh://aur@aur.archlinux.org/skyshield-game-bin.git aur-repo; then break; fi
             if [[ "$attempt" == 3 ]]; then exit 1; fi
             sleep "$attempt"
           done

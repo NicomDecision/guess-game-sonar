@@ -1,12 +1,12 @@
 ---
 name: guess-game-conventions
 description: >
-  Code and UI conventions for the guess-game-sonar Rust repo. Use when writing,
+  Code and UI conventions for the skyshield-game Rust repo. Use when writing,
   reviewing, refactoring, or localizing code here: naming, comments, error
   handling, UI modules, tests.
 ---
 
-# guess-game-sonar conventions
+# skyshield-game conventions
 
 Conventions only. Project facts, commands, layout, and platform rules live in `AGENTS.md`; read that first. Where this file is silent, copy the nearest file.
 
@@ -24,7 +24,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 ## Naming
 
 - `UpperCamelCase` types and variants, `snake_case` functions/locals/fields, `SCREAMING_SNAKE_CASE` constants.
-- Frontend structs: `GuessGameSonarApp` (desktop) and `MobileGuessGameSonar` (mobile); each holds an `AppState`.
+- Frontend structs: `SkyShieldApp` (desktop) and `MobileSkyShield` (mobile); each holds an `AppState`.
 - Render helpers called from the parent module are `pub(super)`; the rest stay private.
 - Domain words: secret, guess, attempts, mission, target, phase, outcome, feedback. Do not restore removed hints.
 
@@ -56,6 +56,6 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 - Keep short unit test modules inline at the bottom of the file. Move longer suites to the module’s `tests.rs` and declare them with `#[cfg(test)] mod tests;`.
 - Names are full snake_case sentences: `worst_guess_does_not_count_twice`, `every_theme_is_readable`.
 - Test behaviour through the public API. Use `unreachable!()` for impossible enum branches in tests.
-- Temp paths: `std::env::temp_dir().join(format!("guess-game-sonar-<what>-{}", std::process::id()))`, cleaned up with `let _ = std::fs::remove_dir_all(...)`.
+- Temp paths: `std::env::temp_dir().join(format!("skyshield-game-<what>-{}", std::process::id()))`, cleaned up with `let _ = std::fs::remove_dir_all(...)`.
 - Never call `AppState::load` in a test: it reads and writes the real user directories. Build state with explicit paths.
 - Theme tests assert contrast >= 4.5; localization tests assert key parity across locales.
