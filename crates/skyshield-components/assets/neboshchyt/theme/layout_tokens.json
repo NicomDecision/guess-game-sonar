@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "units": "logical pixels; density-independent",
+  "gui": {"reference_width": 430,"reference_height": 880,"content_max_width": 430,"outer_padding": 16,"narrow_padding": 12,"screen_gap": 12,"card_gap": 10,"inner_padding": 14,"border_width": 1,"radius_button": 12,"radius_card": 14,"radius_modal": 18,"header_height": 50,"small_hit_target": 44,"desktop_outer_background": "background","desktop_layout": "same portrait column centered; no extra panels","typography": {"brand": 36,"heading": 23,"modal_heading": 24,"card_title": 18,"body": 15,"label": 12,"number_button": 22,"result_value": 36}},
+  "home": {"logo_size": 94,"card_min_height": 84,"icon_size": 44,"footer_height": 48},
+  "game": {"radar_max_size": 340,"radar_min_size": 220,"radar_sprite_size": 40,"attempt_meter_height": 20,"range_panel_min_height": 56,"grid_columns": 5,"grid_rows": 4,"grid_gap": 8,"number_button_height": 52},
+  "result": {"modal_max_width": 396,"outer_inset": 16,"padding": 20,"sprite_size": 52,"sprite_gap": 8,"button_height": 46,"scrim_opacity": 0.62},
+  "settings": {"control_height": 46,"theme_columns": 2,"theme_card_min_height": 82},
+  "statistics": {"summary_columns": 2,"summary_card_min_height": 84,"record_row_height": 56},
+  "custom": {"input_height": 46,"row_min_height": 58,"start_button_height": 52},
+  "splash": {"logo_size": 142,"segment_count": 12,"min_visible_ms": 700,"enter_ms": 220,"exit_ms": 200},
+  "motion": {"screen_ms": 190,"panel_ms": 170,"morph_ms": 600,"feedback_ms": 260,"hit_ms": 500,"modal_ms": 210,"reduced_motion_ms": 0}
+}
