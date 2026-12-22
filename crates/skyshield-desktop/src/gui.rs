@@ -718,3 +718,6 @@ fn ease_in_out(d: f32) -> f32 {
     1.0 - (-2.0 * d + 2.0).powi(2) / 2.0
   }
 }
+
+#[cfg(test)]
+mod tests;

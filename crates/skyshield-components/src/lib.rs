@@ -7,3 +7,6 @@ pub mod controls;
 pub mod gui_theme;
 pub mod mission_assets;
 pub mod volume;
+
+#[cfg(test)]
+mod tests;

@@ -359,3 +359,180 @@ fn version_badge_sits_in_the_bottom_right_corner() {
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
   assert!(rendered[22].trim_end().ends_with(VERSION_LABEL));
 }
+
+#[test]
+fn custom_setup_draws_and_starts_a_mission() {
+  let mut screen = Screen::CustomSetup(CustomSetup::default());
+  let mut stats = MissionStats::default();
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("cli.custom_title").as_ref()));
+
+  for key in [
+    KeyCode::Up,
+    KeyCode::Char('k'),
+    KeyCode::Down,
+    KeyCode::Char('j'),
+    KeyCode::Left,
+    KeyCode::Char('h'),
+    KeyCode::Right,
+    KeyCode::Char('l'),
+  ] {
+    test_key(&mut screen, &mut stats, key);
+  }
+  assert!(matches!(
+    test_key(&mut screen, &mut stats, KeyCode::Enter),
+    KeyAction::Continue
+  ));
+  assert!(matches!(screen, Screen::Mission(_)));
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(!rendered.is_empty());
+}
+
+#[test]
+fn stats_screen_renders_and_resets_on_r() {
+  let dir = std::env::temp_dir().join(format!("skyshield-game-cli-stats-{}", std::process::id()));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("missions.json");
+  let mut screen = Screen::Stats;
+  let mut stats = MissionStats::default();
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
+  assert!(rendered.contains(t!("stats.title").as_ref()));
+  let _ = handle_key(
+    &mut screen,
+    &mut stats,
+    &mut Settings::default(),
+    Some(&path),
+    None,
+    KeyCode::Char('R'),
+  );
+  assert_eq!(stats.totals(None).completed(), 0);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn settings_draws_all_languages_and_confirm_overlay() {
+  for language in [None].into_iter().chain(Lang::ALL.into_iter().map(Some)) {
+    let settings = Settings {
+      language,
+      ..Settings::default()
+    };
+    let screen = Screen::Settings {
+      selected: AMBIENT_TRACK_SETTING,
+    };
+    let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    terminal
+      .draw(|frame| {
+        draw(
+          frame,
+          &screen,
+          &MissionStats::default(),
+          &settings,
+          DisplayMode::for_test(true),
+          true,
+        )
+      })
+      .unwrap();
+  }
+  let screen = Screen::Stats;
+  let backend = draw_screen(&screen, DisplayMode::for_test(true), 10, 3);
+  assert!(!rows(&backend).is_empty());
+
+  let mut screen = Screen::Settings { selected: 0 };
+  let mut settings = Settings::default();
+  let mut stats = MissionStats::default();
+  for key in [
+    KeyCode::Up,
+    KeyCode::Down,
+    KeyCode::Char('j'),
+    KeyCode::Char('k'),
+  ] {
+    let _ = handle_key(&mut screen, &mut stats, &mut settings, None, None, key);
+  }
+  let _ = handle_key(
+    &mut screen,
+    &mut stats,
+    &mut settings,
+    None,
+    None,
+    KeyCode::Enter,
+  );
+  assert!(matches!(screen, Screen::Splash { .. }));
+}
+
+#[test]
+fn mission_input_errors_and_finished_choices_are_handled() {
+  let config = MissionConfig::preset(Level::Easy);
+  let mut screen = playing(config);
+  let mut stats = MissionStats::default();
+  for key in [
+    KeyCode::Char('9'),
+    KeyCode::Backspace,
+    KeyCode::Enter,
+    KeyCode::Char('3'),
+    KeyCode::Char('0'),
+    KeyCode::Char('0'),
+    KeyCode::Enter,
+    KeyCode::Backspace,
+  ] {
+    let _ = test_key(&mut screen, &mut stats, key);
+  }
+  let secret = state(&screen).round().secret;
+  assert!(matches!(
+    type_and_enter(&mut screen, &mut stats, secret),
+    KeyAction::Play(Cue::Win)
+  ));
+  assert!(matches!(
+    test_key(&mut screen, &mut stats, KeyCode::Char('n')),
+    KeyAction::Quit
+  ));
+
+  let mut screen = playing(MissionConfig {
+    attempt_budget: Some(1),
+    ..MissionConfig::preset(Level::Medium)
+  });
+  let round = state(&screen).round();
+  let wrong = (round.min_bound..=round.max_bound)
+    .find(|n| *n != round.secret)
+    .unwrap();
+  let _ = type_and_enter(&mut screen, &mut stats, wrong);
+  let _ = test_key(&mut screen, &mut stats, KeyCode::Enter);
+  assert!(matches!(screen, Screen::Mission(_)));
+
+  let mut screen = playing(MissionConfig {
+    attempt_budget: Some(1),
+    ..MissionConfig::preset(Level::Medium)
+  });
+  let round = state(&screen).round();
+  let wrong = (round.min_bound..=round.max_bound)
+    .find(|n| *n != round.secret)
+    .unwrap();
+  let _ = type_and_enter(&mut screen, &mut stats, wrong);
+  let _ = test_key(&mut screen, &mut stats, KeyCode::Char('n'));
+  assert!(matches!(screen, Screen::Splash { .. }));
+}
+
+#[test]
+fn display_mode_helpers_cover_unicode_and_ascii_branches() {
+  use crate::mission::TargetStatus;
+  use crate::sprites::DisplayMode;
+
+  let rich = DisplayMode::for_test(true);
+  assert_eq!(rich.target_symbol(TargetStatus::Hit(0)), "✹");
+  assert_eq!(rich.target_symbol(TargetStatus::Active(0)), "▲");
+  assert_eq!(rich.target_symbol(TargetStatus::Pending(0)), "△");
+  let statuses = [
+    TargetStatus::Hit(0),
+    TargetStatus::Active(1),
+    TargetStatus::Pending(2),
+  ];
+  assert!(!rich.target_lines(&statuses, 80, 24).is_empty());
+  let plain = DisplayMode::for_test(false);
+  assert_eq!(plain.target_symbol(TargetStatus::Hit(0)), "[X]");
+  assert_eq!(plain.target_symbol(TargetStatus::Active(0)), "[>]");
+  assert_eq!(plain.target_symbol(TargetStatus::Pending(0)), "[.]");
+  assert!(!plain.target_lines(&statuses, 20, 1).is_empty());
+  assert_eq!(plain.border_set().top_left, "+");
+  assert_ne!(rich.border_set().top_left, "+");
+  let detected = DisplayMode::detect();
+  assert!(!detected.target_lines(&statuses, 80, 24).is_empty());
+}

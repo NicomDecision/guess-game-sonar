@@ -6881,6 +6881,7 @@ version = "0.3.2"
 dependencies = [
  "clap",
  "gpui-kit",
+ "gpui-pre",
  "image",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
