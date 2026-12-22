@@ -127,8 +127,6 @@
     "icons/clock.png",
     "icons/close.png",
     "icons/close_light.png",
-    "icons/down.png",
-    "icons/down_light.png",
     "icons/mission.png",
     "icons/muted.png",
     "icons/night.png",
@@ -146,8 +144,6 @@
     "icons/training.png",
     "icons/trophy.png",
     "icons/trophy_light.png",
-    "icons/up.png",
-    "icons/up_light.png",
     "icons/vibration.png"
   ],
   "font": {

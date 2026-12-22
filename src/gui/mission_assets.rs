@@ -105,10 +105,7 @@ pub(super) fn hit_frame(progress: f32) -> Option<Img> {
 
 use super::{GuiPalette, ease_in_out, guess_echo, with_alpha};
 use crate::app::MORPH_DURATION;
-use crate::game::{
-  GuessDirection,
-  mission::{MissionState, Movement, Phase},
-};
+use crate::game::mission::{MissionState, Movement, Phase};
 use gpui_kit::{
   Animation, AnimationExt, AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder,
   Window, canvas, div, fill, point, rgb, rgba, size,
@@ -225,7 +222,6 @@ pub(super) fn radar(
   movement_time: Option<f32>,
   hit_progress: Option<f32>,
   guess_progress: Option<f32>,
-  feedback_visible: bool,
 ) -> AnyElement {
   let center = size / 2.0;
   let count = mission.config().target_count;
@@ -303,16 +299,6 @@ pub(super) fn radar(
   )
   .absolute()
   .size_full();
-  use super::gui_theme::{MissionIcon, mission_icon};
-  let feedback = if feedback_visible {
-    match mission.round().last_direction() {
-      Some(GuessDirection::Low) => Some((MissionIcon::Up, t!("play.higher").to_string())),
-      Some(GuessDirection::High) => Some((MissionIcon::Down, t!("play.lower").to_string())),
-      _ => None,
-    }
-  } else {
-    None
-  };
   div()
     .relative()
     .mx_auto()
@@ -384,26 +370,6 @@ pub(super) fn radar(
         .rounded_full()
         .bg(rgb(palette.accent)),
     )
-    .children(feedback.and_then(|(icon, label)| {
-      mission_icon(icon, 28.0, palette).map(|arrow| {
-        div()
-          .absolute()
-          .size_full()
-          .flex()
-          .flex_col()
-          .items_center()
-          .justify_center()
-          .gap(px(3.0))
-          .child(arrow)
-          .child(
-            div()
-              .font_family("Neboshchyt Pixel")
-              .text_size(px(15.0))
-              .text_color(rgb(palette.foreground))
-              .child(label),
-          )
-      })
-    }))
     .into_any_element()
 }
 
