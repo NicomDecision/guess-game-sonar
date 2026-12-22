@@ -373,6 +373,16 @@ impl AppState {
     }
   }
 
+  pub fn set_custom_time_limit(&mut self, seconds: Option<u64>) {
+    if let Screen::CustomSetup(config) = &mut self.screen
+      && self.transition.is_none()
+    {
+      config.time_limit = seconds
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs);
+    }
+  }
+
   pub fn start_custom_game(&mut self) {
     if let Screen::CustomSetup(config) = self.screen
       && self.transition.is_none()

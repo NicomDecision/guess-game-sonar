@@ -2,6 +2,7 @@ use gpui_kit::prelude::FluentBuilder;
 
 use super::gui_theme::{MissionIcon, mission_icon, on_fill_color};
 use super::*;
+use skyshield_components::controls::button::{ActionButtonStyle, action_button};
 
 impl SkyShieldApp {
   pub(super) fn render_win_modal(
@@ -48,23 +49,11 @@ impl SkyShieldApp {
       ("loss-modal-overlay", "loss-again-btn", "loss-menu-btn")
     };
     let button = |id, label: String| {
-      div()
-        .id(id)
-        .min_h(px(46.0))
-        .when(won, |el| el.w_full())
-        .when(!won, |el| el.flex_grow_1().flex_basis(px(140.0)))
-        .px(px(8.0))
-        .py(px(6.0))
-        .rounded(px(12.0))
-        .border_1()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_center()
-        .text_size(px(15.0))
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .child(div().min_w_0().child(label))
+      action_button(
+        id,
+        label,
+        ActionButtonStyle::modal(palette).full_width(won).grow(!won),
+      )
     };
     let attempts = div()
       .w_full()
@@ -302,46 +291,27 @@ impl SkyShieldApp {
               .grid_cols(2)
               .gap(px(10.0))
               .child(
-                div()
-                  .id("quit-cancel-btn")
-                  .h(px(40.0))
-                  .px(px(14.0))
-                  .rounded(px(12.0))
-                  .border_1()
-                  .border_color(rgba(border_strong(palette.accent)))
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(rgb(palette.foreground))
-                  .text_sm()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .hover(|s| s.border_color(rgb(palette.accent)))
-                  .child(t!("common.cancel").to_string())
-                  .on_click(cx.listener(|this, _, window, cx| {
-                    this.confirm_quit = false;
-                    window.focus(&this.focus_handle, cx);
-                    cx.notify();
-                  })),
+                action_button(
+                  "quit-cancel-btn",
+                  t!("common.cancel").to_string(),
+                  ActionButtonStyle::dialog(palette).hover_border(palette.accent),
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                  this.confirm_quit = false;
+                  window.focus(&this.focus_handle, cx);
+                  cx.notify();
+                })),
               )
               .child(
-                div()
-                  .id("quit-confirm-btn")
-                  .h(px(40.0))
-                  .px(px(14.0))
-                  .rounded(px(12.0))
-                  .bg(rgb(palette.hot))
-                  .flex()
-                  .items_center()
-                  .justify_center()
-                  .text_color(rgb(on_fill_color(palette.hot)))
-                  .text_sm()
-                  .font_weight(FontWeight::BOLD)
-                  .whitespace_nowrap()
-                  .cursor_pointer()
-                  .child(t!("common.quit").to_string())
-                  .on_click(cx.listener(|_, _, _, cx| cx.quit())),
+                action_button(
+                  "quit-confirm-btn",
+                  t!("common.quit").to_string(),
+                  ActionButtonStyle::dialog(palette)
+                    .border(false)
+                    .bg(palette.hot)
+                    .text_color(on_fill_color(palette.hot)),
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.quit())),
               ),
           ),
       )
@@ -353,22 +323,7 @@ impl SkyShieldApp {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> AnyElement {
-    let button = |id, label: String| {
-      div()
-        .id(id)
-        .min_h(px(44.0))
-        .px(px(12.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgba(border_strong(palette.accent)))
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .child(label)
-    };
+    let button = |id, label: String| action_button(id, label, ActionButtonStyle::compact(palette));
 
     div()
       .id("stats-reset-overlay")

@@ -1,6 +1,7 @@
 use super::gui_theme::{MissionIcon, mission_icon};
-use super::settings::{panel_back, panel_column, panel_heading, panel_scroll};
+use super::settings::{panel_column, panel_heading, panel_scroll};
 use super::*;
+use skyshield_components::controls::button::{BackButtonVariant, back_button};
 
 impl SkyShieldApp {
   pub(super) fn render_stats(
@@ -28,8 +29,14 @@ impl SkyShieldApp {
             .child(stat_value(count.to_string(), color)),
         )
     };
-    let back = panel_back("stats-back", palette)
-      .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
+    let back = back_button(
+      "stats-back",
+      t!("common.back").to_string(),
+      palette,
+      BackButtonVariant::Icon,
+      cx,
+    )
+    .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx)));
     let reset = div()
       .id("stats-reset")
       .size(px(44.0))

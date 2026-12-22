@@ -1,5 +1,6 @@
-use super::settings::{panel_back, panel_column, panel_heading, panel_scroll};
+use super::settings::{panel_column, panel_heading, panel_scroll};
 use super::*;
+use skyshield_components::controls::button::{BackButtonVariant, back_button};
 use skyshield_components::gui_theme::{MissionIcon, mission_icon};
 
 impl MobileSkyShield {
@@ -28,8 +29,14 @@ impl MobileSkyShield {
             .child(stat_value(count.to_string(), color)),
         )
     };
-    let back = panel_back("mobile-stats-back", palette)
-      .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
+    let back = back_button(
+      "mobile-stats-back",
+      t!("common.back").to_string(),
+      palette,
+      BackButtonVariant::Icon,
+      cx,
+    )
+    .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx)));
     let reset = div()
       .id("mobile-stats-reset")
       .size(px(44.0))

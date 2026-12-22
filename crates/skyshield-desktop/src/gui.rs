@@ -22,9 +22,8 @@ mod stats;
 use gpui_kit::component::TitleBar;
 use gpui_kit::{component::theme::Theme, *};
 use gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
-  THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, stat_emoji,
-  theme_preview, theme_radio, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, appearance_override,
+  border_strong, border_subtle, stat_emoji, with_alpha,
 };
 
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
@@ -83,6 +82,9 @@ pub struct SkyShieldApp {
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  ambient_track_picker: Entity<settings::AmbientTrackPicker>,
+  movement_picker: Entity<settings::MovementPicker>,
+  time_slider: Entity<gpui_kit::base::slider::SliderState>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   focus_handle: FocusHandle,
@@ -104,12 +106,19 @@ impl SkyShieldApp {
     let app = AppState::with_paths(Screen::Splash, None, None);
     Self::sync_appearance(app.settings.appearance, window, cx);
     let language_picker = Self::language_picker(app.settings.language, window, cx);
+    let ambient_track_picker = Self::ambient_track_picker(app.settings.ambient_track, window, cx);
+    let custom_config = settings::custom_config(&app);
+    let movement_picker = Self::movement_picker(custom_config, window, cx);
+    let time_slider = Self::time_slider(
+      custom_config.time_limit.map_or(0, |limit| limit.as_secs()),
+      cx,
+    );
     let palette = GuiPalette::for_theme(
       app.settings.theme.unwrap_or_default(),
       Theme::global(cx).is_dark(),
     );
     let this = Self {
-      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
+      volume_sliders: Self::volume_sliders(&app, cx),
       app,
       loading: true,
       splash_frame: None,
@@ -118,6 +127,9 @@ impl SkyShieldApp {
       palette,
       palette_transition: None,
       language_picker,
+      ambient_track_picker,
+      movement_picker,
+      time_slider,
       confirm_stats_reset: false,
       focus_handle: cx.focus_handle(),
       win_selected: 0,
@@ -150,7 +162,15 @@ impl SkyShieldApp {
       let _ = entity.update_in(cx, |this, window, cx| {
         Self::sync_appearance(app.settings.appearance, window, cx);
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
-        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
+        this.ambient_track_picker =
+          Self::ambient_track_picker(app.settings.ambient_track, window, cx);
+        let custom_config = settings::custom_config(&app);
+        this.movement_picker = Self::movement_picker(custom_config, window, cx);
+        this.time_slider = Self::time_slider(
+          custom_config.time_limit.map_or(0, |limit| limit.as_secs()),
+          cx,
+        );
+        this.volume_sliders = Self::volume_sliders(&app, cx);
         app.set_window_active(window.is_window_active());
         app.audio_active(true);
         this.app = app;
@@ -190,6 +210,11 @@ impl SkyShieldApp {
   }
 
   fn begin_transition(&mut self, target: Screen, window: &mut Window, cx: &mut Context<Self>) {
+    if let Screen::CustomSetup(config) = target {
+      self.movement_picker = Self::movement_picker(config, window, cx);
+      self.time_slider =
+        Self::time_slider(config.time_limit.map_or(0, |limit| limit.as_secs()), cx);
+    }
     self.finish_transition(window, cx);
     self.flight = None;
     self.app.begin_transition(

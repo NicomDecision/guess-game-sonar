@@ -1,4 +1,6 @@
 use super::*;
+use skyshield_components::controls::button::{BackButtonVariant, back_button};
+use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
 
 impl MobileSkyShield {
   pub(super) fn render_playing(
@@ -27,8 +29,14 @@ impl MobileSkyShield {
       .border_b_1()
       .border_color(rgb(palette.accent))
       .child(
-        back_button("game-back", palette)
-          .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
+        back_button(
+          "game-back",
+          t!("common.back").to_string(),
+          palette,
+          BackButtonVariant::Icon,
+          cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.show_menu(cx))),
       )
       .child(
         div()
@@ -368,69 +376,46 @@ impl MobileSkyShield {
     for &number in buttons {
       let is_winner = won && number == state.secret;
       let disabled = over || false;
-      let btn = div()
-        .id(("guess", usize::from(number)))
-        .h(px(button_height))
-        .rounded(px(12.0))
-        .border_1()
-        .border_color(if is_winner {
-          rgb(palette.win)
-        } else {
-          rgba(border_strong(palette.accent))
-        })
-        .bg(if is_winner {
-          rgba(with_alpha(palette.win, 0x2E))
-        } else {
-          rgb(palette.surface)
-        })
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(22.0))
-        .font_weight(FontWeight::EXTRA_BOLD)
-        .text_color(rgb(if is_winner {
-          palette.win
-        } else {
-          palette.foreground
-        }))
-        .child(number.to_string());
+      let btn = guess_button(
+        ("guess", usize::from(number)),
+        number,
+        GuessButtonStyle::new(palette, button_height)
+          .winner(is_winner)
+          .disabled(disabled)
+          .hoverable(false),
+      );
 
-      let btn = if is_winner {
+      let btn = if is_winner || disabled {
         btn
-      } else if disabled {
-        btn.opacity(0.55)
       } else {
-        btn
-          .cursor_pointer()
-          .active(|s| s.bg(rgba(accent_soft(palette.accent))))
-          .on_click(cx.listener(move |this, _, _, cx| {
-            let from = {
-              let numbers = this.candidate_numbers.borrow();
-              numbers
-                .iter()
-                .position(|n| *n == number)
-                .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
-            };
-            let repeated = this
-              .app
-              .mission()
-              .is_some_and(|mission| mission.round().guesses.contains(&number));
-            let accepted = this.guess(number, cx);
-            if let Some(from) = from
-              && accepted
-              && !repeated
-              && this.app.accepts_guesses()
-              && !(cx.reduce_motion() || this.app.settings.reduced_motion)
-            {
-              this.flight = Some(GuessFlight {
-                number,
-                from,
-                to: None,
-                started: Some(Instant::now()),
-              });
-              cx.notify();
-            }
-          }))
+        btn.on_click(cx.listener(move |this, _, _, cx| {
+          let from = {
+            let numbers = this.candidate_numbers.borrow();
+            numbers
+              .iter()
+              .position(|n| *n == number)
+              .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
+          };
+          let repeated = this
+            .app
+            .mission()
+            .is_some_and(|mission| mission.round().guesses.contains(&number));
+          let accepted = this.guess(number, cx);
+          if let Some(from) = from
+            && accepted
+            && !repeated
+            && this.app.accepts_guesses()
+            && !(cx.reduce_motion() || this.app.settings.reduced_motion)
+          {
+            this.flight = Some(GuessFlight {
+              number,
+              from,
+              to: None,
+              started: Some(Instant::now()),
+            });
+            cx.notify();
+          }
+        }))
       };
       grid = grid.child(btn);
     }

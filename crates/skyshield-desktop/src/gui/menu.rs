@@ -1,5 +1,6 @@
 use super::gui_theme::{MissionIcon, mission_icon};
 use super::*;
+use skyshield_components::controls::button::{ActionButtonStyle, action_button};
 use skyshield_core::game::mission::MissionConfig;
 use std::time::Duration;
 
@@ -164,25 +165,7 @@ impl SkyShieldApp {
     }
 
     let footer_button = |id, label: String, icon: Option<gpui_kit::Img>| {
-      div()
-        .id(id)
-        .min_h(px(48.0))
-        .px(px(8.0))
-        .rounded(px(12.0))
-        .border_1()
-        .border_color(rgba(border_strong(palette.accent)))
-        .bg(rgb(palette.surface))
-        .text_size(px(15.0))
-        .text_center()
-        .text_color(rgb(palette.foreground))
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.0))
-        .cursor_pointer()
-        .hover(|s| s.border_color(rgb(palette.accent)))
-        .children(icon.map(|icon| icon.size(px(24.0)).flex_none()))
-        .child(div().min_w_0().child(label))
+      action_button(id, label, ActionButtonStyle::menu(palette).icon(icon))
     };
     let content = content.child(
       div()

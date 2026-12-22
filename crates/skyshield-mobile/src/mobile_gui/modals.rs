@@ -1,4 +1,5 @@
 use super::*;
+use skyshield_components::controls::button::{ActionButtonStyle, action_button};
 use skyshield_components::gui_theme::{MissionIcon, mission_icon, on_fill_color};
 
 impl MobileSkyShield {
@@ -46,23 +47,11 @@ impl MobileSkyShield {
       ("loss-modal-overlay", "loss-replay", "loss-menu")
     };
     let button = |id, label: String| {
-      div()
-        .id(id)
-        .min_h(px(46.0))
-        .when(won, |el| el.w_full())
-        .when(!won, |el| el.flex_grow_1().flex_basis(px(140.0)))
-        .px(px(8.0))
-        .py(px(6.0))
-        .rounded(px(12.0))
-        .border_1()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_center()
-        .text_size(px(15.0))
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .child(div().min_w_0().child(label))
+      action_button(
+        id,
+        label,
+        ActionButtonStyle::modal(palette).full_width(won).grow(!won),
+      )
     };
     let attempts = div()
       .w_full()
@@ -220,22 +209,7 @@ impl MobileSkyShield {
     palette: GuiPalette,
     cx: &mut Context<Self>,
   ) -> gpui::AnyElement {
-    let button = |id, label: String| {
-      div()
-        .id(id)
-        .min_h(px(44.0))
-        .px(px(12.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(8.0))
-        .border_1()
-        .border_color(rgba(border_strong(palette.accent)))
-        .text_sm()
-        .font_weight(FontWeight::BOLD)
-        .cursor_pointer()
-        .child(label)
-    };
+    let button = |id, label: String| action_button(id, label, ActionButtonStyle::compact(palette));
 
     div()
       .id("stats-reset-overlay")

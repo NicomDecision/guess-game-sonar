@@ -9,9 +9,8 @@ use gpui_kit::component::theme::Theme;
 use gpui_kit::component::theme::ThemeMode;
 use rust_i18n::t;
 use skyshield_components::gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, THEME_PREVIEW_MAX_WIDTH,
-  THEME_PREVIEW_RATIO, accent_soft, appearance_override, border_strong, border_subtle, stat_emoji,
-  theme_preview, theme_radio, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, appearance_override,
+  border_strong, border_subtle, stat_emoji, with_alpha,
 };
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
@@ -47,7 +46,7 @@ const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(
 const RECENT_GUESS_LIMIT: usize = 6;
 const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(250);
-const MIN_TOUCH_SIZE: f32 = 44.0;
+
 // Space kept above the safe area for the floating version badge (8px offset + text_xs).
 pub(super) const VERSION_BADGE_CLEARANCE: f32 = 20.0;
 const PLAY_TOP_PAD: f32 = 12.0;
@@ -84,6 +83,9 @@ pub struct MobileSkyShield {
   menu_frame: Option<Instant>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
+  ambient_track_picker: Entity<settings::AmbientTrackPicker>,
+  movement_picker: Entity<settings::MovementPicker>,
+  time_slider: Entity<gpui_kit::base::slider::SliderState>,
   volume_sliders: [Entity<gpui_kit::base::slider::SliderState>; 2],
   confirm_stats_reset: bool,
   flight: Option<GuessFlight>,
@@ -125,7 +127,15 @@ impl MobileSkyShield {
           Theme::change(mode, None, cx);
         }
         this.language_picker = Self::language_picker(app.settings.language, window, cx);
-        this.volume_sliders = volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx);
+        this.ambient_track_picker =
+          Self::ambient_track_picker(app.settings.ambient_track, window, cx);
+        let custom_config = settings::custom_config(&app);
+        this.movement_picker = Self::movement_picker(custom_config, window, cx);
+        this.time_slider = Self::time_slider(
+          custom_config.time_limit.map_or(0, |limit| limit.as_secs()),
+          cx,
+        );
+        this.volume_sliders = Self::volume_sliders(&app, cx);
         app.set_window_active(window.is_window_active());
         app.audio_active(window.is_window_active());
         this.app = app;
@@ -143,14 +153,25 @@ impl MobileSkyShield {
       Theme::change(mode, None, cx);
     }
     let language_picker = Self::language_picker(app.settings.language, window, cx);
+    let ambient_track_picker = Self::ambient_track_picker(app.settings.ambient_track, window, cx);
+    let custom_config = settings::custom_config(&app);
+    let movement_picker = Self::movement_picker(custom_config, window, cx);
+    let time_slider = Self::time_slider(
+      custom_config.time_limit.map_or(0, |limit| limit.as_secs()),
+      cx,
+    );
+    let volume_sliders = Self::volume_sliders(&app, cx);
     let mut this = Self {
-      volume_sliders: volume::volume_sliders(&app, |this: &mut Self| &mut this.app, cx),
+      volume_sliders,
       app,
       loading: false,
       splash_frame: None,
       menu_frame: None,
       palette_transition: None,
       language_picker,
+      ambient_track_picker,
+      movement_picker,
+      time_slider,
       confirm_stats_reset: false,
       flight: None,
       candidate_numbers: Rc::new(RefCell::new(Vec::new())),
@@ -627,30 +648,6 @@ fn mobile_icon(name: IconName) -> Icon {
     .expect("embedded icon loads")
     .expect("embedded icon exists");
   Icon::default().data(&svg)
-}
-
-fn touch_target() -> gpui::Div {
-  div()
-    .min_w(px(MIN_TOUCH_SIZE))
-    .min_h(px(MIN_TOUCH_SIZE))
-    .flex()
-    .items_center()
-    .justify_center()
-}
-
-fn back_button(id: &'static str, palette: GuiPalette) -> gpui::Stateful<gpui::Div> {
-  touch_target()
-    .id(id)
-    .px(px(14.0))
-    .py(px(8.0))
-    .rounded(px(8.0))
-    .bg(rgb(palette.surface))
-    .border_1()
-    .border_color(rgba(border_subtle(palette.muted)))
-    .text_xs()
-    .font_weight(FontWeight::BOLD)
-    .text_color(rgb(palette.foreground))
-    .child(t!("common.back").to_string())
 }
 
 // Content leaves during the first 60% of the transition.

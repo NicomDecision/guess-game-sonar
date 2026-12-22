@@ -149,11 +149,78 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
 }
 
 #[gpui::test]
+fn tapping_ambient_track_select_does_not_change_volume(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileSkyShield, Screen};
+  use gpui::{TouchEvent, TouchId, TouchPhase, VisualTestContext, point, px, size};
+
+  cx.update(gpui_kit::init);
+  let window = cx.open_window(size(px(320.0), px(900.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Settings, None, None);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let scale = visual.update(|window, _| window.scale_factor());
+  let select = visual
+    .update(|window, _| {
+      window.painted_quads().into_iter().find_map(|quad| {
+        ((quad.bounds.size.width.0 - 170.0 * scale).abs() <= 2.0
+          && (quad.bounds.size.height.0 - 44.0 * scale).abs() <= 2.0)
+          .then_some(quad.bounds)
+      })
+    })
+    .expect("ambient track select bounds");
+  let slider = window
+    .update(&mut visual, |game, _, cx| {
+      game.volume_sliders[0].read(cx).bounds()
+    })
+    .unwrap();
+  let tap = |visual: &mut VisualTestContext, position| {
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+      visual.simulate_event(TouchEvent {
+        id: TouchId(1),
+        phase,
+        position,
+        predicted_position: None,
+        force: None,
+      });
+    }
+  };
+  tap(&mut visual, slider.center());
+  let volume = window
+    .update(&mut visual, |game, _, _| game.app.settings.music_volume)
+    .unwrap();
+  assert_eq!(volume, 50);
+  tap(
+    &mut visual,
+    point(
+      px(select.left().0 / scale + 2.0),
+      px(select.center().y.0 / scale),
+    ),
+  );
+  let after = window
+    .update(&mut visual, |game, _, _| {
+      (
+        game.app.settings.music_volume,
+        game.app.settings.effects_volume,
+        game.app.settings.ambient_track,
+      )
+    })
+    .unwrap();
+  assert_eq!(
+    after,
+    (50, 70, skyshield_core::settings::AmbientTrack::Original)
+  );
+}
+
+#[gpui::test]
 fn volume_bar_accepts_clicks(cx: &mut gpui::TestAppContext) {
   use super::{AppState, GuiPalette, Screen, volume};
   use gpui::{
-    Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled, VisualTestContext,
-    Window, div, point, px, size,
+    AppContext as _, Context, Entity, IntoElement, Modifiers, ParentElement, Render, Styled,
+    VisualTestContext, Window, div, point, px, size,
   };
   use gpui_kit::base::slider::SliderState;
 
@@ -181,10 +248,17 @@ fn volume_bar_accepts_clicks(cx: &mut gpui::TestAppContext) {
   cx.update(gpui_kit::init);
   let window = cx.open_window(size(px(320.0), px(100.0)), |_, cx| {
     let app = AppState::with_paths(Screen::Settings, None, None);
-    Fixture {
-      sliders: volume::volume_sliders(&app, |this: &mut Fixture| &mut this.app, cx),
-      app,
-    }
+    let sliders = [true, false].map(|music| {
+      let state = cx.new(|_| SliderState::new().step(10.0).default_value(0.0));
+      cx.observe(&state, move |this: &mut Fixture, state, cx| {
+        let volume = state.read(cx).value().end() as u8;
+        this.app.set_audio_volume(music, volume);
+        cx.notify();
+      })
+      .detach();
+      state
+    });
+    Fixture { app, sliders }
   });
   let mut visual = VisualTestContext::from_window(*window, cx);
   visual.update(|window, cx| {
@@ -324,7 +398,8 @@ fn theme_artwork_fits_inside_the_card_at_mobile_and_desktop_widths(cx: &mut gpui
 
 #[gpui::test]
 fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
-  use super::{AppState, CustomField, MIN_TOUCH_SIZE, MobileSkyShield, Screen};
+  use super::{AppState, CustomField, MobileSkyShield, Screen};
+  const MIN_TOUCH_SIZE: f32 = 44.0;
   use gpui::{VisualTestContext, px, rgb, size};
   use skyshield_components::gui_theme::GuiPalette;
 
@@ -348,7 +423,7 @@ fn custom_steppers_have_full_size_touch_targets(cx: &mut gpui::TestAppContext) {
         && quad.bounds.size.width.0 == edge
         && quad.bounds.size.height.0 == edge
     });
-    assert_eq!(targets.count(), 2 * CustomField::ALL.len());
+    assert_eq!(targets.count(), 2 * (CustomField::ALL.len() - 2));
   });
 }
 

@@ -1,6 +1,8 @@
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 
 use super::*;
+use skyshield_components::controls::button::{BackButtonVariant, back_button};
+use skyshield_components::controls::guess_button::{GuessButtonStyle, guess_button};
 
 impl SkyShieldApp {
   pub(super) fn render_playing(
@@ -29,8 +31,14 @@ impl SkyShieldApp {
       .border_b_1()
       .border_color(rgb(palette.accent))
       .child(
-        settings::panel_back("game-back", palette)
-          .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx))),
+        back_button(
+          "game-back",
+          t!("common.back").to_string(),
+          palette,
+          BackButtonVariant::Icon,
+          cx,
+        )
+        .on_click(cx.listener(|this, _, window, cx| this.show_menu(window, cx))),
       )
       .child(
         div()
@@ -375,82 +383,48 @@ impl SkyShieldApp {
       let is_winner = won && number == state.secret;
       let is_revealed = lost && number == state.secret;
       let disabled = over || false;
-      let btn = div()
-        .id(("cand", usize::from(number)))
-        .h(px(52.0))
-        .rounded(px(12.0))
-        .border_1()
-        .border_color(if is_winner {
-          rgb(palette.win)
-        } else if is_revealed {
-          rgb(palette.hot)
-        } else if !disabled && self.candidate_selected == Some(index) {
-          rgb(palette.foreground)
-        } else {
-          rgba(border_strong(palette.accent))
-        })
-        .bg(if is_winner {
-          rgba(with_alpha(palette.win, 0x2E))
-        } else if is_revealed {
-          rgba(with_alpha(palette.hot, 0x2E))
-        } else {
-          rgb(palette.surface)
-        })
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(22.0))
-        .font_weight(FontWeight::EXTRA_BOLD)
-        .text_color(rgb(if is_winner {
-          palette.win
-        } else if is_revealed {
-          palette.hot
-        } else {
-          palette.foreground
-        }))
-        .child(number.to_string());
+      let btn = guess_button(
+        ("cand", usize::from(number)),
+        number,
+        GuessButtonStyle::new(palette, 52.0)
+          .winner(is_winner)
+          .revealed(is_revealed)
+          .selected(!disabled && self.candidate_selected == Some(index))
+          .disabled(disabled),
+      );
 
-      let btn = if is_winner || is_revealed {
+      let btn = if is_winner || is_revealed || disabled {
         btn
-      } else if disabled {
-        btn.opacity(0.55)
       } else {
-        btn
-          .cursor_pointer()
-          .hover(|s| {
-            s.border_color(rgb(palette.accent))
-              .bg(rgba(accent_soft(palette.accent)))
-          })
-          .active(|s| s.bg(rgba(accent_soft(palette.accent))))
-          .on_click(cx.listener(move |this, _, window, cx| {
-            window.focus(&this.focus_handle, cx);
-            let from = {
-              let numbers = this.candidate_numbers.borrow();
-              numbers
-                .iter()
-                .position(|n| *n == number)
-                .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
-            };
-            let repeated = this
-              .app
-              .mission()
-              .is_some_and(|mission| mission.round().guesses.contains(&number));
-            let accepted = this.guess(number, window, cx);
-            if let Some(from) = from
-              && accepted
-              && !repeated
-              && this.app.accepts_guesses()
-              && !(cx.reduce_motion() || this.app.settings.reduced_motion)
-            {
-              this.flight = Some(GuessFlight {
-                number,
-                from,
-                to: None,
-                started: Some(Instant::now()),
-              });
-              cx.notify();
-            }
-          }))
+        btn.on_click(cx.listener(move |this, _, window, cx| {
+          window.focus(&this.focus_handle, cx);
+          let from = {
+            let numbers = this.candidate_numbers.borrow();
+            numbers
+              .iter()
+              .position(|n| *n == number)
+              .and_then(|index| this.candidate_bounds.borrow().get(index).copied())
+          };
+          let repeated = this
+            .app
+            .mission()
+            .is_some_and(|mission| mission.round().guesses.contains(&number));
+          let accepted = this.guess(number, window, cx);
+          if let Some(from) = from
+            && accepted
+            && !repeated
+            && this.app.accepts_guesses()
+            && !(cx.reduce_motion() || this.app.settings.reduced_motion)
+          {
+            this.flight = Some(GuessFlight {
+              number,
+              from,
+              to: None,
+              started: Some(Instant::now()),
+            });
+            cx.notify();
+          }
+        }))
       };
       grid = grid.child(btn);
     }
