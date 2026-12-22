@@ -110,7 +110,7 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 use skyshield_core::app::MORPH_DURATION;
-use skyshield_core::game::mission::{MissionState, Movement, Phase};
+use skyshield_core::game::mission::{MissionState, Movement, Outcome, Phase};
 
 pub fn page_padding(width: f32) -> f32 {
   if width < 360.0 { 12.0 } else { 16.0 }
@@ -196,6 +196,14 @@ fn sweep_target_opacity(angle: f32, motion: f32) -> f32 {
   }
 }
 
+fn targets_masked(phase: Phase, movement_time: Option<f32>) -> bool {
+  movement_time.is_some()
+    && !matches!(
+      phase,
+      Phase::Finished(Outcome::Won | Outcome::AttemptsExhausted | Outcome::TimeExpired)
+    )
+}
+
 // Only the active target appears on the radar during play.
 fn radar_target_opacity(
   active: bool,
@@ -232,7 +240,7 @@ pub fn radar(
   };
   let motion = movement_time.unwrap_or(0.0) * SWEEP_SPEED;
   let sweep_angle = motion + SWEEP_START;
-  let mask_targets = movement_time.is_some() && !matches!(mission.phase(), Phase::Finished(_));
+  let mask_targets = targets_masked(mission.phase(), movement_time);
   let hit_feedback = mission.phase() == Phase::HitFeedback;
   let sweep = gpui_kit::canvas(
     |_, _, _| (),
@@ -1050,6 +1058,20 @@ mod tests {
     assert_eq!(sweep_target_opacity(3.0, 0.0), 0.0);
     assert!((sweep_target_opacity(0.0, SWEEP_TRAIL * 0.5) - 0.5).abs() < 1e-5);
     assert_eq!(sweep_target_opacity(0.0, SWEEP_TRAIL + 0.01), 0.0);
+  }
+
+  #[test]
+  fn abandoning_a_mission_keeps_targets_masked_during_the_exit_morph() {
+    assert!(targets_masked(
+      Phase::Finished(Outcome::Abandoned),
+      Some(0.0)
+    ));
+    assert!(!targets_masked(Phase::Finished(Outcome::Won), Some(0.0)));
+    assert!(!targets_masked(
+      Phase::Finished(Outcome::TimeExpired),
+      Some(0.0)
+    ));
+    assert!(!targets_masked(Phase::Playing, None));
   }
 
   #[test]
