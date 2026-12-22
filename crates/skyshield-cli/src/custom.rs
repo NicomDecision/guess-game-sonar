@@ -1,6 +1,6 @@
-use crossterm::event::KeyCode;
 use ratatui::{
   Frame,
+  crossterm::event::KeyCode,
   layout::{Alignment, Rect},
   style::{Color, Modifier, Style},
   text::{Line, Span},

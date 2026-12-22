@@ -6841,7 +6841,6 @@ dependencies = [
 name = "skyshield-cli"
 version = "0.3.2"
 dependencies = [
- "crossterm",
  "ratatui",
  "rust-i18n",
  "serde",
@@ -6857,7 +6856,6 @@ dependencies = [
  "gpui-kit",
  "gpui-pre",
  "rust-i18n",
- "serde",
  "serde_json",
  "skyshield-core",
  "skyshield-locales",
@@ -6875,7 +6873,6 @@ dependencies = [
  "serde",
  "serde_json",
  "skyshield-locales",
- "sys-locale",
 ]
 
 [[package]]

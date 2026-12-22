@@ -11,5 +11,6 @@ skyshield-locales = { path = "../skyshield-locales" }
 gpui.workspace = true
 gpui-kit.workspace = true
 rust-i18n.workspace = true
-serde.workspace = true
+
+[dev-dependencies]
 serde_json.workspace = true

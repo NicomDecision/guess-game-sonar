@@ -1,9 +1,9 @@
-use crossterm::{
-  event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
-  execute,
-};
 use ratatui::{
   Frame,
+  crossterm::{
+    event::{self, DisableFocusChange, EnableFocusChange, Event, KeyCode, KeyEventKind},
+    execute,
+  },
   layout::{Alignment, Constraint, Layout, Rect},
   style::{Color, Modifier, Style},
   text::{Line, Span},
