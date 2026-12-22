@@ -1,12 +1,16 @@
 use clap::Parser;
-use gpui_kit::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{px, size, App, AppContext, Bounds, WindowBounds, WindowOptions};
 use neboshchyt::game::Level;
 use neboshchyt::{cli, gui};
 
-const APP_ID: &str = "ua.com.nicom.neboshchyt";
+#[cfg(target_os = "linux")]
+const APP_ID: &str = "ua.com.nicom.skyshield";
+#[cfg(not(target_os = "linux"))]
+const APP_ID: &str = "com.nicomua.guessgamesonar";
+const APP_NAME: &str = "НЕБОЩИТ";
 
 #[derive(Parser)]
-#[command(version, about = "A number-guessing game")]
+#[command(name = "skyshield-game", version, about = "A number-guessing game")]
 struct Args {
   /// Run in CLI mode
   #[arg(short, long)]
@@ -108,7 +112,7 @@ fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
 fn set_process_name() {
   use objc2_foundation::{NSProcessInfo, NSString};
 
-  NSProcessInfo::processInfo().setProcessName(&NSString::from_str("НЕБОЩИТ"));
+  NSProcessInfo::processInfo().setProcessName(&NSString::from_str(APP_NAME));
 }
 
 #[cfg(target_os = "macos")]

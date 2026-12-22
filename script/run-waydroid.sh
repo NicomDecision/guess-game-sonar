@@ -9,7 +9,7 @@
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-app_id="${APP_ID:-ua.com.nicom.neboshchyt}"
+app_id="${APP_ID:-ua.com.nicom.skyshield}"
 
 command -v waydroid >/dev/null || {
   echo "error: waydroid not found in PATH" >&2

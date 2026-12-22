@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install НЕБОЩИТ from the latest GitHub release.
+# Install Sky Shield from the latest GitHub release.
 #
 #   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/NicomUA/neboshchyt/HEAD/script/install.sh)"
 #
@@ -10,9 +10,13 @@
 set -euo pipefail
 
 repo="NicomUA/neboshchyt"
-bin="guess-game-sonar"
-app_name="Sonar - Guess the Number"
-app_id="ua.com.nicom.neboshchyt"
+bin="skyshield-game"
+app_name="Sky Shield"
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+  uk | uk_* | uk-*) brand="НЕБОЩИТ" ;;
+  *) brand="Sky Shield" ;;
+esac
+app_id="ua.com.nicom.skyshield"
 prefix="${PREFIX:-$HOME/.local}"
 prefix_explicit=0
 [ -n "${PREFIX:-}" ] && prefix_explicit=1
@@ -75,9 +79,8 @@ progress_render() {
 }
 
 usage() {
+  printf 'Install %s from the latest GitHub release.\n\n' "$brand"
   cat <<'EOF'
-Install НЕБОЩИТ from the latest GitHub release.
-
   install.sh [--prefix DIR] [--uninstall]
 
 Options:
@@ -187,7 +190,7 @@ if [ "$uninstall" = 1 ]; then
   if [ "$removed" = 1 ]; then
     say ""
     say "ℹ️  Kept: ${c_dim}$data_dir${c_reset} (settings and stats)"
-    say "   and the ${c_dim}# Added by the guess-game-sonar installer${c_reset} block in your shell profile."
+    say "   and the ${c_dim}# Added by the skyshield-game installer${c_reset} block in your shell profile."
     say "   Delete either one by hand if you want them gone."
   else
     say "ℹ️  Nothing to remove: ${c_dim}$dest${c_reset} is not installed."
@@ -207,13 +210,13 @@ latest_version() {
 }
 
 url="https://github.com/$repo/releases/latest/download/$asset"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/guess-game-sonar.XXXXXX")"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/skyshield-game.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 version="$(latest_version)"
 
 say ""
-say "🚀 ${c_bold}НЕБОЩИТ${c_reset} installer"
+say "🚀 ${c_bold}${brand}${c_reset} installer"
 say "   🖥️  ${platform} ${arch}"
 if [ -n "$version" ]; then
   say "   🔖 Installing ${c_bold}$version${c_reset}"
@@ -415,7 +418,7 @@ ensure_path() {
   fi
 
   if {
-    printf '\n# Added by the guess-game-sonar installer\n'
+    printf '\n# Added by the skyshield-game installer\n'
     printf 'export PATH="%s:$PATH"\n' "$bin_dir"
   } >>"$rc_file" 2>/dev/null; then
     path_status="added"
@@ -435,7 +438,7 @@ else
 fi
 
 say ""
-ok "${c_bold}НЕБОЩИТ is installed! 🎉${c_reset}"
+ok "${c_bold}${brand} is installed! 🎉${c_reset}"
 if [ "$platform" = Darwin ]; then
   say "   🖥️  ${c_dim}$app_bundle${c_reset}"
   say "   📦 ${c_dim}$dest${c_reset}"
@@ -467,10 +470,10 @@ say "🎮 ${c_bold}Play now:${c_reset}"
 if [ "$platform" = Darwin ]; then
   say "   ${c_cyan}open \"$app_bundle\"${c_reset}     ${c_dim}# 🖥️  desktop GUI${c_reset}"
 else
-  say "   ${c_cyan}guess-game-sonar${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
+  say "   ${c_cyan}$bin${c_reset}              ${c_dim}# 🖥️  desktop GUI${c_reset}"
 fi
-say "   ${c_cyan}guess-game-sonar --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
-say "   ${c_cyan}guess-game-sonar --level hard${c_reset}  ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
+say "   ${c_cyan}$bin --cli${c_reset}        ${c_dim}# ⌨️  terminal UI${c_reset}"
+say "   ${c_cyan}$bin --level hard${c_reset}  ${c_dim}# 🚀 skip the difficulty menu${c_reset}"
 say ""
 say "🗑️  ${c_bold}Uninstall${c_reset}"
 say "   ${c_dim}/bin/bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/$repo/HEAD/script/install.sh)\" -- --uninstall${c_reset}"

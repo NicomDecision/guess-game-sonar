@@ -1,7 +1,7 @@
 import UIKit
 import os
 
-private let startupLogger = Logger(subsystem: "ua.com.nicom.neboshchyt", category: "startup")
+private let startupLogger = Logger(subsystem: "ua.com.nicom.skyshield", category: "startup")
 
 private func guessGameSonarIosHaptic(_ event: Int32) {
   DispatchQueue.main.async {

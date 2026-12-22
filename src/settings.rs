@@ -185,7 +185,7 @@ pub(crate) fn write_json_reset<T: Serialize>(path: &Path, value: &T) {
 
 // stderr reaches the terminal and the CLI; iOS discards it, so log there too.
 fn warn(message: &str) {
-  eprintln!("guess-game-sonar: {message}");
+  eprintln!("skyshield-game: {message}");
   #[cfg(any(target_os = "android", target_os = "ios"))]
   log::warn!("{message}");
 }

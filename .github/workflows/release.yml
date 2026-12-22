@@ -80,11 +80,11 @@ jobs:
         include:
           - runner: ubuntu-24.04
             arch: x86_64
-            asset: guess-game-sonar-linux
+            asset: skyshield-game-linux
             artifact: linux-binary
           - runner: ubuntu-24.04-arm
             arch: arm64
-            asset: guess-game-sonar-linux-arm64
+            asset: skyshield-game-linux-arm64
             artifact: linux-arm64-binary
     runs-on: ${{ matrix.runner }}
     steps:
@@ -98,12 +98,12 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release
       - name: Prepare Linux release asset
-        run: cp target/release/neboshchyt ${{ matrix.asset }}
+        run: cp target/release/skyshield-game ${{ matrix.asset }}
       - name: Prepare Linux desktop assets
         if: matrix.arch == 'x86_64'
         run: |
-          cp packaging/linux/ua.com.nicom.neboshchyt.desktop ua.com.nicom.neboshchyt.desktop
-          cp packaging/icons/icon-512.png ua.com.nicom.neboshchyt.png
+          cp packaging/linux/ua.com.nicom.skyshield.desktop skyshield-game-linux.desktop
+          cp packaging/icons/icon-512.png skyshield-game-linux.png
       - uses: actions/upload-artifact@v7
         with:
           name: asset-${{ matrix.artifact }}
@@ -117,8 +117,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
           path: |
-            ua.com.nicom.neboshchyt.desktop
-            ua.com.nicom.neboshchyt.png
+            skyshield-game-linux.desktop
+            skyshield-game-linux.png
 
   build-macos:
     needs: prepare-release
@@ -136,11 +136,11 @@ jobs:
       - name: Build release binary
         run: cargo build --locked --release --target aarch64-apple-darwin
       - name: Create app bundle
-        run: ./script/make-macos-app.sh target/aarch64-apple-darwin/release/neboshchyt guess-game-sonar-macos.zip "${{ needs.prepare-release.outputs.version }}"
+        run: ./script/make-macos-app.sh target/aarch64-apple-darwin/release/skyshield-game skyshield-game-macos.zip "${{ needs.prepare-release.outputs.version }}"
       - uses: actions/upload-artifact@v7
         with:
           name: asset-macos-app
-          path: guess-game-sonar-macos.zip
+          path: skyshield-game-macos.zip
           if-no-files-found: error
           overwrite: true
 
@@ -184,18 +184,18 @@ jobs:
           version: ${{ needs.prepare-release.outputs.version }}
           version-code: ${{ needs.prepare-release.outputs.version-code }}
       - name: Prepare Android release asset
-        run: cp ${{ steps.android-build.outputs.apk-path }} guess-game-sonar-android-arm64.apk
+        run: cp ${{ steps.android-build.outputs.apk-path }} skyshield-game-android-arm64.apk
       - uses: actions/upload-artifact@v7
         with:
           name: asset-android-apk
-          path: guess-game-sonar-android-arm64.apk
+          path: skyshield-game-android-arm64.apk
           if-no-files-found: error
           overwrite: true
       # AAB (Google Play) disabled for now.
       # - uses: actions/upload-artifact@v7
       #   with:
       #     name: asset-android-aab
-      #     path: guess-game-sonar-android-arm64.aab
+      #     path: skyshield-game-android-arm64.aab
 
   publish-release:
     needs:
@@ -225,13 +225,13 @@ jobs:
           TAG: v${{ needs.prepare-release.outputs.version }}
         run: |
           assets=(
-            dist/asset-linux-binary/guess-game-sonar-linux
-            dist/asset-linux-arm64-binary/guess-game-sonar-linux-arm64
-            dist/asset-linux-desktop/ua.com.nicom.neboshchyt.desktop
-            dist/asset-linux-desktop/ua.com.nicom.neboshchyt.png
-            dist/asset-macos-app/guess-game-sonar-macos.zip
-            dist/asset-android-apk/guess-game-sonar-android-arm64.apk
-            dist/asset-ios-simulator-app/guess-game-sonar-ios-simulator.zip
+            dist/asset-linux-binary/skyshield-game-linux
+            dist/asset-linux-arm64-binary/skyshield-game-linux-arm64
+            dist/asset-linux-desktop/skyshield-game-linux.desktop
+            dist/asset-linux-desktop/skyshield-game-linux.png
+            dist/asset-macos-app/skyshield-game-macos.zip
+            dist/asset-android-apk/skyshield-game-android-arm64.apk
+            dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
           )
           # These exact filenames are also the installer's checksum lookup keys.
           for asset in "${assets[@]}"; do
