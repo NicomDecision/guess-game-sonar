@@ -4,14 +4,6 @@ English · [Українська](README.uk.md)
 
 A radar-themed number-guessing game for desktop, terminal, and mobile. Track targets on a radar, narrow the range with higher/lower feedback, and finish each mission before the shared attempt budget or timer runs out. Play in the desktop GUI, the keyboard-driven terminal UI, or the touch interface on Android and iOS.
 
-## Screenshots
-
-Home, Night Watch, and Settings, captured from the Android build running on an ARM64 emulator.
-
-|                      [Home](docs/screenshots/android-home.png)                      |                         [Gameplay](docs/screenshots/android-gameplay.png)                          |                                  [Settings](docs/screenshots/android-settings.png)                                  |
-| :---------------------------------------------------------------------------------: | :------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------------------: |
-| ![Home screen with radar and four mission cards](docs/screenshots/android-home.png) | ![Night Watch with radar, countdown, and 20 number buttons](docs/screenshots/android-gameplay.png) | ![Settings with language, appearance, theme, and independent audio controls](docs/screenshots/android-settings.png) |
-
 ## Install and play
 
 Linux (x86_64 and arm64) and macOS (Apple Silicon):
@@ -28,7 +20,7 @@ skyshield-game --cli           # terminal UI
 skyshield-game --level hard    # start Night Watch directly
 ```
 
-In the interactive CLI, use arrow keys to navigate, Enter to confirm, Esc to go back, and type a number followed by Enter to guess. In the desktop GUI, pick a number button or type a number when the range is small. In Settings, use Left/Right to adjust volume.
+In the interactive CLI, use arrow keys to navigate, Enter to confirm, and Esc to go back; Esc during a mission asks to quit. Type a number followed by Enter to guess, and use Left/Right in Settings to adjust volume or change the ambient track. In the desktop GUI, pick a number button or type a number when the mission maximum is 10 or less.
 
 ### Homebrew (macOS)
 
@@ -46,6 +38,18 @@ xattr -dr com.apple.quarantine "/Applications/Sky Shield.app"
 ```
 
 Update with `brew upgrade --cask neboshchyt` and remove with `brew uninstall --cask neboshchyt`.
+
+## Screenshots
+
+Desktop Home, Night Watch in the terminal, and Android Settings.
+
+|                      [Desktop GUI](docs/screenshots/desktop-home.png)                       |                                        [Mobile](docs/screenshots/android-settings.png)                                         |
+| :-----------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------: |
+| ![Desktop Home screen with radar and four mission cards](docs/screenshots/desktop-home.png) | ![Android Settings with language, appearance, theme, ambient track, and audio controls](docs/screenshots/android-settings.png) |
+
+### Terminal CLI
+
+![Night Watch in the terminal with radar, targets, and number grid](docs/screenshots/cli-night-watch.png)
 
 ## Missions
 
@@ -67,7 +71,7 @@ Update with `brew upgrade --cask neboshchyt` and remove with `brew uninstall --c
 
 - Languages: English, Ukrainian, French, Spanish, Polish. By default the game follows the OS locale and falls back to English.
 - Appearance: Auto (follow the OS), Dark, or Light, with four theme pairs.
-- Separate controls for retrowave background music and sound effects, plus vibration on mobile and reduced motion. Music and effects default to 20% and 70% volume; audio and vibration are enabled by default.
+- Separate controls for ambient sound and sound effects, with five selectable ambient tracks (Original, Fall No More, Tears in Rain, Retro Wave, Phantom), plus vibration on mobile and reduced motion. Ambient sound and effects default to 20% and 70% volume; audio and vibration are enabled by default.
 - Desktop settings and mission stats live in `~/.skyshield-game/` or `$XDG_DATA_HOME/skyshield-game/`: `settings.json` and `missions.json`. Existing files are migrated once from the previous `guess-game-sonar` or legacy `guess-game` folder; legacy `stats.json` aggregates are not imported.
 
 The `PATH` line the installer added to your shell profile stays behind; delete the `# Added by the skyshield-game installer` block if you added it only for this app. Settings and stats in `~/.skyshield-game/` (or `$XDG_DATA_HOME/skyshield-game`) are kept; delete that folder to remove them too.
@@ -116,7 +120,7 @@ script/run-android-emulator.sh --debug
 The helper builds, installs, and launches the app on an emulator. For a connected ARM64 device:
 
 ```bash
-(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../android/app/src/main/jniLibs --platform 26 build --lib --locked)
+(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --lib --locked)
 ./android/gradlew -p android :app:installDebug
 "$ANDROID_HOME/platform-tools/adb" shell monkey -p ua.com.nicom.skyshield 1
 ```
@@ -142,20 +146,22 @@ xcrun simctl install booted SkyShield.app
 xcrun simctl launch booted ua.com.nicom.skyshield
 ```
 
-Releases also include an unsigned device IPA, which will not install on a simulator. It needs Apple code signing before installing on an iPhone and is not a TestFlight archive. The device IPA build is currently disabled in CI, so releases carry only the simulator zip.
+Releases currently do not include a device IPA: the device build is disabled in CI, and an unsigned device IPA would need Apple code signing before installing on an iPhone.
 
 ## Testing
 
 ```bash
-cargo test
-cargo test --manifest-path crates/skyshield-mobile/Cargo.toml
-cargo test --manifest-path crates/skyshield-mobile/Cargo.toml --features test-support
+cargo test --workspace
+cargo test -p skyshield-game-android --features test-support
 ./android/gradlew -p android :app:testDebugUnitTest
 ```
 
 ## Repository guide
 
-- [`src/`](src/) — shared mission rules and state, GPUI desktop UI, and Ratatui CLI.
+- [`crates/skyshield-core/`](crates/skyshield-core/) — pure mission rules, app state, settings, and audio.
+- [`crates/skyshield-locales/`](crates/skyshield-locales/) — translation catalogs.
+- [`crates/skyshield-components/`](crates/skyshield-components/) — shared GPUI controls, themes, icons, fonts, and sprites.
+- [`crates/skyshield-cli/`](crates/skyshield-cli/) — terminal UI.
+- [`crates/skyshield-desktop/`](crates/skyshield-desktop/) — desktop GUI binary (`skyshield-game`).
 - [`crates/skyshield-mobile/`](crates/skyshield-mobile/) — touch frontend and native Rust entry points. [`android/`](android/) and [`ios/`](ios/) contain the platform hosts.
-- [`locales/`](locales/) — translation catalogs. [`assets/neboshchyt/`](assets/neboshchyt/) — pixel art, fonts, and audio.
 - [`docs/`](docs/README.md) — architecture, [platforms and releases](docs/platforms.md), and [design handoff](docs/design/DESIGN_HANDOFF.md).
