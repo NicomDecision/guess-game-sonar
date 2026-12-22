@@ -64,6 +64,8 @@ const DAMAGE: [&[u8]; 48] = frames!(
 const HIT: [&[u8]; 12] = frames!(
   "fx/hit_", "00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11",
 );
+const ACTIVE: [&[u8]; 3] = frames!("sprites/target_active_", "01", "02", "03");
+const DIM: [&[u8]; 3] = frames!("sprites/target_dim_", "01", "02", "03");
 
 type Sprite = OnceLock<Option<Arc<RenderImage>>>;
 
@@ -78,25 +80,20 @@ fn sprite(cache: &Sprite, bytes: &[u8]) -> Option<Img> {
     .map(|image| img(image.clone()).size(px(TARGET_SIZE)))
 }
 
-pub(super) fn target(damage: Option<usize>, active: bool) -> Option<Img> {
+pub(super) fn target(damage: Option<usize>, model: usize, active: bool) -> Option<Img> {
   static DAMAGED: [Sprite; DAMAGE.len()] = [const { OnceLock::new() }; DAMAGE.len()];
-  static ACTIVE: Sprite = OnceLock::new();
-  static DIM: Sprite = OnceLock::new();
+  static ACTIVE_FRAMES: [Sprite; ACTIVE.len()] = [const { OnceLock::new() }; ACTIVE.len()];
+  static DIM_FRAMES: [Sprite; DIM.len()] = [const { OnceLock::new() }; DIM.len()];
+  let model = model.min(ACTIVE.len() - 1);
 
   if let Some(index) = damage
     && let Some(bytes) = DAMAGE.get(index)
   {
     sprite(&DAMAGED[index], bytes)
   } else if active {
-    sprite(
-      &ACTIVE,
-      include_bytes!("../../assets/neboshchyt/sprites/target_active.png"),
-    )
+    sprite(&ACTIVE_FRAMES[model], ACTIVE[model])
   } else {
-    sprite(
-      &DIM,
-      include_bytes!("../../assets/neboshchyt/sprites/target_dim.png"),
-    )
+    sprite(&DIM_FRAMES[model], DIM[model])
   }
 }
 
@@ -284,8 +281,9 @@ pub(super) fn radar(
     .children(
       mission
         .damage_ids()
+        .zip(mission.target_models())
         .enumerate()
-        .filter_map(|(index, damage)| {
+        .filter_map(|(index, (damage, model))| {
           let active = index == mission.target_index();
           if damage.is_some() && !(active && mission.phase() == Phase::HitFeedback) {
             return None;
@@ -315,7 +313,7 @@ pub(super) fn radar(
               .left(px(origin + radius * angle.cos()))
               .top(px(origin + radius * angle.sin()))
               .size(px(sprite_size))
-              .children(target(damage, active).map(|img| img.size(px(sprite_size))))
+              .children(target(damage, model, active).map(|img| img.size(px(sprite_size))))
               .children(
                 hit_progress
                   .filter(|_| active)

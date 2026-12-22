@@ -24,8 +24,8 @@ pub(super) struct Mission {
 #[derive(Clone, Copy)]
 pub(super) enum TargetStatus {
   Hit(usize),
-  Active,
-  Pending,
+  Active(usize),
+  Pending(usize),
 }
 
 impl Mission {
@@ -205,11 +205,12 @@ impl Mission {
     let spare = usize::from(body_height).saturating_sub(lines.len() + grid.len() + 1);
     let targets = state
       .damage_ids()
+      .zip(state.target_models())
       .enumerate()
-      .map(|(index, damage)| match damage {
+      .map(|(index, (damage, model))| match damage {
         Some(id) => TargetStatus::Hit(id),
-        None if !finished && index == state.target_index() => TargetStatus::Active,
-        None => TargetStatus::Pending,
+        None if !finished && index == state.target_index() => TargetStatus::Active(model),
+        None => TargetStatus::Pending(model),
       })
       .collect::<Vec<_>>();
     let target_lines = mode.target_lines(&targets, inner.width, spare);

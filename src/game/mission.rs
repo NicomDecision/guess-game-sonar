@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+pub const TARGET_MODELS: usize = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Movement {
   Still,
@@ -134,6 +136,7 @@ pub struct MissionGuess {
 #[derive(Clone)]
 struct Target {
   secret: u8,
+  model: usize,
   damage: Option<usize>,
 }
 
@@ -176,13 +179,10 @@ impl MissionState {
       return Err(ConfigError::TimeLimit);
     }
     let mut rng = StdRng::seed_from_u64(seed);
-    let targets: Vec<_> = (0..config.target_count)
-      .map(|_| Target {
-        secret: rng.random_range(config.min..=config.max),
-        damage: None,
-      })
+    let secrets: Vec<u8> = (0..config.target_count)
+      .map(|_| rng.random_range(config.min..=config.max))
       .collect();
-    let round = GameState::with_secret(config.min, config.max, targets[0].secret, None);
+    let round = GameState::with_secret(config.min, config.max, secrets[0], None);
     // The visual pool must not change candidate numbers for the same gameplay seed.
     let damage_deck = sample(
       &mut StdRng::seed_from_u64(seed ^ 1),
@@ -190,6 +190,16 @@ impl MissionState {
       config.target_count,
     )
     .into_vec();
+    let variants_per_model = limits.damage_variants.div_ceil(TARGET_MODELS).max(1);
+    let targets: Vec<_> = secrets
+      .into_iter()
+      .zip(damage_deck.iter().rev())
+      .map(|(secret, &id)| Target {
+        secret,
+        model: (id / variants_per_model).min(TARGET_MODELS - 1),
+        damage: None,
+      })
+      .collect();
     let mut mission = Self {
       id,
       config,
@@ -230,6 +240,10 @@ impl MissionState {
 
   pub fn damage_ids(&self) -> impl ExactSizeIterator<Item = Option<usize>> + '_ {
     self.targets.iter().map(|target| target.damage)
+  }
+
+  pub fn target_models(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+    self.targets.iter().map(|target| target.model)
   }
 
   pub fn hits(&self) -> usize {
