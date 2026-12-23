@@ -2,7 +2,15 @@
   "lsp": {
     "rust-analyzer": {
       "initialization_options": {
-        "linkedProjects": ["./Cargo.toml", "./crates/skyshield-mobile/Cargo.toml"],
+        "linkedProjects": [
+          "./Cargo.toml",
+          "./crates/skyshield-mobile/Cargo.toml",
+        ],
+      },
+    },
+    "jdtls": {
+      "settings": {
+        "jdk_auto_download": true,
       },
     },
   },
