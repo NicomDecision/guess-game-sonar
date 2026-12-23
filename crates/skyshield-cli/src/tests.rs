@@ -365,6 +365,16 @@ fn version_badge_sits_in_the_bottom_right_corner() {
 }
 
 #[test]
+fn loading_screen_shows_brand_and_progress() {
+  let screen = Screen::Loading(Instant::now());
+  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 40, 12));
+  let joined = rendered.join("\n");
+  assert!(joined.contains(t!("menu.brand").as_ref()));
+  assert!(joined.contains(t!("cli.loading").as_ref()));
+  assert!(joined.contains('['));
+}
+
+#[test]
 fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
   let screen = Screen::Splash {
     selected: 0,

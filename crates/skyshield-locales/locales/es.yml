@@ -136,6 +136,7 @@ cli.language_uk: "Українська"
 cli.language_fr: "Français"
 cli.language_es: "Español"
 cli.language_pl: "Polski"
+cli.loading: "Cargando"
 
 custom.target_count: "Objetivos"
 custom.movement: "Movimiento"

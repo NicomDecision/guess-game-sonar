@@ -39,6 +39,9 @@ const EFFECTS_SETTING: usize = Lang::ALL.len() + 1;
 const AMBIENT_SETTING: usize = EFFECTS_SETTING + 1;
 const AMBIENT_TRACK_SETTING: usize = AMBIENT_SETTING + 1;
 
+/// How long the cold-start loading screen lingers before revealing the menu.
+const LOAD_MS: u64 = 1800;
+
 const HOME_LINKS: [(&str, &str); 4] = [
   (SITE_LABEL, SITE_URL),
   ("<3", SUPPORT_SAVELIFE_URL),
@@ -53,6 +56,7 @@ enum KeyAction {
 }
 
 enum Screen {
+  Loading(Instant),
   Splash {
     selected: usize,
     link: Option<usize>,
@@ -93,13 +97,9 @@ fn run_interactive(
     .map(Settings::load)
     .unwrap_or_default();
   i18n::apply(settings.language);
-  let mut screen = initial_level.map_or(
-    Screen::Splash {
-      selected: 0,
-      link: None,
-    },
-    |level| mission_screen(MissionConfig::preset(level)),
-  );
+  let mut screen = initial_level.map_or(Screen::Loading(Instant::now()), |level| {
+    mission_screen(MissionConfig::preset(level))
+  });
   let mut confirm_quit = false;
   let mut focused = true;
   let mut audio = Audio::default();
@@ -119,6 +119,14 @@ fn run_interactive(
         audio.play(cue);
       }
     }
+    if let Screen::Loading(started) = &screen
+      && started.elapsed() >= Duration::from_millis(LOAD_MS)
+    {
+      screen = Screen::Splash {
+        selected: 0,
+        link: None,
+      };
+    }
     terminal.draw(|frame| draw(frame, &screen, &stats, &settings, mode, confirm_quit))?;
 
     if !event::poll(Duration::from_millis(80))? {
@@ -136,6 +144,13 @@ fn run_interactive(
       Event::Key(key) if key.kind == KeyEventKind::Press => key,
       _ => continue,
     };
+    if matches!(screen, Screen::Loading(_)) {
+      screen = Screen::Splash {
+        selected: 0,
+        link: None,
+      };
+      continue;
+    }
     if confirm_quit {
       match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
@@ -176,6 +191,7 @@ fn run_interactive(
           confirm_quit = true;
         }
         Screen::Splash { .. } => confirm_quit = true,
+        Screen::Loading(_) => {}
       }
     } else {
       match handle_key(
@@ -195,6 +211,41 @@ fn run_interactive(
   Ok(())
 }
 
+// Cold-start intro: brand plus an animated progress bar that fills over LOAD_MS.
+// The next key press or the timer advances to the menu.
+fn draw_loading(frame: &mut Frame, area: Rect, started: Instant) {
+  let elapsed = started.elapsed().as_millis() as u64;
+  let total = LOAD_MS.max(1);
+  let width = 24usize;
+  let filled = ((elapsed * width as u64) / total).min(width as u64) as usize;
+  let bar = format!("[{}{}]", "#".repeat(filled), "-".repeat(width - filled));
+
+  let lines = vec![
+    Line::from(""),
+    Line::styled(
+      t!("menu.brand").to_string(),
+      Style::default()
+        .fg(Color::Cyan)
+        .add_modifier(Modifier::BOLD),
+    )
+    .alignment(Alignment::Center),
+    Line::from(""),
+    Line::styled(bar, Style::default().fg(Color::DarkGray)).alignment(Alignment::Center),
+    Line::styled(
+      t!("cli.loading").to_string(),
+      Style::default().fg(Color::DarkGray),
+    )
+    .alignment(Alignment::Center),
+  ];
+  let chunk = Layout::vertical([
+    Constraint::Fill(1),
+    Constraint::Length(lines.len() as u16),
+    Constraint::Fill(1),
+  ])
+  .split(area);
+  frame.render_widget(Paragraph::new(lines), chunk[1]);
+}
+
 fn draw(
   frame: &mut Frame,
   screen: &Screen,
@@ -205,8 +256,14 @@ fn draw(
 ) {
   let area = frame.area();
   match screen {
+    Screen::Loading(started) => draw_loading(frame, area, *started),
     Screen::Splash { selected, .. } => {
-      let title_lines = vec![Line::from(t!("menu.brand").to_string())];
+      let title_lines = vec![Line::styled(
+        t!("menu.brand").to_string(),
+        Style::default()
+          .fg(Color::Cyan)
+          .add_modifier(Modifier::BOLD),
+      )];
 
       let title_height = title_lines.len() as u16;
       let chunks = Layout::vertical([
@@ -442,7 +499,10 @@ fn draw(
   if confirm_quit {
     draw_confirm(frame, area, mode);
   }
-  if !matches!(screen, Screen::Mission(_) | Screen::Settings { .. }) {
+  if !matches!(
+    screen,
+    Screen::Loading(_) | Screen::Mission(_) | Screen::Settings { .. }
+  ) {
     draw_version(frame, area);
   }
   if matches!(screen, Screen::Splash { .. }) {
@@ -545,6 +605,7 @@ fn handle_key(
 ) -> KeyAction {
   let mut next_screen = None;
   match screen {
+    Screen::Loading(_) => {}
     Screen::Splash { selected, link } => match code {
       // Tab toggles between the menu and the home links: entering focuses the
       // first link, pressing it again on the last link returns to the menu.
