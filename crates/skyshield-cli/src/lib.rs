@@ -40,14 +40,17 @@ const AMBIENT_SETTING: usize = EFFECTS_SETTING + 1;
 const AMBIENT_TRACK_SETTING: usize = AMBIENT_SETTING + 1;
 
 /// How long the cold-start loading screen lingers before revealing the menu.
-const LOAD_MS: u64 = 1800;
+const LOAD_MS: u64 = 1200;
 
-const HOME_LINKS: [(&str, &str); 4] = [
-  (SITE_LABEL, SITE_URL),
-  ("<3", SUPPORT_SAVELIFE_URL),
-  ("U24", SUPPORT_U24_URL),
-  ("OLD", OLDBOI_URL),
-];
+// Footer links share the desktop's localized labels (`menu.*_label`).
+fn home_links() -> [(String, &'static str); 4] {
+  [
+    (SITE_LABEL.to_string(), SITE_URL),
+    (t!("menu.u24_label").to_string(), SUPPORT_U24_URL),
+    (t!("menu.savelife_label").to_string(), SUPPORT_SAVELIFE_URL),
+    (t!("menu.oldboi_label").to_string(), OLDBOI_URL),
+  ]
+}
 
 enum KeyAction {
   Continue,
@@ -100,6 +103,7 @@ fn run_interactive(
   let mut screen = initial_level.map_or(Screen::Loading(Instant::now()), |level| {
     mission_screen(MissionConfig::preset(level))
   });
+
   let mut confirm_quit = false;
   let mut focused = true;
   let mut audio = Audio::default();
@@ -510,9 +514,11 @@ fn draw_home_links(frame: &mut Frame, area: Rect, focused: Option<usize>) {
   }
   let y = area.bottom() - 2;
   let mut x = area.x + 2;
-  for (index, (label, url)) in HOME_LINKS.iter().enumerate() {
+  for (index, (label, url)) in home_links().iter().enumerate() {
     let style = match focused {
-      Some(focused) if focused == index => Style::default().add_modifier(Modifier::REVERSED),
+      Some(focused) if focused == index => Style::default()
+        .fg(home_links_focus_color(index))
+        .underlined(),
       _ => Style::default().fg(Color::DarkGray),
     };
     if !write_link(frame.buffer_mut(), x, y, label, url, style) {
@@ -520,6 +526,14 @@ fn draw_home_links(frame: &mut Frame, area: Rect, focused: Option<usize>) {
     }
     x = x.saturating_add(label.chars().count() as u16 + 2);
   }
+}
+
+fn home_links_focus_color(index: usize) -> Color {
+  if index == 3 {
+    return Color::Yellow;
+  };
+
+  Color::Cyan
 }
 
 fn write_link(buffer: &mut Buffer, x: u16, y: u16, label: &str, url: &str, style: Style) -> bool {
@@ -583,7 +597,7 @@ fn handle_key(
       KeyCode::Tab => {
         *link = match *link {
           None => Some(0),
-          Some(current) if current + 1 < HOME_LINKS.len() => Some(current + 1),
+          Some(current) if current + 1 < home_links().len() => Some(current + 1),
           Some(_) => None,
         };
       }
@@ -592,11 +606,11 @@ fn handle_key(
           *link = Some(link.unwrap().saturating_sub(1));
         }
         KeyCode::Right | KeyCode::Char('l') => {
-          *link = Some((link.unwrap() + 1).min(HOME_LINKS.len() - 1));
+          *link = Some((link.unwrap() + 1).min(home_links().len() - 1));
         }
         KeyCode::Enter => {
           if let Some(index) = *link {
-            open_external(HOME_LINKS[index].1);
+            open_external(home_links()[index].1);
           }
         }
         _ => {}

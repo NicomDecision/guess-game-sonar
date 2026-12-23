@@ -1,5 +1,5 @@
 use super::*;
-use ratatui::{Terminal, backend::TestBackend, style::Modifier};
+use ratatui::{Terminal, backend::TestBackend};
 use skyshield_core::game::mission::{Feedback, MissionLimits, MissionState, Movement};
 
 fn playing(config: MissionConfig) -> Screen {
@@ -370,9 +370,9 @@ fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
   let row = &rendered[22];
   assert!(row.contains("\x1b]8;;https://nicom.com.ua/\x1b\\@NicomUA\x1b]8;;\x1b\\"));
-  assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\<3\x1b]8;;\x1b\\"));
-  assert!(row.contains("\x1b]8;;https://u24.gov.ua/uk\x1b\\U24\x1b]8;;\x1b\\"));
-  assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OLD\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://u24.gov.ua/uk\x1b\\UNITED24\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\Come Back Alive\x1b]8;;\x1b\\"));
+  assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OldBoi\x1b]8;;\x1b\\"));
 }
 
 #[test]
@@ -394,7 +394,7 @@ fn home_links_are_keyboard_navigable_and_highlight_the_focused_link() {
   // Tab again returns to the menu from the last link.
   let mut last = Screen::Splash {
     selected: 0,
-    link: Some(HOME_LINKS.len() - 1),
+    link: Some(home_links().len() - 1),
   };
   test_key(&mut last, &mut stats, KeyCode::Tab);
   assert!(matches!(last, Screen::Splash { link: None, .. }));
@@ -408,7 +408,7 @@ fn home_links_are_keyboard_navigable_and_highlight_the_focused_link() {
   let buffer = backend.buffer();
   // First link starts two cells into the bottom row; its style carries REVERSED.
   let cell = &buffer[(2, buffer.area.height - 2)];
-  assert!(cell.style().add_modifier.contains(Modifier::REVERSED));
+  assert!(matches!(cell.style().fg, Some(Color::Cyan | Color::Yellow)));
 }
 
 #[test]
