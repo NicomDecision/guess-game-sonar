@@ -16,16 +16,21 @@ val abis = (providers.gradleProperty("abi").orNull?.takeIf { it.isNotBlank() } ?
 
 android {
   namespace = "ua.com.nicom.skyshield"
-  compileSdk = 35
+  compileSdk = 36
   // Must match the NDK installed by .github/actions/build-android and used by
   // cargo-ndk. Otherwise AGP uses its own default NDK version, which the CI
   // runner lacks, and silently skips stripping, dropping the AAB debug symbols.
   ndkVersion = "27.3.13750724"
 
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
   defaultConfig {
     applicationId = "ua.com.nicom.skyshield"
     minSdk = 26
-    targetSdk = 35
+    targetSdk = 36
     versionCode = providers.environmentVariable("ANDROID_VERSION_CODE").orNull?.toIntOrNull() ?: 1
     versionName = providers.environmentVariable("APP_VERSION").orNull?.takeIf { it.isNotBlank() } ?: "0.0.0"
     ndk {

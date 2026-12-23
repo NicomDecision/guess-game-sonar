@@ -92,7 +92,7 @@ cargo build --locked --release       # target/release/skyshield-game
 
 ## Android
 
-Сенсорний GPUI-фронтенд у `crates/skyshield-mobile`, збирається Gradle у `android/`. ID застосунку — `ua.com.nicom.skyshield`. Потрібні JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.3.13750724 і пристрій або емулятор ARM64. Пакети SDK, змінні середовища й повні команди наведено в [розділі Android англійською](README.md#android).
+Сенсорний GPUI-фронтенд у `crates/skyshield-mobile`, збирається Gradle у `android/`. ID застосунку — `ua.com.nicom.skyshield`. Потрібні JDK 17, Android SDK 36, Build-Tools 36.0.0, NDK 27.3.13750724 і пристрій або емулятор ARM64. Пакети SDK, змінні середовища й повні команди наведено в [розділі Android англійською](README.md#android).
 
 ```bash
 script/run-android-emulator.sh --debug

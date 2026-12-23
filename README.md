@@ -96,7 +96,7 @@ The release binary is `target/release/skyshield-game`. To package a macOS `.app`
 
 Touch-first GPUI frontend in `crates/skyshield-mobile`, packaged by Gradle in `android/`. The app ID is `ua.com.nicom.skyshield`.
 
-Requires JDK 17, Android SDK 35, Build-Tools 35.0.0, NDK 27.3.13750724, and an ARM64 device or emulator.
+Requires JDK 17, Android SDK 36, Build-Tools 36.0.0, NDK 27.3.13750724, and an ARM64 device or emulator.
 
 Install the SDK packages and tools:
 
@@ -104,11 +104,11 @@ Install the SDK packages and tools:
 sdkmanager --licenses
 sdkmanager \
   "platform-tools" \
-  "platforms;android-35" \
-  "build-tools;35.0.0" \
+  "platforms;android-36" \
+  "build-tools;36.0.0" \
   "ndk;27.3.13750724" \
   "emulator" \
-  "system-images;android-35;google_apis;arm64-v8a"
+  "system-images;android-36;google_apis;arm64-v8a"
 
 export ANDROID_HOME="$HOME/Android/Sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"

@@ -14,7 +14,7 @@
 | ------------------------- | ------------------------------------------------------------------------ |
 | Application ID            | `ua.com.nicom.skyshield`                                                 |
 | Gradle namespace          | `ua.com.nicom.skyshield`                                                 |
-| minSdk / compile / target | 26 / 35 / 35                                                             |
+| minSdk / compile / target | 26 / 36 / 36                                                             |
 | NDK / ABI                 | 27.3.13750724; `arm64-v8a`, or `-Pabi=x86_64` for emulators and Waydroid |
 | Signing                   | release APK is debug-signed; no keystore exists in the repo or CI        |
 

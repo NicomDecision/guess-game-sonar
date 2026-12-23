@@ -230,7 +230,7 @@ jobs:
       - name: Set up Android SDK for artifact verification
         uses: android-actions/setup-android@v4
       - name: Install Android build tools for artifact verification
-        run: sdkmanager "build-tools;35.0.0"
+        run: sdkmanager "build-tools;36.0.0"
       - name: Verify Android release artifacts
         run: |
           set -euo pipefail
@@ -238,7 +238,7 @@ jobs:
           AAB="dist/asset-android-aab/skyshield-game-android-arm64.aab"
           test -s "$APK"
           test -s "$AAB"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           jarsigner -verify "$AAB"
       - name: Push the tested commit and create or update the GitHub Release
         env:

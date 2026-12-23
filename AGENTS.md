@@ -110,7 +110,7 @@ xcodebuild -project ios/SkyShield.xcodeproj -scheme SkyShield -destination 'gene
 
 - `gpui-kit` is pinned to a git revision shared with the mobile crate. Moving one pin means moving both.
 - Do not remove the dead-code allowance for non-mobile host builds in `crates/skyshield-mobile/src/lib.rs`; the mobile UI modules must compile on Linux.
-- Android: JDK 17, minSdk 26, compile/target SDK 35, NDK 27.3.13750724, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
+- Android: JDK 17, minSdk 26, compile/target SDK 36, NDK 27.3.13750724, `arm64-v8a` only, `RUST_FONTCONFIG_DLOPEN=on` for the native build. Gradle 9.6.0 wrapper; its daemon criteria request JDK 25 while CI installs JDK 17.
 - Android back gesture requires a second back swipe within 2 seconds to exit (API 33+).
 - Release APKs are debug-signed; no keystore exists in the repo or CI. Do not claim update-safe releases.
 - iOS requires macOS + Xcode 15+. XcodeGen uses `SkyShield` for the project, scheme, and product (`SkyShield.app`). `os-logging` is only enabled for real Apple builds.
