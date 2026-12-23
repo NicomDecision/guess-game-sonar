@@ -75,8 +75,9 @@ cargo fmt --all -- --check
 # Android (arm64 only): compile check without packaging
 (cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a --platform 26 check --lib --locked)
 
-# Android APK
-(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --lib --release)
+# Android APK (use --profile android-release: it keeps Rust debug symbols, which
+# AGP strips from the shipped .so and bundles into release AABs for Google Play)
+(cd crates/skyshield-mobile && RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --lib --profile android-release)
 ./android/gradlew -p android :app:assembleDebug
 
 # iOS (macOS)

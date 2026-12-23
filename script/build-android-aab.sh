@@ -54,12 +54,14 @@ if [ "${SKIP_NATIVE:-0}" != 1 ]; then
     echo "error: cargo-ndk not found; install it with 'cargo install cargo-ndk'" >&2
     exit 1
   }
-  echo "==> building native library ($abi, release)"
+  echo "==> building native library ($abi, android-release)"
   (
     cd "$repo_root/crates/skyshield-mobile"
+    # android-release keeps Rust debug symbols; AGP strips the shipped .so and
+    # packages the symbols into the AAB for Google Play.
     RUST_FONTCONFIG_DLOPEN=on cargo ndk -t "$abi" \
       -o ../../android/app/src/main/jniLibs --platform 26 \
-      build --locked --lib --release
+      build --locked --lib --profile android-release
   )
 fi
 
