@@ -3,7 +3,7 @@ use std::ptr::null;
 
 use libloading::Library;
 
-use super::WAV_RATE;
+use super::OUTPUT_RATE;
 use skyshield_locales::{Lang, system_lang};
 
 #[repr(C)]
@@ -53,12 +53,12 @@ impl Output {
       let free = *library.get::<Free>(b"pa_simple_free\0").ok()?;
       let spec = SampleSpec {
         format: if cfg!(target_endian = "little") { 3 } else { 4 }, // PA_SAMPLE_S16LE / BE
-        rate: WAV_RATE as u32,
+        rate: OUTPUT_RATE as u32,
         channels: 1,
       };
       let attr = BufferAttr {
         maxlength: u32::MAX,
-        tlength: (WAV_RATE * 2 * 30 / 1000) as u32,
+        tlength: (OUTPUT_RATE * 2 * 30 / 1000) as u32,
         prebuf: 0,
         minreq: u32::MAX,
         fragsize: u32::MAX,
@@ -88,7 +88,7 @@ impl Output {
   }
 
   pub(super) fn rate(&self) -> usize {
-    WAV_RATE
+    OUTPUT_RATE
   }
 
   pub(super) fn write(&mut self, samples: &[i16]) -> Option<()> {

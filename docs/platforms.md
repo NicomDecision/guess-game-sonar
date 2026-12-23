@@ -6,6 +6,7 @@
 - **macOS** — arm64 only; the release ships one Apple Silicon binary, with no Intel build and no `lipo` step. Sets the process name to `НЕБОЩИТ` and the Dock icon itself, so a bare `cargo run` looks right.
 - **App bundle** — `script/make-macos-app.sh BINARY OUT.zip [VERSION]` creates `Sky Shield.app` with `Contents/MacOS/skyshield-game`; bundle ID in `packaging/macos/Info.plist` is `ua.com.nicom.skyshield`. Not signed or notarized: Gatekeeper needs `xattr -dr com.apple.quarantine "/Applications/Sky Shield.app"` on first launch.
 - **Branding** — launcher and bundle display names are Sky Shield, localized in Ukrainian; executable and bundle filenames stay unlocalized.
+- **Flatpak** — `packaging/flatpak/` holds the manifest, AppStream metadata and `cargo-sources.json` for the Flathub submission; Flathub rebuilds the app from source with `org.freedesktop.Sdk.Extension.rust-stable`, so `release.yml` is untouched. Both x86_64 and aarch64 are supported; see `packaging/flatpak/README.md` for build and update steps.
 
 ## Android
 

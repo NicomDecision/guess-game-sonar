@@ -36,44 +36,52 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
         .items_center()
         .gap(px(2.0))
         .child(icon_link(
-          "home-site-link",
-          NICOMUA_ICON,
-          SITE_LABEL.to_string(),
-          SITE_URL,
           palette,
-          NICOMUA_WIDTH,
-          NICOMUA_HEIGHT,
-          palette.accent,
+          IconLink {
+            id: "home-site-link",
+            icon: NICOMUA_ICON,
+            label: SITE_LABEL.to_string(),
+            url: SITE_URL,
+            width: NICOMUA_WIDTH,
+            height: NICOMUA_HEIGHT,
+            hover_color: palette.accent,
+          },
         ))
         .child(icon_link(
-          "home-u24-link",
-          U24_ICON,
-          t!("menu.u24_label").to_string(),
-          SUPPORT_U24_URL,
           palette,
-          ICON_SIZE,
-          ICON_SIZE,
-          palette.accent,
+          IconLink {
+            id: "home-u24-link",
+            icon: U24_ICON,
+            label: t!("menu.u24_label").to_string(),
+            url: SUPPORT_U24_URL,
+            width: ICON_SIZE,
+            height: ICON_SIZE,
+            hover_color: palette.accent,
+          },
         ))
         .child(icon_link(
-          "home-savelife-link",
-          SAVELIFE_ICON,
-          t!("menu.savelife_label").to_string(),
-          SUPPORT_SAVELIFE_URL,
           palette,
-          ICON_SIZE,
-          ICON_SIZE,
-          palette.accent,
+          IconLink {
+            id: "home-savelife-link",
+            icon: SAVELIFE_ICON,
+            label: t!("menu.savelife_label").to_string(),
+            url: SUPPORT_SAVELIFE_URL,
+            width: ICON_SIZE,
+            height: ICON_SIZE,
+            hover_color: palette.accent,
+          },
         ))
         .child(icon_link(
-          "home-oldboi-link",
-          OLD_BOI_ICON,
-          t!("menu.oldboi_label").to_string(),
-          OLDBOI_URL,
           palette,
-          OLD_BOI_WIDTH,
-          OLD_BOI_HEIGHT,
-          palette.warm,
+          IconLink {
+            id: "home-oldboi-link",
+            icon: OLD_BOI_ICON,
+            label: t!("menu.oldboi_label").to_string(),
+            url: OLDBOI_URL,
+            width: OLD_BOI_WIDTH,
+            height: OLD_BOI_HEIGHT,
+            hover_color: palette.warm,
+          },
         )),
     )
     .child(
@@ -83,16 +91,26 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
     )
 }
 
-fn icon_link(
+struct IconLink {
   id: &'static str,
   icon: &'static [u8],
   label: String,
   url: &'static str,
-  palette: GuiPalette,
   width: f32,
   height: f32,
   hover_color: u32,
-) -> impl IntoElement {
+}
+
+fn icon_link(palette: GuiPalette, link: IconLink) -> impl IntoElement {
+  let IconLink {
+    id,
+    icon,
+    label,
+    url,
+    width,
+    height,
+    hover_color,
+  } = link;
   div()
     .id(id)
     .debug_selector(move || id.into())

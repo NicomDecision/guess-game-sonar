@@ -3,7 +3,7 @@ use std::ptr::{NonNull, null, null_mut};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::Duration;
 
-use super::WAV_RATE;
+use super::OUTPUT_RATE;
 
 const BUFFER_COUNT: usize = 3;
 
@@ -72,7 +72,7 @@ impl Output {
     let (sender, available) = mpsc::sync_channel(BUFFER_COUNT);
     let sender = Box::into_raw(Box::new(sender));
     let format = StreamDescription {
-      sample_rate: WAV_RATE as f64,
+      sample_rate: OUTPUT_RATE as f64,
       format_id: u32::from_be_bytes(*b"lpcm"),
       format_flags: (1 << 2) | (1 << 3), // Signed integer, packed.
       bytes_per_packet: 2,
@@ -107,7 +107,7 @@ impl Output {
     for _ in 0..BUFFER_COUNT {
       let mut buffer = null_mut();
       let status = unsafe {
-        AudioQueueAllocateBuffer(queue.as_ptr(), (WAV_RATE / 100 * 2) as u32, &mut buffer)
+        AudioQueueAllocateBuffer(queue.as_ptr(), (OUTPUT_RATE / 100 * 2) as u32, &mut buffer)
       };
       if status != 0 {
         return None;
@@ -120,7 +120,7 @@ impl Output {
   }
 
   pub(super) fn rate(&self) -> usize {
-    WAV_RATE
+    OUTPUT_RATE
   }
 
   pub(super) fn write(&mut self, samples: &[i16]) -> Option<()> {
