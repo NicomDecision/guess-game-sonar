@@ -2,6 +2,8 @@
 
 English · [Українська](README.uk.md)
 
+![Sky Shield — radar tracking a target over the city skyline](docs/media/en/banner.jpeg)
+
 A radar-themed number-guessing game for desktop, terminal, and mobile. Track targets on a radar, narrow the range with higher/lower feedback, and finish each mission before the shared attempt budget or timer runs out. Play in the desktop GUI, the keyboard-driven terminal UI, or the touch interface on Android and iOS.
 
 ## Install and play
@@ -43,13 +45,13 @@ Update with `brew upgrade --cask neboshchyt` and remove with `brew uninstall --c
 
 Desktop Home, Night Watch in the terminal, and Android Settings.
 
-|                      [Desktop GUI](docs/screenshots/desktop-home.png)                       |                                        [Mobile](docs/screenshots/android-settings.png)                                         |
-| :-----------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------: |
-| ![Desktop Home screen with radar and four mission cards](docs/screenshots/desktop-home.png) | ![Android Settings with language, appearance, theme, ambient track, and audio controls](docs/screenshots/android-settings.png) |
+|                      [Desktop GUI](docs/media/en/desktop-home.png)                       |                                        [Mobile](docs/media/en/android-settings.png)                                         |
+| :--------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------: |
+| ![Desktop Home screen with radar and four mission cards](docs/media/en/desktop-home.png) | ![Android Settings with language, appearance, theme, ambient track, and audio controls](docs/media/en/android-settings.png) |
 
 ### Terminal CLI
 
-![Night Watch in the terminal with radar, targets, and number grid](docs/screenshots/cli-night-watch.png)
+![Night Watch in the terminal with radar, targets, and number grid](docs/media/en/cli-night-watch.png)
 
 ## Missions
 
