@@ -8,7 +8,7 @@ use ratatui::{
   layout::{Alignment, Constraint, Layout, Rect},
   style::{Color, Modifier, Style},
   text::{Line, Span},
-  widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+  widgets::{Block, Borders, Cell, Clear, List, ListItem, ListState, Paragraph, Row, Table, Wrap},
 };
 rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
@@ -332,36 +332,7 @@ fn draw(
     }
     Screen::Mission(mission) => mission.draw(frame, area, mode),
     Screen::Stats => {
-      let mut lines = vec![stats_row(
-        t!("stats.title").as_ref(),
-        stats.totals(None),
-        mode,
-      )];
-      for level in Level::ALL {
-        lines.push(stats_row(
-          &level.label(),
-          stats.totals(Some(level.stat_key())),
-          mode,
-        ));
-      }
-      lines.push(stats_row(
-        t!("level.custom").as_ref(),
-        stats.totals(Some(CUSTOM_KEY)),
-        mode,
-      ));
-      lines.push(Line::from(""));
-      lines.push(Line::from(t!("cli.stats_help").to_string()));
-      let popup = popup_rect(area, 64, 12);
-      frame.render_widget(Clear, popup);
-      frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center).block(
-          Block::default()
-            .title(t!("stats.title").to_string())
-            .borders(Borders::ALL)
-            .border_set(mode.border_set()),
-        ),
-        popup,
-      );
+      draw_stats(frame, area, stats, mode);
     }
     Screen::CustomSetup(setup) => setup.draw(frame, area, mode),
     Screen::Settings { selected } => {
@@ -756,28 +727,127 @@ fn open_external(url: &str) {
   let _ = result;
 }
 
-fn stats_row(
-  label: &str,
+// Colour-coded table view of per-mission and overall statistics, in a wider
+// modal so columns stay aligned instead of wrapping onto the wrong row.
+fn draw_stats(frame: &mut Frame, area: Rect, stats: &MissionStats, mode: DisplayMode) {
+  let header = Row::new(vec![
+    Cell::from(""),
+    Cell::from(t!("cli.stats_col_played").to_string()),
+    Cell::from(t!("cli.stats_col_won").to_string()),
+    Cell::from(t!("cli.stats_col_rate").to_string()),
+    Cell::from(t!("cli.stats_col_best").to_string()),
+    Cell::from(t!("cli.stats_col_hits").to_string()),
+  ])
+  .style(
+    Style::default()
+      .fg(Color::DarkGray)
+      .add_modifier(Modifier::BOLD),
+  );
+
+  let mut rows = vec![stat_row(
+    t!("cli.stats_total").as_ref(),
+    stats.totals(None),
+    mode,
+    true,
+  )];
+  for level in Level::ALL {
+    rows.push(stat_row(
+      &level.label(),
+      stats.totals(Some(level.stat_key())),
+      mode,
+      false,
+    ));
+  }
+  rows.push(stat_row(
+    t!("level.custom").as_ref(),
+    stats.totals(Some(CUSTOM_KEY)),
+    mode,
+    false,
+  ));
+
+  let popup = popup_rect(area, 58, rows.len() as u16 + 6);
+  frame.render_widget(Clear, popup);
+  let block = Block::default()
+    .title(t!("stats.title").to_string())
+    .borders(Borders::ALL)
+    .border_set(mode.border_set());
+  let inner = block.inner(popup);
+  frame.render_widget(block, popup);
+
+  let chunks = Layout::vertical([
+    Constraint::Min(0),
+    Constraint::Length(1),
+    Constraint::Length(1),
+  ])
+  .split(inner);
+  let table_area = chunks[0];
+  let help_area = chunks[2];
+
+  let table = Table::new(
+    rows,
+    [
+      Constraint::Min(14),
+      Constraint::Length(8),
+      Constraint::Length(8),
+      Constraint::Length(8),
+      Constraint::Length(8),
+      Constraint::Min(8),
+    ],
+  )
+  .header(header)
+  .column_spacing(2);
+  frame.render_widget(table, table_area);
+  frame.render_widget(
+    Paragraph::new(t!("cli.stats_help").to_string())
+      .alignment(Alignment::Center)
+      .style(Style::default().fg(Color::DarkGray)),
+    help_area,
+  );
+}
+
+// One stats table row: mission name plus aligned figures, coloured by status.
+fn stat_row(
+  name: &str,
   totals: skyshield_core::game::mission::MissionTotals,
   mode: DisplayMode,
-) -> Line<'static> {
+  total: bool,
+) -> Row<'static> {
   let best = totals
     .best_attempts
     .map_or_else(|| "-".to_string(), |n| n.to_string());
-  let row = t!(
-    "cli.stats_row",
-    name = label,
-    won = totals.won,
-    played = totals.completed(),
-    rate = format!("{:.1}", totals.win_rate()),
-    best = best
-  );
-  let mark = mode.target_symbol(mission::TargetStatus::Hit(0));
-  let best_hits = totals.best_hits.map_or_else(
-    || "-".to_string(),
-    |(hits, targets)| format!("{hits}/{targets}"),
-  );
-  Line::from(format!("{row}  {mark} {} ({best_hits})", totals.hits))
+  let hits = mode.target_symbol(mission::TargetStatus::Hit(0));
+  let best_hits = totals
+    .best_hits
+    .map_or_else(|| String::from("-"), |(h, t)| format!("{h}/{t}"));
+  let rate = format!("{:.1}%", totals.win_rate());
+  let name_style = if total {
+    Style::default()
+      .fg(Color::Cyan)
+      .add_modifier(Modifier::BOLD)
+  } else {
+    Style::default()
+  };
+  Row::new(vec![
+    Cell::from(name.to_string()).style(name_style),
+    Cell::from(totals.completed().to_string()),
+    Cell::from(totals.won.to_string()).style(Style::default().fg(Color::Green)),
+    Cell::from(rate).style(Style::default().fg(rate_color(totals.win_rate()))),
+    Cell::from(best),
+    Cell::from(format!("{hits} {} ({best_hits})", totals.hits))
+      .style(Style::default().fg(Color::Yellow)),
+  ])
+}
+
+fn rate_color(rate: f64) -> Color {
+  if rate >= 75.0 {
+    Color::Green
+  } else if rate >= 40.0 {
+    Color::Yellow
+  } else if rate > 0.0 {
+    Color::Red
+  } else {
+    Color::DarkGray
+  }
 }
 
 fn language_label(settings: &Settings) -> String {
