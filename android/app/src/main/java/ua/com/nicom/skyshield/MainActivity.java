@@ -1,12 +1,15 @@
 package ua.com.nicom.skyshield;
 
 import android.app.NativeActivity;
+import android.content.Context;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.widget.Toast;
@@ -21,6 +24,7 @@ public final class MainActivity extends NativeActivity {
   @Override
   public void onCreate(Bundle savedInstanceState) {
     super.onCreate(savedInstanceState);
+    setVolumeControlStream(AudioManager.STREAM_MUSIC);
     enableEdgeToEdge();
     // API 33+ routes both the back gesture and the nav-bar button here.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -29,6 +33,50 @@ public final class MainActivity extends NativeActivity {
         OnBackInvokedDispatcher.PRIORITY_DEFAULT,
         backCallback
       );
+    }
+  }
+
+  // NativeActivity forwards every key event to the native input queue, where
+  // gpui-mobile reports it as handled, so volume keys never reach the system.
+  // Handle them here, before the native queue, on the media stream.
+  @Override
+  public boolean dispatchKeyEvent(KeyEvent event) {
+    switch (event.getKeyCode()) {
+      case KeyEvent.KEYCODE_VOLUME_UP:
+      case KeyEvent.KEYCODE_VOLUME_DOWN:
+      case KeyEvent.KEYCODE_VOLUME_MUTE:
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+          adjustVolume(event.getKeyCode());
+        }
+        return true;
+      default:
+        return super.dispatchKeyEvent(event);
+    }
+  }
+
+  private void adjustVolume(int keyCode) {
+    AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+    if (audio == null) {
+      return;
+    }
+    int direction;
+    if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+      direction = AudioManager.ADJUST_RAISE;
+    } else if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+      direction = AudioManager.ADJUST_LOWER;
+    } else {
+      direction = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+        ? AudioManager.ADJUST_UNMUTE
+        : AudioManager.ADJUST_MUTE;
+    }
+    try {
+      audio.adjustStreamVolume(
+        AudioManager.STREAM_MUSIC,
+        direction,
+        AudioManager.FLAG_SHOW_UI
+      );
+    } catch (RuntimeException ignored) {
+      // System volume is not worth crashing the game over.
     }
   }
 
