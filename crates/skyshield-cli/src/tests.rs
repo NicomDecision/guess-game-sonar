@@ -152,7 +152,9 @@ fn partial_loss_is_rendered_recorded_once_and_retries_same_config() {
   assert!(!stats.record(state(&screen)));
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
   assert!(rendered.contains(t!("mission.targets_hit", hits = 1, total = 2).as_ref()));
-  assert!(rendered.contains("[X] [.]"));
+  // A hit and a pending target are drawn; no target is left active.
+  assert!(rendered.contains("[X]"));
+  assert!(rendered.contains("[.]"));
   assert!(!rendered.contains("[>]"));
 
   test_key(&mut screen, &mut stats, KeyCode::Char('y'));

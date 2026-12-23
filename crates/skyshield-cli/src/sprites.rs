@@ -97,12 +97,25 @@ impl DisplayMode {
         .chunks(columns)
         .zip(targets.chunks(columns))
         .flat_map(|(group, statuses)| {
-          let labels = Line::from(
-            statuses
-              .iter()
-              .map(|&status| format!("   {}     ", ascii_symbol(status)))
-              .collect::<String>(),
-          );
+          let mut label_spans = Vec::new();
+          for (index, &status) in statuses.iter().enumerate() {
+            if index != 0 {
+              label_spans.push(Span::raw(" "));
+            }
+            let color = match status {
+              TargetStatus::Hit(_) => Color::Cyan,
+              TargetStatus::Active(_) => Color::Yellow,
+              TargetStatus::Pending(_) => Color::DarkGray,
+            };
+            let symbol = self.target_symbol(status);
+            // Centre the glyph under its 10-cell sprite column.
+            let pad = (SPRITE_WIDTH - 1) / 2;
+            label_spans.push(Span::styled(
+              format!("{}{symbol}", " ".repeat(pad)),
+              Style::default().fg(color),
+            ));
+          }
+          let labels = Line::from(label_spans);
           (0..SPRITE_HEIGHT)
             .step_by(2)
             .map(move |y| {
@@ -130,6 +143,18 @@ impl DisplayMode {
         })
         .collect();
     }
+    // Detailed ASCII sprites when the terminal has room; otherwise compact badges.
+    if !self.unicode {
+      let ascii_columns = (width + 1) / (ASCII_WIDTH + 1);
+      if ascii_columns > 0 {
+        return targets
+          .chunks(ascii_columns)
+          .take(rows)
+          .flat_map(|group| self.ascii_rows(group))
+          .collect();
+      }
+    }
+
     let columns = ((width + 1) / 4).max(1);
     targets
       .chunks(columns)
@@ -153,6 +178,48 @@ impl DisplayMode {
       .collect()
   }
 
+  fn ascii_rows(self, group: &[TargetStatus]) -> Vec<Line<'static>> {
+    let mut lines = Vec::with_capacity(ASCII_HEIGHT + 1);
+    for row in 0..ASCII_HEIGHT {
+      let mut spans = Vec::new();
+      for (index, &status) in group.iter().enumerate() {
+        if index != 0 {
+          spans.push(Span::raw(" "));
+        }
+        let sprite = ascii_sprite(status);
+        spans.push(Span::styled(
+          sprite[row].to_string(),
+          self.sprite_style(status),
+        ));
+      }
+      lines.push(Line::from(spans));
+    }
+
+    // Status legend line under the row of sprites.
+    let mut spans = Vec::new();
+    for (index, &status) in group.iter().enumerate() {
+      if index != 0 {
+        spans.push(Span::raw(" "));
+      }
+      let symbol = ascii_symbol(status);
+      let pad = (ASCII_WIDTH - symbol.len()) / 2;
+      spans.push(Span::styled(
+        format!("{}{symbol}", " ".repeat(pad)),
+        self.sprite_style(status),
+      ));
+    }
+    lines.push(Line::from(spans));
+    lines
+  }
+
+  fn sprite_style(self, status: TargetStatus) -> Style {
+    if self.color {
+      Style::default().fg(ascii_status_color(status))
+    } else {
+      Style::default()
+    }
+  }
+
   fn pixel(self, hex: &str) -> Option<Color> {
     let rgb = u32::from_str_radix(hex.strip_prefix('#')?, 16).ok()?;
     let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
@@ -172,6 +239,53 @@ fn ascii_symbol(status: TargetStatus) -> &'static str {
     TargetStatus::Pending(_) => "[.]",
   }
 }
+
+fn ascii_status_color(status: TargetStatus) -> Color {
+  match status {
+    TargetStatus::Hit(_) => Color::Cyan,
+    TargetStatus::Active(_) => Color::Yellow,
+    TargetStatus::Pending(_) => Color::DarkGray,
+  }
+}
+
+const ASCII_WIDTH: usize = 9;
+const ASCII_HEIGHT: usize = 5;
+
+type AsciiSprite = [&'static str; ASCII_HEIGHT];
+
+// Radar-target silhouettes rendered in plain ASCII. Each row is ASCII_WIDTH
+// columns; ' ' is blank, everything else marks the silhouette.
+fn ascii_sprite(status: TargetStatus) -> &'static AsciiSprite {
+  match status {
+    TargetStatus::Hit(_) => &ASCII_HIT,
+    TargetStatus::Active(_) => &ASCII_ACTIVE,
+    TargetStatus::Pending(_) => &ASCII_PENDING,
+  }
+}
+
+const ASCII_PENDING: AsciiSprite = [
+  "   .:.   ",
+  "  .:::.  ",
+  "..:::::..",
+  "  .:::.  ",
+  "   .:.   ",
+];
+
+const ASCII_ACTIVE: AsciiSprite = [
+  "  .----. ",
+  " /      \\",
+  "(   <>   )",
+  " \\      /",
+  "  '----' ",
+];
+
+const ASCII_HIT: AsciiSprite = [
+  "\\       /",
+  " \\  X  / ",
+  "  ( # )  ",
+  " /  X  \\",
+  "/       \\",
+];
 
 const SPRITE_WIDTH: usize = 10;
 const SPRITE_HEIGHT: usize = 10;
