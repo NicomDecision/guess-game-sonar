@@ -7,6 +7,8 @@ rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
 mod haptics;
 mod mobile_gui;
+#[cfg(any(target_os = "android", test))]
+mod volume;
 
 #[cfg(target_os = "android")]
 use gpui::{App, Application, WindowOptions, prelude::*};
@@ -60,6 +62,17 @@ fn android_main(app: android_activity::AndroidApp) {
     if let Err(error) = result {
       log::error!("failed to open Android game window: {error:#}");
       return;
+    }
+    #[cfg(target_os = "android")]
+    if let Some(window) =
+      gpui_mobile::android::jni::platform().and_then(|platform| platform.primary_window())
+    {
+      // Replaces gpui-mobile's hardware-key bridge; the mobile UI has no text input.
+      window.on_key_event(|event| {
+        if event.action == 0 {
+          volume::handle_key(event.key_code);
+        }
+      });
     }
     cx.activate(true);
   });

@@ -36,25 +36,9 @@ public final class MainActivity extends NativeActivity {
     }
   }
 
-  // NativeActivity forwards every key event to the native input queue, where
-  // gpui-mobile reports it as handled, so volume keys never reach the system.
-  // Handle them here, before the native queue, on the media stream.
-  @Override
-  public boolean dispatchKeyEvent(KeyEvent event) {
-    switch (event.getKeyCode()) {
-      case KeyEvent.KEYCODE_VOLUME_UP:
-      case KeyEvent.KEYCODE_VOLUME_DOWN:
-      case KeyEvent.KEYCODE_VOLUME_MUTE:
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-          adjustVolume(event.getKeyCode());
-        }
-        return true;
-      default:
-        return super.dispatchKeyEvent(event);
-    }
-  }
-
-  private void adjustVolume(int keyCode) {
+  // NativeActivity takes the window's input queue, so Java dispatchKeyEvent never
+  // runs. The Rust input loop consumes volume keys and calls back into this method.
+  public void adjustVolume(int keyCode) {
     AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
     if (audio == null) {
       return;
