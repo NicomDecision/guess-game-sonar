@@ -1,7 +1,7 @@
 use ratatui::{
   Frame,
   crossterm::event::KeyCode,
-  layout::{Alignment, Rect},
+  layout::Rect,
   style::{Color, Style},
   text::Line,
   widgets::{Block, Borders, Paragraph, Wrap},
@@ -186,23 +186,12 @@ impl Mission {
       ));
     }
 
-    let mut grid = Vec::new();
     if !finished {
       lines.push(self.range_line(inner.width));
       lines.push(Line::from(self.message.clone()));
-      let columns = usize::from((inner.width / 4).clamp(1, 5));
-      grid.extend(state.round().current_buttons().chunks(columns).map(|row| {
-        Line::from(
-          row
-            .iter()
-            .map(|n| format!("{n:>3}"))
-            .collect::<Vec<_>>()
-            .join(" "),
-        )
-      }));
     }
 
-    let spare = usize::from(body_height).saturating_sub(lines.len() + grid.len() + 1);
+    let spare = usize::from(body_height).saturating_sub(lines.len() + 1);
     let targets = state
       .damage_ids()
       .zip(state.target_models())
@@ -214,15 +203,8 @@ impl Mission {
       })
       .collect::<Vec<_>>();
     let target_lines = mode.target_lines(&targets, inner.width, spare);
-    if !finished && inner.width >= 32 && spare >= target_lines.len() + 3 {
-      let radar = [".-----|-----.", "(-----+-----)", "'-----|-----'"];
-      lines.extend(radar.map(|row| {
-        Line::styled(row, Style::default().fg(Color::Cyan)).alignment(Alignment::Center)
-      }));
-    }
     lines.extend(target_lines);
     lines.push(self.history_line(inner.width, mode));
-    lines.extend(grid);
 
     frame.render_widget(
       Paragraph::new(lines),

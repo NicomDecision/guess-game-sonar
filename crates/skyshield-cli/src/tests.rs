@@ -192,22 +192,15 @@ fn expired_timer_does_not_accept_a_typed_hit() {
 }
 
 #[test]
-fn choices_render_in_five_columns_with_sprite_badges() {
+fn targets_render_sprites_or_badges() {
   let screen = playing(MissionConfig::preset(Level::Hard));
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
-  for group in state(&screen).round().current_buttons().chunks(5) {
-    let expected = group
-      .iter()
-      .map(|n| format!("{n:>3}"))
-      .collect::<Vec<_>>()
-      .join(" ");
-    assert!(rendered.iter().any(|row| row.contains(&expected)));
-  }
+  // Either full colour sprites (▀/▄) or the fallback glyphs must be present.
   assert!(rendered.iter().any(|row| row.contains(['▀', '▄'])));
 }
 
 #[test]
-fn narrow_ascii_layout_keeps_choices_and_input_without_color() {
+fn narrow_ascii_layout_keeps_targets_and_input_without_color() {
   let mut screen = playing(MissionConfig::preset(Level::Medium));
   test_key(
     &mut screen,
@@ -218,14 +211,6 @@ fn narrow_ascii_layout_keeps_choices_and_input_without_color() {
   let rendered = rows(&backend);
   assert!(rendered.iter().any(|row| row.contains("[>]")));
   assert!(rendered[18].contains("> 7_"));
-  for group in state(&screen).round().current_buttons().chunks(4) {
-    let expected = group
-      .iter()
-      .map(|n| format!("{n:>3}"))
-      .collect::<Vec<_>>()
-      .join(" ");
-    assert!(rendered.iter().any(|row| row.contains(&expected)));
-  }
   assert!(
     backend
       .buffer()
