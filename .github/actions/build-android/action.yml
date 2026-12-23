@@ -82,7 +82,7 @@ runs:
     - name: Build Android native library
       shell: bash
       working-directory: crates/skyshield-mobile
-      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --release
+      run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --profile android-release
     - name: Decode Android upload keystore
       if: inputs.keystore-base64 != '' || inputs.require-signing == 'true'
       shell: bash
@@ -122,5 +122,12 @@ runs:
         ./gradlew --build-cache -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 :app:assembleRelease :app:bundleRelease
         test -f app/build/outputs/apk/release/app-release.apk
         test -f app/build/outputs/bundle/release/app-release.aab
+        # Play only gets native debug symbols if the AAB carries them from the
+        # unstripped Cargo "android-release" build.
+        unzip -l app/build/outputs/bundle/release/app-release.aab \
+          | grep -q 'com.android.tools.build.debugsymbols/arm64-v8a/libskyshield_game' || {
+          echo "::error::AAB is missing native debug symbols for libskyshield_game.so"
+          exit 1
+        }
         echo "apk-path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
         echo "aab-path=android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"

@@ -53,6 +53,11 @@ android {
       } else {
         signingConfigs.getByName("debug")
       }
+      // Requires a Rust build with symbols (Cargo profile "android-release").
+      // AGP strips the packaged .so and puts symbols in the AAB metadata for Play.
+      ndk {
+        debugSymbolLevel = "FULL"
+      }
     }
   }
 

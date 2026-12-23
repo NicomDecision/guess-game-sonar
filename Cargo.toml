@@ -53,3 +53,10 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# Android release keeps symbols so AGP can package native debug symbols into the
+# AAB for Google Play. AGP strips the shipped .so; symbols go to bundle metadata.
+[profile.android-release]
+inherits = "release"
+strip = "none"
+debug = true
