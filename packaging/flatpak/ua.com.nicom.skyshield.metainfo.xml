@@ -38,17 +38,17 @@
   <screenshots>
     <screenshot type="default">
       <caption>Track targets on the radar and narrow the range</caption>
-      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.5/docs/media/en/desktop-home.png</image>
+      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/en/01-main-menu.png</image>
     </screenshot>
     <screenshot>
-      <caption>Night Watch mission described in Ukrainian</caption>
-      <caption xml:lang="uk">Місія «Нічна варта» українською</caption>
-      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.5/docs/media/uk/desktop-night-watch.png</image>
+      <caption>Track targets on the radar and narrow the range</caption>
+      <caption xml:lang="uk">Відстежуйте цілі на радарі та звужуйте діапазон</caption>
+      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/uk/01-main-menu.png</image>
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.3.5" date="2026-12-23">
-      <url>https://github.com/NicomUA/neboshchyt/releases/tag/v0.3.5</url>
+    <release version="0.3.6" date="2026-12-23">
+      <url>https://github.com/NicomUA/neboshchyt/releases/tag/v0.3.6</url>
     </release>
   </releases>
 </component>

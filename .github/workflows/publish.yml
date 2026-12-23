@@ -10,6 +10,10 @@ on:
         description: Release tag to publish (e.g. v0.2.8)
         required: true
         type: string
+        default: ""
+    secrets:
+      FLATHUB_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -54,7 +58,7 @@ jobs:
     needs: detect
     runs-on: ubuntu-24.04
     steps:
-      - name: Verify GitHub Release exists and contains Android AAB
+      - name: Verify GitHub Release exists and contains macOS asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.detect.outputs.tag }}
@@ -62,7 +66,7 @@ jobs:
           set -euo pipefail
           gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null
           gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json assets \
-            --jq '.assets[].name' | grep -Fx 'skyshield-game-android-arm64.aab' >/dev/null
+            --jq '.assets[].name' | grep -Fx 'skyshield-game-macos.zip' >/dev/null
 
   homebrew:
     needs: [detect, verify-release]
@@ -116,17 +120,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Download AAB from GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.detect.outputs.tag }}
-        run: |
-          set -euo pipefail
-          gh release download "$TAG" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --pattern 'skyshield-game-android-arm64.aab' \
-            --dir dist
-          test -s dist/skyshield-game-android-arm64.aab
+      - name: Download AAB build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: asset-android-aab
+          path: dist
       - name: Upload to Google Play Internal testing
         uses: r0adkll/upload-google-play@v1.1.5
         with:
@@ -137,22 +135,44 @@ jobs:
           status: completed
           releaseName: ${{ needs.detect.outputs.tag }}
 
-  report:
-    if: always() && needs.detect.result == 'success'
-    needs: [detect, verify-release, homebrew, google-play-internal]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Summarize store publishing
-        env:
-          TAG: ${{ needs.detect.outputs.tag }}
-          VERIFY: ${{ needs.verify-release.result }}
-          HOMEBREW: ${{ needs.homebrew.result }}
-          PLAY: ${{ needs.google-play-internal.result }}
-        run: |
-          {
-            echo "## Store publishing: ${TAG}"
-            echo "- GitHub Release verification: ${VERIFY}"
-            echo "- Homebrew: ${HOMEBREW}"
-            echo "- Google Play Internal testing: ${PLAY}"
-            echo "- AUR: intentionally not configured"
-          } >> "$GITHUB_STEP_SUMMARY"
+  # Flatpak publish — disabled for now.
+  # Uncomment once the Flathub submission repo is public and FLATHUB_TOKEN is configured.
+  # flatpak:
+  #   name: Publish Flatpak to Flathub
+  #   needs: [detect, verify-release]
+  #   runs-on: ubuntu-24.04
+  #   permissions:
+  #     contents: read
+  #     # The Flathub bot opens a PR against the submission repo on our behalf.
+  #     pull-requests: write
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       with:
+  #         ref: refs/tags/${{ needs.detect.outputs.tag }}
+  #         persist-credentials: false
+  #     - name: Stage Flatpak manifest for ${{ needs.detect.outputs.tag }}
+  #       run: |
+  #         set -euo pipefail
+  #         TAG="${{ needs.detect.outputs.tag }}"
+  #         VERSION="${TAG#v}"
+  #         URL="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz"
+  #         CHECKSUM=$(curl -fsSL "$URL" | sha256sum | cut -d ' ' -f 1)
+  #         printf 'version=%s\nsha256=%s\n' "$VERSION" "$CHECKSUM" >> "$GITHUB_OUTPUT"
+  #     - name: Update Flathub manifest
+  #       uses: flathub/flathub-github-actions@update-manifest
+  #       with:
+  #         target-manifest: ua.com.nicom.skyshield.yml
+  #         source-repo: ${{ github.repository }}
+  #         version: ${{ steps.stage.outputs.version }}
+  #         url: https://github.com/${{ github.repository }}/archive/refs/tags/${{ needs.detect.outputs.tag }}.tar.gz
+  #         sha256: ${{ steps.stage.outputs.sha256 }}
+  #     - name: Open pull request
+  #       if: success()
+  #       uses: peter-evans/create-pull-request@v7
+  #       with:
+  #         token: ${{ secrets.FLATHUB_TOKEN }}
+  #         commit-message: "Bump ${{ needs.detect.outputs.tag }}"
+  #         title: "Sky Shield ${{ steps.stage.outputs.version }}"
+  #         body: "Automated update for ${{ needs.detect.outputs.tag }}"
+  #         branch: update-${{ needs.detect.outputs.tag }}
+  #         base: master

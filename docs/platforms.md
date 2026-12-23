@@ -31,13 +31,13 @@ CI installs JDK 17 and 25; Gradle's daemon criteria request JDK 25. The Rust bui
 
 ## CI and releases
 
-| Workflow      | Trigger                                 | Does                                                                                      |
-| ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `test.yml`    | pull requests, called by release        | Desktop and mobile tests, iOS cross-check on Linux                                        |
-| `release.yml` | push to `main`                          | Test, bump patch version, build, create the release                                       |
-| `publish.yml` | called by release, or manual with a tag | AUR and the Homebrew cask; skipped when their secrets are unset. Google Play is disabled. |
+| Workflow      | Trigger                                 | Does                                                                 |
+| ------------- | --------------------------------------- | -------------------------------------------------------------------- |
+| `test.yml`    | pull requests, called by release        | Desktop and mobile tests, iOS cross-check on Linux                   |
+| `release.yml` | push to `main`                          | Test, bump patch version, build, create the release                  |
+| `publish.yml` | called by release, or manual with a tag | Homebrew cask and Google Play; skipped when their secrets are unset. |
 
-`release.yml` bumps both crates and lockfiles, creates a local snapshot commit, and builds Linux x86_64/arm64, Apple Silicon macOS, Android and the iOS simulator in parallel before writing `SHA256SUMS`, pushing the tested commit, and creating the tag and release. `publish.yml` gates AUR and Homebrew independently on `AUR_SSH_PRIVATE_KEY` and `HOMEBREW_TAP_TOKEN` (needs write access to `NicomUA/homebrew-tap`); install with `brew install --cask NicomUA/tap/neboshchyt`.
+`release.yml` bumps both crates and lockfiles, creates a local snapshot commit, and builds Linux x86_64/arm64, Apple Silicon macOS, Android and the iOS simulator in parallel before writing `SHA256SUMS`, pushing the tested commit, and creating the tag and release. `publish.yml` gates Homebrew and Google Play independently on `HOMEBREW_TAP_TOKEN` (needs write access to `NicomUA/homebrew-tap`) and `GOOGLE_PLAY_SERVICE_ACCOUNT`; install with `brew install --cask NicomUA/tap/neboshchyt`.
 
 Release assets in `NicomUA/neboshchyt`:
 

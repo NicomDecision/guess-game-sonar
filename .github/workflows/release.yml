@@ -97,13 +97,13 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build release binary
         run: cargo build --locked --release
-      - name: Prepare Linux release asset
-        run: cp target/release/skyshield-game ${{ matrix.asset }}
-      - name: Prepare Linux desktop assets
-        if: matrix.arch == 'x86_64'
+      - name: Prepare Linux release assets
         run: |
-          cp packaging/linux/ua.com.nicom.skyshield.desktop skyshield-game-linux.desktop
-          cp packaging/icons/icon-512.png skyshield-game-linux.png
+          cp target/release/skyshield-game ${{ matrix.asset }}
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+            cp packaging/linux/ua.com.nicom.skyshield.desktop skyshield-game-linux.desktop
+            cp packaging/icons/icon-512.png skyshield-game-linux.png
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: asset-${{ matrix.artifact }}
@@ -188,16 +188,16 @@ jobs:
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
           require-signing: "true"
-      - name: Prepare Android release asset
-        run: cp ${{ steps.android-build.outputs.apk-path }} skyshield-game-android-arm64.apk
+      - name: Prepare Android release assets
+        run: |
+          cp ${{ steps.android-build.outputs.apk-path }} skyshield-game-android-arm64.apk
+          cp ${{ steps.android-build.outputs.aab-path }} skyshield-game-android-arm64.aab
       - uses: actions/upload-artifact@v7
         with:
           name: asset-android-apk
           path: skyshield-game-android-arm64.apk
           if-no-files-found: error
           overwrite: true
-      - name: Prepare Android App Bundle release asset
-        run: cp ${{ steps.android-build.outputs.aab-path }} skyshield-game-android-arm64.aab
       - uses: actions/upload-artifact@v7
         with:
           name: asset-android-aab
@@ -229,11 +229,10 @@ jobs:
           path: dist
       - name: Set up Android SDK for artifact verification
         uses: android-actions/setup-android@v4
-      - name: Install Android build tools for artifact verification
-        run: sdkmanager "build-tools;36.0.0"
       - name: Verify Android release artifacts
         run: |
           set -euo pipefail
+          sdkmanager "build-tools;36.0.0"
           APK="dist/asset-android-apk/skyshield-game-android-arm64.apk"
           AAB="dist/asset-android-aab/skyshield-game-android-arm64.aab"
           test -s "$APK"
@@ -252,7 +251,6 @@ jobs:
             dist/asset-linux-desktop/skyshield-game-linux.png
             dist/asset-macos-app/skyshield-game-macos.zip
             dist/asset-android-apk/skyshield-game-android-arm64.apk
-            dist/asset-android-aab/skyshield-game-android-arm64.aab
             dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
           )
           # These exact filenames are also the installer's checksum lookup keys.

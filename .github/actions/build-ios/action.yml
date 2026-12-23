@@ -1,4 +1,4 @@
-name: Build iOS simulator app
+name: Build iOS app
 description: Generate the Xcode project, build the Rust static library, and package an arm64 iOS Simulator .app as a zip.
 
 outputs:
