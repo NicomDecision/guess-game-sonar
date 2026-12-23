@@ -17,6 +17,9 @@ use gpui::{App, WindowOptions, prelude::*};
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: android_activity::AndroidApp) {
+  if let Some(path) = app.internal_data_path() {
+    skyshield_core::settings::set_data_home(path);
+  }
   android_logger::init_once(
     android_logger::Config::default()
       .with_max_level(log::LevelFilter::Info)

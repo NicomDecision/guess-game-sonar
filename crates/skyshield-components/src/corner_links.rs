@@ -9,10 +9,16 @@ use skyshield_core::app::{
 };
 
 const ICON_SIZE: f32 = 24.0;
+const OLD_BOI_WIDTH: f32 = 48.0;
+const OLD_BOI_HEIGHT: f32 = ICON_SIZE;
+const NICOMUA_WIDTH: f32 = 68.0;
+const NICOMUA_HEIGHT: f32 = ICON_SIZE;
 const HIT_SIZE: f32 = 44.0;
+const ICON_PADDING: f32 = 4.0;
 const SAVELIFE_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/savelife.svg");
 const U24_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/u24.svg");
 const OLD_BOI_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/oldboi.svg");
+const NICOMUA_ICON: &[u8] = include_bytes!("../assets/neboshchyt/icons/nicomua.svg");
 
 pub fn home_links(palette: GuiPalette) -> impl IntoElement {
   div()
@@ -22,37 +28,22 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
     .items_center()
     .justify_between()
     .gap(px(2.0))
-    .text_xs()
+    .text_sm()
     .text_color(rgb(palette.muted))
     .child(
       div()
         .flex()
         .items_center()
         .gap(px(2.0))
-        .child(
-          div()
-            .id("home-site-link")
-            .debug_selector(|| "home-site-link".into())
-            .flex_none()
-            .h(px(HIT_SIZE))
-            .min_h(px(HIT_SIZE))
-            .px(px(4.0))
-            .flex()
-            .items_center()
-            .cursor_pointer()
-            .text_color(rgb(palette.muted))
-            .aria_label(SITE_LABEL)
-            .hover(|style| style.text_color(rgb(palette.accent)))
-            .active(|style| style.text_color(rgb(palette.accent)))
-            .on_click(|_, _, cx| cx.open_url(SITE_URL))
-            .child(SITE_LABEL),
-        )
         .child(icon_link(
-          "home-savelife-link",
-          SAVELIFE_ICON,
-          t!("menu.savelife_label").to_string(),
-          SUPPORT_SAVELIFE_URL,
+          "home-site-link",
+          NICOMUA_ICON,
+          SITE_LABEL.to_string(),
+          SITE_URL,
           palette,
+          NICOMUA_WIDTH,
+          NICOMUA_HEIGHT,
+          palette.accent,
         ))
         .child(icon_link(
           "home-u24-link",
@@ -60,6 +51,19 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
           t!("menu.u24_label").to_string(),
           SUPPORT_U24_URL,
           palette,
+          ICON_SIZE,
+          ICON_SIZE,
+          palette.accent,
+        ))
+        .child(icon_link(
+          "home-savelife-link",
+          SAVELIFE_ICON,
+          t!("menu.savelife_label").to_string(),
+          SUPPORT_SAVELIFE_URL,
+          palette,
+          ICON_SIZE,
+          ICON_SIZE,
+          palette.accent,
         ))
         .child(icon_link(
           "home-oldboi-link",
@@ -67,6 +71,9 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
           t!("menu.oldboi_label").to_string(),
           OLDBOI_URL,
           palette,
+          OLD_BOI_WIDTH,
+          OLD_BOI_HEIGHT,
+          palette.warm,
         )),
     )
     .child(
@@ -82,13 +89,19 @@ fn icon_link(
   label: String,
   url: &'static str,
   palette: GuiPalette,
+  width: f32,
+  height: f32,
+  hover_color: u32,
 ) -> impl IntoElement {
   div()
     .id(id)
     .debug_selector(move || id.into())
     .group(id)
-    .size(px(HIT_SIZE))
+    .h(px(HIT_SIZE))
+    .min_h(px(HIT_SIZE))
+    .px(px(ICON_PADDING))
     .flex()
+    .flex_none()
     .items_center()
     .justify_center()
     .cursor_pointer()
@@ -97,10 +110,11 @@ fn icon_link(
     .child(
       svg()
         .data(icon)
-        .size(px(ICON_SIZE))
+        .w(px(width))
+        .h(px(height))
         .flex_shrink_0()
         .text_color(rgb(palette.muted))
-        .group_hover(id, |style| style.text_color(rgb(palette.accent))),
+        .group_hover(id, |style| style.text_color(rgb(hover_color))),
     )
 }
 

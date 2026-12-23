@@ -251,7 +251,17 @@ fn warn(message: &str) {
   log::warn!("{message}");
 }
 
+static DATA_HOME: OnceLock<PathBuf> = OnceLock::new();
+
+/// Mobile hosts have no HOME or XDG_DATA_HOME; they set the app files directory once.
+pub fn set_data_home(path: PathBuf) {
+  let _ = DATA_HOME.set(path);
+}
+
 pub(crate) fn data_dir(name: &str) -> Option<PathBuf> {
+  if let Some(home) = DATA_HOME.get() {
+    return Some(home.join(name));
+  }
   if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
     return Some(PathBuf::from(xdg).join(name));
   }
