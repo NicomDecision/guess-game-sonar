@@ -187,6 +187,7 @@ jobs:
           keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          require-signing: "true"
       - name: Prepare Android release asset
         run: cp ${{ steps.android-build.outputs.apk-path }} skyshield-game-android-arm64.apk
       - uses: actions/upload-artifact@v7

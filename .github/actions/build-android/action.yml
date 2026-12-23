@@ -26,6 +26,10 @@ inputs:
     description: Android upload key password
     required: false
     default: ""
+  require-signing:
+    description: Fail when Android signing inputs are missing
+    required: false
+    default: "false"
 
 outputs:
   apk-path:
@@ -80,6 +84,7 @@ runs:
       working-directory: crates/skyshield-mobile
       run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --release
     - name: Decode Android upload keystore
+      if: inputs.keystore-base64 != '' || inputs.require-signing == 'true'
       shell: bash
       env:
         ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
