@@ -20,6 +20,8 @@ abi="${ABI:-arm64-v8a}"
 env_file="$repo_root/android/.env.local"
 if [ -f "$env_file" ]; then
   set -a
+  # Values come from a local, machine-specific env file.
+  # shellcheck source=/dev/null
   . "$env_file"
   set +a
 fi

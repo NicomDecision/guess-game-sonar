@@ -1,4 +1,13 @@
 {
+  "languages": {
+    "Java": {
+      // jdtls' Gradle/Buildship importer cannot build a classpath for AGP
+      // projects (it reports an empty one), so every Android Java file is
+      // flagged with "not on the classpath of project app". The server only
+      // ever produced syntax-level results here, so turn it off.
+      "enable_language_server": false,
+    },
+  },
   "lsp": {
     "rust-analyzer": {
       "initialization_options": {
@@ -6,11 +15,6 @@
           "./Cargo.toml",
           "./crates/skyshield-mobile/Cargo.toml",
         ],
-      },
-    },
-    "jdtls": {
-      "settings": {
-        "jdk_auto_download": true,
       },
     },
   },
