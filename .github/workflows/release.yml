@@ -1,8 +1,7 @@
 name: Release
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
@@ -13,6 +12,7 @@ permissions:
 
 jobs:
   prepare-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.bump.outputs.version }}
@@ -27,7 +27,12 @@ jobs:
       - name: Bump patch version
         id: bump
         run: |
+          set -euo pipefail
           CURRENT=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
+          if [[ ! "$CURRENT" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Unsupported workspace version: $CURRENT (expected MAJOR.MINOR.PATCH)" >&2
+            exit 1
+          fi
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
           NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
           sed "1,/^version = /s/^version = .*/version = \"$NEW_VERSION\"/" Cargo.toml > Cargo.toml.tmp
@@ -221,7 +226,20 @@ jobs:
         with:
           pattern: asset-*
           path: dist
-      - name: Push the tested commit and create the GitHub Release
+      - name: Set up Android SDK for artifact verification
+        uses: android-actions/setup-android@v4
+      - name: Install Android build tools for artifact verification
+        run: sdkmanager "build-tools;35.0.0"
+      - name: Verify Android release artifacts
+        run: |
+          set -euo pipefail
+          APK="dist/asset-android-apk/skyshield-game-android-arm64.apk"
+          AAB="dist/asset-android-aab/skyshield-game-android-arm64.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          jarsigner -verify "$AAB"
+      - name: Push the tested commit and create or update the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: v${{ needs.prepare-release.outputs.version }}
@@ -243,8 +261,14 @@ jobs:
           done > SHA256SUMS
           # If main advanced, fail rather than rebasing onto untested code.
           git push origin HEAD:refs/heads/main
-          gh release create "$TAG" SHA256SUMS "${assets[@]}" \
-            --target "$(git rev-parse HEAD)" --title "$TAG" --generate-notes
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # A rerun may replace assets only for this same release tag.
+            gh release upload "$TAG" SHA256SUMS "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" SHA256SUMS "${assets[@]}" \
+              --target "$(git rev-parse HEAD)" --title "$TAG" --generate-notes
+          fi
 
   publish:
     needs: [prepare-release, publish-release]
