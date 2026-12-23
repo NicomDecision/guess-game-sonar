@@ -15,6 +15,10 @@ impl Output {
       }
       aaudio::AAudioStreamBuilder_setChannelCount(builder, 1);
       aaudio::AAudioStreamBuilder_setFormat(builder, aaudio::AAUDIO_FORMAT_PCM_I16 as i32);
+      // Route to the media (STREAM_MUSIC) volume so the hardware keys work;
+      // the default AAudio usage can leave them unbound.
+      aaudio::AAudioStreamBuilder_setUsage(builder, aaudio::AAUDIO_USAGE_MEDIA as i32);
+      aaudio::AAudioStreamBuilder_setContentType(builder, aaudio::AAUDIO_CONTENT_TYPE_MUSIC as i32);
       let mut stream = null_mut();
       let status = aaudio::AAudioStreamBuilder_openStream(builder, &mut stream);
       aaudio::AAudioStreamBuilder_delete(builder);
