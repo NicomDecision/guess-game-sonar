@@ -47,7 +47,6 @@ fn android_main(app: android_activity::AndroidApp) {
       gpui_kit::component::theme::ThemeMode::Light
     };
     gpui_kit::component::Theme::change(mode, None, cx);
-    register_bundled_fonts(cx);
     let result = cx.open_window(
       WindowOptions {
         window_bounds: None,
@@ -69,24 +68,6 @@ fn android_main(app: android_activity::AndroidApp) {
   // Activity, so end the process with it; the next launch cold-starts.
   log::info!("android_main: event loop exited — terminating process");
   std::process::exit(0);
-}
-
-/// Register the bundled monospace font with GPUI's text system.
-///
-/// The splash title's ASCII art needs a real monospace font to stay aligned.
-/// Android ships `Droid Sans Mono` but iOS does not, so we embed DejaVu Sans
-/// Mono and register it on both platforms for identical rendering.
-#[cfg(any(target_os = "ios", target_os = "android"))]
-fn register_bundled_fonts(cx: &mut App) {
-  let fonts = vec![
-    std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/DejaVuSansMono.ttf").as_slice()),
-    std::borrow::Cow::Borrowed(
-      include_bytes!("../assets/fonts/DejaVuSansMono-Bold.ttf").as_slice(),
-    ),
-  ];
-  if let Err(error) = cx.text_system().add_fonts(fonts) {
-    log::error!(target: "startup", "failed to register bundled fonts: {error:#}");
-  }
 }
 
 /// Turn a panic payload into a readable message.
@@ -180,7 +161,6 @@ fn launch_ios_app(cx: &mut App) {
     gpui_kit::component::ThemeMode::Light
   };
   gpui_kit::component::Theme::change(mode, None, cx);
-  register_bundled_fonts(cx);
   if let Err(error) = cx.open_window(WindowOptions::default(), |window, cx| {
     let content = cx.new(|cx| mobile_gui::MobileSkyShield::new(window, cx));
     cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))

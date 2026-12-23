@@ -59,6 +59,8 @@ android {
   packaging {
     jniLibs {
       excludes += "**/libgpui_mobile.so"
+      // Store the native library compressed; it shrinks the APK by ~14 MB.
+      useLegacyPackaging = true
     }
   }
 

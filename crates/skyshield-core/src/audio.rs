@@ -17,7 +17,7 @@ mod output;
 mod output;
 #[cfg(target_os = "windows")]
 mod output {
-  use super::WAV_RATE;
+  use super::OUTPUT_RATE;
   use std::{
     cell::UnsafeCell,
     ffi::c_void,
@@ -27,7 +27,7 @@ mod output {
   };
 
   const STILL_PLAYING: u32 = 33;
-  const CHUNK: usize = WAV_RATE / 100;
+  const CHUNK: usize = OUTPUT_RATE / 100;
 
   #[repr(C, packed)]
   struct WaveFormat {
@@ -89,8 +89,8 @@ mod output {
       let format = WaveFormat {
         tag: 1,
         channels: 1,
-        rate: WAV_RATE as u32,
-        bytes_per_second: (2 * WAV_RATE) as u32,
+        rate: OUTPUT_RATE as u32,
+        bytes_per_second: (2 * OUTPUT_RATE) as u32,
         block_align: 2,
         bits: 16,
         extra_size: 0,
@@ -114,7 +114,7 @@ mod output {
     }
 
     pub(super) fn rate(&self) -> usize {
-      WAV_RATE
+      OUTPUT_RATE
     }
 
     pub(super) fn write(&mut self, samples: &[i16]) -> Option<()> {
@@ -193,7 +193,7 @@ mod output {
       None
     }
     pub(super) fn rate(&self) -> usize {
-      super::WAV_RATE
+      super::OUTPUT_RATE
     }
     pub(super) fn write(&mut self, _: &[i16]) -> Option<()> {
       None
@@ -201,8 +201,18 @@ mod output {
   }
 }
 
-const WAV_RATE: usize = 22_050;
+// Every output device is opened at this rate; the mixer resamples tracks to it.
+const OUTPUT_RATE: usize = 22_050;
 const QUEUE_LEN: usize = 8;
+const IMA_BLOCK_HEADER: usize = 4;
+const IMA_STEP_TABLE: [i32; 89] = [
+  7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73,
+  80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494,
+  544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499,
+  2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487,
+  12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767,
+];
+const IMA_INDEX_TABLE: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
 
 impl AmbientTrack {
   fn wav(self) -> &'static [u8] {
@@ -554,24 +564,27 @@ fn run(
 }
 
 struct Track {
-  pcm: &'static [u8],
+  samples: Vec<i16>,
+  rate: u32,
   phase: u64,
 }
 
 impl Track {
   fn new(wav: &'static [u8]) -> Option<Self> {
+    let (samples, rate) = decode_ima_adpcm(wav)?;
     Some(Self {
-      pcm: pcm_data(wav)?,
+      samples,
+      rate,
       phase: 0,
     })
   }
 
   fn next(&mut self, rate: usize) -> (i16, bool) {
     let rate = rate as u64;
-    let index = (self.phase / rate) as usize * 2;
-    let sample = i16::from_le_bytes([self.pcm[index], self.pcm[index + 1]]);
-    self.phase += WAV_RATE as u64;
-    let length = (self.pcm.len() / 2) as u64 * rate;
+    let index = (self.phase / rate) as usize;
+    let sample = self.samples[index];
+    self.phase += u64::from(self.rate);
+    let length = self.samples.len() as u64 * rate;
     let end = self.phase >= length;
     if end {
       self.phase %= length;
@@ -603,27 +616,96 @@ fn mix(
   }
 }
 
-// Only the format used by the bundled assets is needed: mono 16-bit PCM at 22.05 kHz.
-fn pcm_data(wav: &[u8]) -> Option<&[u8]> {
+fn le_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+  Some(u16::from_le_bytes(
+    bytes.get(offset..offset + 2)?.try_into().ok()?,
+  ))
+}
+
+fn le_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+  Some(u32::from_le_bytes(
+    bytes.get(offset..offset + 4)?.try_into().ok()?,
+  ))
+}
+
+struct ImaFormat {
+  rate: u32,
+  block_align: usize,
+}
+
+// WAVE_FORMAT_IMA_ADPCM, mono, 4 bits, as written by script/compress_audio.py.
+fn parse_ima_format(fmt: &[u8]) -> Option<ImaFormat> {
+  let block_align = usize::from(le_u16(fmt, 12)?);
+  let samples_per_block = (block_align.checked_sub(IMA_BLOCK_HEADER)?) * 2 + 1;
+  if le_u16(fmt, 0)? != 0x0011
+    || le_u16(fmt, 2)? != 1
+    || le_u16(fmt, 14)? != 4
+    || usize::from(le_u16(fmt, 18)?) != samples_per_block
+  {
+    return None;
+  }
+  Some(ImaFormat {
+    rate: le_u32(fmt, 4)?,
+    block_align,
+  })
+}
+
+fn decode_ima_adpcm(wav: &[u8]) -> Option<(Vec<i16>, u32)> {
   if wav.get(..4)? != b"RIFF" || wav.get(8..12)? != b"WAVE" {
     return None;
   }
   let mut chunks = &wav[12..];
-  let mut valid_format = false;
+  let mut format = None;
+  let mut total_samples = None;
+  let mut data = None;
   while let Some(header) = chunks.get(..8) {
     let size = u32::from_le_bytes(header[4..].try_into().ok()?) as usize;
-    let (data, rest) = chunks[8..].split_at_checked(size)?;
+    let (chunk, rest) = chunks[8..].split_at_checked(size)?;
     match &header[..4] {
-      b"fmt " => {
-        valid_format =
-          data.starts_with(&[1, 0, 1, 0, 0x22, 0x56, 0, 0, 0x44, 0xac, 0, 0, 2, 0, 16, 0]);
-      }
-      b"data" if valid_format && size > 0 && size.is_multiple_of(2) => return Some(data),
+      b"fmt " => format = parse_ima_format(chunk),
+      b"fact" => total_samples = le_u32(chunk, 0).map(|count| count as usize),
+      b"data" => data = Some(chunk),
       _ => (),
     }
     chunks = rest.get(size % 2..)?;
   }
-  None
+  let format = format?;
+  let data = data?;
+  let total = total_samples?;
+  if total == 0 || data.is_empty() || !data.len().is_multiple_of(format.block_align) {
+    return None;
+  }
+  let mut samples = Vec::with_capacity(total);
+  for block in data.chunks_exact(format.block_align) {
+    let mut predictor = i32::from(i16::from_le_bytes([block[0], block[1]]));
+    let mut step_index = i32::from(block[2]).min(88);
+    samples.push(predictor as i16);
+    for byte in &block[IMA_BLOCK_HEADER..] {
+      for nibble in [byte & 0x0f, byte >> 4] {
+        let step = IMA_STEP_TABLE[step_index as usize];
+        let mut diff = step >> 3;
+        if nibble & 1 != 0 {
+          diff += step >> 2;
+        }
+        if nibble & 2 != 0 {
+          diff += step >> 1;
+        }
+        if nibble & 4 != 0 {
+          diff += step;
+        }
+        if nibble & 8 != 0 {
+          predictor -= diff;
+        } else {
+          predictor += diff;
+        }
+        predictor = predictor.clamp(i32::from(i16::MIN), i32::from(i16::MAX));
+        step_index = (step_index + IMA_INDEX_TABLE[usize::from(nibble & 7)]).clamp(0, 88);
+        samples.push(predictor as i16);
+      }
+    }
+  }
+  samples.truncate(total);
+  Some((samples, format.rate))
 }
 
 #[cfg(test)]
@@ -664,7 +746,7 @@ mod tests {
   }
 
   #[test]
-  fn every_bundled_wav_has_nonempty_pcm() {
+  fn every_bundled_track_decodes_to_audible_samples() {
     for cue in [
       Cue::Click,
       Cue::Scan,
@@ -674,15 +756,23 @@ mod tests {
       Cue::Win,
       Cue::Fail,
     ] {
-      let pcm = pcm_data(cue.wav()).unwrap();
-      assert!(pcm.iter().any(|byte| *byte != 0), "{cue:?} is silent");
-      assert!(pcm_data(&cue.wav()[..20]).is_none());
+      let track = Track::new(cue.wav()).unwrap();
+      assert!(
+        track.samples.iter().any(|sample| *sample != 0),
+        "{cue:?} is silent"
+      );
+      assert_eq!(track.rate, 22_050);
+      assert!(Track::new(&cue.wav()[..20]).is_none());
     }
     for track in AmbientTrack::ALL {
       let wav = track.wav();
-      let pcm = pcm_data(wav).unwrap();
-      assert!(pcm.iter().any(|byte| *byte != 0), "{track:?} is silent");
-      assert!(pcm_data(&wav[..20]).is_none());
+      let decoded = Track::new(wav).unwrap();
+      assert!(
+        decoded.samples.iter().any(|sample| *sample != 0),
+        "{track:?} is silent"
+      );
+      assert_eq!(decoded.rate, 11_025);
+      assert!(Track::new(&wav[..20]).is_none());
       assert_eq!(AmbientTrack::from_u8(track as u8), track);
     }
   }
@@ -692,12 +782,13 @@ mod tests {
     for (volumes, expected) in [([0, 70], 7000), ([50, 0], 5000), ([0, 0], 0)] {
       let track = || {
         Some(Track {
-          pcm: &[0x10, 0x27],
+          samples: vec![0x2710],
+          rate: 22_050,
           phase: 0,
         })
       };
       let mut samples = [0];
-      mix(&mut samples, WAV_RATE, &mut track(), &mut track(), volumes);
+      mix(&mut samples, 22_050, &mut track(), &mut track(), volumes);
       assert_eq!(samples, [expected]);
     }
   }
@@ -705,21 +796,17 @@ mod tests {
   #[test]
   fn mixer_resamples_the_cue_and_loops_the_ambient_without_overflow() {
     let mut ambient = Some(Track {
-      pcm: &[0xff, 0x7f, 0, 0],
+      samples: vec![i16::MAX, 0],
+      rate: 22_050,
       phase: 0,
     });
     let mut effect = Some(Track {
-      pcm: &[0xff, 0x7f],
+      samples: vec![i16::MAX],
+      rate: 22_050,
       phase: 0,
     });
     let mut samples = [0; 5];
-    mix(
-      &mut samples,
-      WAV_RATE * 2,
-      &mut ambient,
-      &mut effect,
-      [50, 70],
-    );
+    mix(&mut samples, 44_100, &mut ambient, &mut effect, [50, 70]);
     assert_eq!(samples, [i16::MAX, i16::MAX, 0, 0, i16::MAX / 2]);
     assert!(effect.is_none());
   }
