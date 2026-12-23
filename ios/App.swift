@@ -12,6 +12,18 @@ private func guessGameSonarIosHaptic(_ event: Int32) {
       UINotificationFeedbackGenerator().notificationOccurred(.success)
     case 2:
       UINotificationFeedbackGenerator().notificationOccurred(.error)
+    case 3:
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      }
+    case 4:
+      UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      }
+    case 5:
+      UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
     default:
       break
     }

@@ -1,8 +1,15 @@
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Haptic {
-  Hit,
-  Win,
-  Loss,
+use skyshield_core::app::Haptic;
+
+// Cue ids are shared with `MainActivity.playHaptic` and `ios/App.swift`.
+fn cue_id(cue: Haptic) -> i32 {
+  match cue {
+    Haptic::Hit => 0,
+    Haptic::Win => 1,
+    Haptic::Loss => 2,
+    Haptic::Higher => 3,
+    Haptic::Lower => 4,
+    Haptic::Penalty => 5,
+  }
 }
 
 #[cfg(target_os = "android")]
@@ -10,11 +17,7 @@ pub(crate) fn play(cue: Haptic) {
   use gpui_mobile::android::jni::{activity, with_env};
   use jni::objects::JValue;
 
-  let cue = match cue {
-    Haptic::Hit => 0,
-    Haptic::Win => 1,
-    Haptic::Loss => 2,
-  };
+  let cue = cue_id(cue);
   let _ = with_env(|env| {
     let activity = activity(env)?;
     let result = env.call_method(
@@ -41,11 +44,7 @@ pub extern "C" fn guess_game_sonar_ios_set_haptic(callback: extern "C" fn(i32)) 
 
 #[cfg(target_os = "ios")]
 pub(crate) fn play(cue: Haptic) {
-  let cue = match cue {
-    Haptic::Hit => 0,
-    Haptic::Win => 1,
-    Haptic::Loss => 2,
-  };
+  let cue = cue_id(cue);
   if let Some(callback) = IOS_HAPTIC.get() {
     callback(cue);
   }

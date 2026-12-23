@@ -138,6 +138,7 @@ impl MobileSkyShield {
         this.volume_sliders = Self::volume_sliders(&app, cx);
         app.set_window_active(window.is_window_active());
         app.audio_active(window.is_window_active());
+        app.set_haptic(crate::haptics::play);
         this.app = app;
         this.loading = false;
         cx.notify();
@@ -214,6 +215,7 @@ impl MobileSkyShield {
     })
     .detach();
     this.app.audio_active(window.is_window_active());
+    this.app.set_haptic(crate::haptics::play);
     this
   }
 

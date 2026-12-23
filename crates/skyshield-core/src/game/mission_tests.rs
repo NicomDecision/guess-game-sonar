@@ -234,8 +234,10 @@ fn repeated_wrong_guesses_cost_extra_only_on_hard_and_extreme_and_reset_per_targ
     mission.start(now);
     let wrong = if mission.round().secret == 1 { 2 } else { 1 };
     assert_ne!(mission.guess(wrong, now), None);
+    assert!(!mission.history().last().unwrap().penalty);
     assert_ne!(mission.guess(wrong, now), None);
     let extra = usize::from(matches!(level, Level::Hard | Level::Extreme));
+    assert_eq!(mission.history().last().unwrap().penalty, extra == 1);
     assert_eq!(mission.attempts_remaining(), Some(8 - extra));
     assert_eq!(mission.round().guesses, vec![wrong, wrong]);
     let secret = mission.round().secret;
@@ -243,6 +245,7 @@ fn repeated_wrong_guesses_cost_extra_only_on_hard_and_extreme_and_reset_per_targ
     mission.complete_hit(now);
     let wrong = if mission.round().secret == 1 { 2 } else { 1 };
     mission.guess(wrong, now);
+    assert!(!mission.history().last().unwrap().penalty);
     assert_eq!(mission.attempts_remaining(), Some(6 - extra));
   }
 }

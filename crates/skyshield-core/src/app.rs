@@ -274,8 +274,22 @@ fn range_positions(state: &GameState) -> (f32, f32) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Haptic {
   Hit,
+  Higher,
+  Lower,
+  Penalty,
   Win,
   Loss,
+}
+
+impl Haptic {
+  fn for_guess(feedback: Feedback, penalty: bool) -> Self {
+    match (penalty, feedback) {
+      (true, _) => Self::Penalty,
+      (false, Feedback::Higher) => Self::Higher,
+      (false, Feedback::Lower) => Self::Lower,
+      (false, Feedback::Hit) => Self::Hit,
+    }
+  }
 }
 
 pub struct AppState {
@@ -584,11 +598,15 @@ impl AppState {
     let mut feedback = None;
     self.update_mission(now, |mission| feedback = mission.guess(number, now));
     if let Some(feedback) = feedback {
+      let penalty = self
+        .mission()
+        .and_then(|mission| mission.history().last())
+        .is_some_and(|guess| guess.penalty);
       if self.settings.vibration_enabled
-        && feedback == Feedback::Hit
+        && (feedback == Feedback::Hit || self.outcome().is_none())
         && let Some(play) = self.haptic
       {
-        play(Haptic::Hit);
+        play(Haptic::for_guess(feedback, penalty));
       }
       if self.outcome().is_none() {
         self.play_cue(match feedback {

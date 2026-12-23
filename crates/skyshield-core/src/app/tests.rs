@@ -20,6 +20,60 @@ fn round(app: &AppState) -> &GameState {
   app.mission().unwrap().round()
 }
 
+static HAPTIC_CUES: std::sync::Mutex<Vec<Haptic>> = std::sync::Mutex::new(Vec::new());
+
+fn record_haptic(cue: Haptic) {
+  HAPTIC_CUES.lock().unwrap().push(cue);
+}
+
+fn take_haptic_cues() -> Vec<Haptic> {
+  std::mem::take(&mut *HAPTIC_CUES.lock().unwrap())
+}
+
+#[test]
+fn haptic_mapping_distinguishes_feedback_and_penalty() {
+  assert_eq!(Haptic::for_guess(Feedback::Higher, false), Haptic::Higher);
+  assert_eq!(Haptic::for_guess(Feedback::Lower, false), Haptic::Lower);
+  assert_eq!(Haptic::for_guess(Feedback::Hit, false), Haptic::Hit);
+  assert_eq!(Haptic::for_guess(Feedback::Higher, true), Haptic::Penalty);
+  assert_eq!(Haptic::for_guess(Feedback::Lower, true), Haptic::Penalty);
+}
+
+#[test]
+fn haptic_cues_follow_gameplay_events() {
+  let _ = take_haptic_cues();
+  let mut won = app();
+  won.set_haptic(record_haptic);
+  won.start_game(Level::Easy, false);
+  let now = Instant::now();
+  won.mark_playing_frame(now);
+  let secret = round(&won).secret;
+  let wrong = if secret == 1 { 2 } else { 1 };
+  let missed = if wrong < secret {
+    Haptic::Higher
+  } else {
+    Haptic::Lower
+  };
+  assert!(won.guess_at(wrong, now).is_some());
+  assert_eq!(take_haptic_cues(), vec![missed]);
+  assert_eq!(won.guess_at(secret, now), Some(Feedback::Hit));
+  assert_eq!(take_haptic_cues(), vec![Haptic::Hit]);
+  won.advance_mission(now, true);
+  assert_eq!(won.outcome(), Some(Outcome::Won));
+  assert_eq!(take_haptic_cues(), vec![Haptic::Win]);
+
+  let mut lost = app();
+  lost.set_haptic(record_haptic);
+  lost.start_mission(config(1, Some(1)), false);
+  let now = Instant::now();
+  lost.mark_playing_frame(now);
+  let secret = round(&lost).secret;
+  let wrong = if secret == 1 { 2 } else { 1 };
+  assert!(lost.guess_at(wrong, now).is_some());
+  assert_eq!(lost.outcome(), Some(Outcome::AttemptsExhausted));
+  assert_eq!(take_haptic_cues(), vec![Haptic::Loss]);
+}
+
 #[test]
 fn vibration_toggle_persists_independently_of_audio() {
   let dir = std::env::temp_dir().join(format!("guess-game-sonar-vibration-{}", std::process::id()));

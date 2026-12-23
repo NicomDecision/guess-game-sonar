@@ -61,6 +61,7 @@ public final class MainActivity extends NativeActivity {
 
   public void playHaptic(int cue) {
     long[] timings;
+    int[] amplitudes = null;
     switch (cue) {
       case 0:
         timings = new long[] { 0, 30 };
@@ -71,13 +72,29 @@ public final class MainActivity extends NativeActivity {
       case 2:
         timings = new long[] { 0, 100, 60, 100 };
         break;
+      case 3:
+        timings = new long[] { 0, 20, 60, 35 };
+        amplitudes = new int[] { 0, 90, 0, 200 };
+        break;
+      case 4:
+        timings = new long[] { 0, 35, 60, 20 };
+        amplitudes = new int[] { 0, 200, 0, 90 };
+        break;
+      case 5:
+        timings = new long[] { 0, 70, 40, 70, 40, 70 };
+        amplitudes = new int[] { 0, 255, 0, 255, 0, 255 };
+        break;
       default:
         return;
     }
     try {
       Vibrator vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
       if (vibrator != null && vibrator.hasVibrator()) {
-        vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
+        VibrationEffect effect =
+          amplitudes == null
+            ? VibrationEffect.createWaveform(timings, -1)
+            : VibrationEffect.createWaveform(timings, amplitudes, -1);
+        vibrator.vibrate(effect);
       }
     } catch (RuntimeException ignored) {
       // Haptics are optional on devices without a working vibrator service.

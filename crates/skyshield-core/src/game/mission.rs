@@ -131,6 +131,7 @@ pub struct MissionGuess {
   pub target_index: usize,
   pub number: u8,
   pub feedback: Feedback,
+  pub penalty: bool,
 }
 
 #[derive(Clone)]
@@ -355,6 +356,7 @@ impl MissionState {
       target_index: self.target_index,
       number,
       feedback,
+      penalty,
     });
     if feedback == Feedback::Hit {
       self.targets[self.target_index].damage = self.damage_deck.pop();
