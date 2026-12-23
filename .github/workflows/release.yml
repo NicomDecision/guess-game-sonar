@@ -178,6 +178,10 @@ jobs:
         with:
           version: ${{ needs.prepare-release.outputs.version }}
           version-code: ${{ needs.prepare-release.outputs.version-code }}
+          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key-alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key-password: ${{ secrets.ANDROID_KEY_PASSWORD }}
       - name: Prepare Android release asset
         run: cp ${{ steps.android-build.outputs.apk-path }} skyshield-game-android-arm64.apk
       - uses: actions/upload-artifact@v7
@@ -186,11 +190,14 @@ jobs:
           path: skyshield-game-android-arm64.apk
           if-no-files-found: error
           overwrite: true
-      # AAB (Google Play) disabled for now.
-      # - uses: actions/upload-artifact@v7
-      #   with:
-      #     name: asset-android-aab
-      #     path: skyshield-game-android-arm64.aab
+      - name: Prepare Android App Bundle release asset
+        run: cp ${{ steps.android-build.outputs.aab-path }} skyshield-game-android-arm64.aab
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-android-aab
+          path: skyshield-game-android-arm64.aab
+          if-no-files-found: error
+          overwrite: true
 
   publish-release:
     needs:
@@ -226,6 +233,7 @@ jobs:
             dist/asset-linux-desktop/skyshield-game-linux.png
             dist/asset-macos-app/skyshield-game-macos.zip
             dist/asset-android-apk/skyshield-game-android-arm64.apk
+            dist/asset-android-aab/skyshield-game-android-arm64.aab
             dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
           )
           # These exact filenames are also the installer's checksum lookup keys.

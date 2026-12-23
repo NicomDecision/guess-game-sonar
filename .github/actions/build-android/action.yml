@@ -1,5 +1,5 @@
-name: Build Android APK
-description: Build the Rust native library and assemble the Android APK
+name: Build Android APK and AAB
+description: Build the Rust native library and assemble Android APK and AAB release artifacts
 
 inputs:
   version:
@@ -10,15 +10,30 @@ inputs:
     description: Integer injected as ANDROID_VERSION_CODE (defaults to 1 when empty)
     required: false
     default: ""
+  keystore-base64:
+    description: Base64-encoded Android upload keystore
+    required: false
+    default: ""
+  keystore-password:
+    description: Android upload keystore password
+    required: false
+    default: ""
+  key-alias:
+    description: Android upload key alias
+    required: false
+    default: ""
+  key-password:
+    description: Android upload key password
+    required: false
+    default: ""
 
 outputs:
   apk-path:
-    description: Path to the debug-signed release APK
+    description: Path to the release APK
     value: ${{ steps.assemble.outputs.apk-path }}
-  # AAB (Google Play) disabled for now.
-  # aab-path:
-  #   description: Path to the built AAB (for Google Play)
-  #   value: ${{ steps.assemble.outputs.aab-path }}
+  aab-path:
+    description: Path to the release AAB for Google Play
+    value: ${{ steps.assemble.outputs.aab-path }}
 
 runs:
   using: composite
@@ -64,17 +79,43 @@ runs:
       shell: bash
       working-directory: crates/skyshield-mobile
       run: RUST_FONTCONFIG_DLOPEN=on cargo ndk -t arm64-v8a -o ../../android/app/src/main/jniLibs --platform 26 build --locked --lib --release
-    - name: Assemble Android APK
+    - name: Decode Android upload keystore
+      shell: bash
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore-password }}
+        ANDROID_KEY_ALIAS: ${{ inputs.key-alias }}
+        ANDROID_KEY_PASSWORD: ${{ inputs.key-password }}
+      run: |
+        set -euo pipefail
+        for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          if [[ -z "${!name}" ]]; then
+            echo "::error::Required Android signing secret is missing: ${name}"
+            exit 1
+          fi
+        done
+        signing_dir="${RUNNER_TEMP}/android-signing"
+        mkdir -p "$signing_dir"
+        chmod 700 "$signing_dir"
+        keystore_file="${signing_dir}/upload-keystore.jks"
+        printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_file"
+        test -s "$keystore_file"
+        chmod 600 "$keystore_file"
+        echo "ANDROID_KEYSTORE_FILE=${keystore_file}" >> "$GITHUB_ENV"
+
+    - name: Assemble Android APK and AAB
       id: assemble
       shell: bash
       working-directory: android
       env:
         APP_VERSION: ${{ inputs.version }}
         ANDROID_VERSION_CODE: ${{ inputs.version-code }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore-password }}
+        ANDROID_KEY_ALIAS: ${{ inputs.key-alias }}
+        ANDROID_KEY_PASSWORD: ${{ inputs.key-password }}
       run: |
-        ./gradlew --build-cache -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 :app:assembleRelease
+        ./gradlew --build-cache -Porg.gradle.java.installations.fromEnv=JAVA_HOME_25_X64 :app:assembleRelease :app:bundleRelease
         test -f app/build/outputs/apk/release/app-release.apk
+        test -f app/build/outputs/bundle/release/app-release.aab
         echo "apk-path=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
-        # AAB (Google Play) disabled for now:
-        # Replace :app:assembleRelease with :app:bundleRelease for the AAB.
-        # echo "aab-path=android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
+        echo "aab-path=android/app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
