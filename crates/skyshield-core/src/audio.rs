@@ -201,7 +201,8 @@ mod output {
   }
 }
 
-// Every output device is opened at this rate; the mixer resamples tracks to it.
+// Fixed output rate for platforms that cannot report one; Android uses the device rate.
+#[cfg(not(target_os = "android"))]
 const OUTPUT_RATE: usize = 22_050;
 const QUEUE_LEN: usize = 8;
 const IMA_BLOCK_HEADER: usize = 4;
