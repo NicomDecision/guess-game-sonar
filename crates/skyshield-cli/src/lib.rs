@@ -39,6 +39,13 @@ const EFFECTS_SETTING: usize = Lang::ALL.len() + 1;
 const AMBIENT_SETTING: usize = EFFECTS_SETTING + 1;
 const AMBIENT_TRACK_SETTING: usize = AMBIENT_SETTING + 1;
 
+const HOME_LINKS: [(&str, &str); 4] = [
+  (SITE_LABEL, SITE_URL),
+  ("<3", SUPPORT_SAVELIFE_URL),
+  ("U24", SUPPORT_U24_URL),
+  ("OLD", OLDBOI_URL),
+];
+
 enum KeyAction {
   Continue,
   Play(Cue),
@@ -46,11 +53,16 @@ enum KeyAction {
 }
 
 enum Screen {
-  Splash { selected: usize },
+  Splash {
+    selected: usize,
+    link: Option<usize>,
+  },
   Mission(Box<Mission>),
   Stats,
   CustomSetup(CustomSetup),
-  Settings { selected: usize },
+  Settings {
+    selected: usize,
+  },
 }
 
 pub fn run(initial_level: Option<Level>) -> std::io::Result<()> {
@@ -81,9 +93,13 @@ fn run_interactive(
     .map(Settings::load)
     .unwrap_or_default();
   i18n::apply(settings.language);
-  let mut screen = initial_level.map_or(Screen::Splash { selected: 0 }, |level| {
-    mission_screen(MissionConfig::preset(level))
-  });
+  let mut screen = initial_level.map_or(
+    Screen::Splash {
+      selected: 0,
+      link: None,
+    },
+    |level| mission_screen(MissionConfig::preset(level)),
+  );
   let mut confirm_quit = false;
   let mut focused = true;
   let mut audio = Audio::default();
@@ -138,8 +154,16 @@ fn run_interactive(
       }
     } else if key.code == KeyCode::Esc {
       match &mut screen {
+        Screen::Splash { link: Some(_), .. } => {
+          if let Screen::Splash { link, .. } = &mut screen {
+            *link = None;
+          }
+        }
         Screen::Stats | Screen::CustomSetup(_) | Screen::Settings { .. } => {
-          screen = Screen::Splash { selected: 0 };
+          screen = Screen::Splash {
+            selected: 0,
+            link: None,
+          };
         }
         Screen::Mission(mission) => {
           let previous = mission.state.phase();
@@ -181,7 +205,7 @@ fn draw(
 ) {
   let area = frame.area();
   match screen {
-    Screen::Splash { selected } => {
+    Screen::Splash { selected, .. } => {
       let title_lines = vec![Line::from(t!("menu.brand").to_string())];
 
       let title_height = title_lines.len() as u16;
@@ -422,7 +446,11 @@ fn draw(
     draw_version(frame, area);
   }
   if matches!(screen, Screen::Splash { .. }) {
-    draw_home_links(frame, area);
+    let link = match screen {
+      Screen::Splash { link, .. } => *link,
+      _ => None,
+    };
+    draw_home_links(frame, area, link);
   }
   if !mode.color {
     for cell in &mut frame.buffer_mut().content {
@@ -445,19 +473,17 @@ fn draw_version(frame: &mut Frame, area: Rect) {
   );
 }
 
-fn draw_home_links(frame: &mut Frame, area: Rect) {
+fn draw_home_links(frame: &mut Frame, area: Rect, focused: Option<usize>) {
   if area.width < 30 || area.height < 4 {
     return;
   }
   let y = area.bottom() - 2;
-  let style = Style::default().fg(Color::DarkGray);
   let mut x = area.x + 2;
-  for (label, url) in [
-    (SITE_LABEL, SITE_URL),
-    ("<3", SUPPORT_SAVELIFE_URL),
-    ("U24", SUPPORT_U24_URL),
-    ("OLD", OLDBOI_URL),
-  ] {
+  for (index, (label, url)) in HOME_LINKS.iter().enumerate() {
+    let style = match focused {
+      Some(focused) if focused == index => Style::default().add_modifier(Modifier::REVERSED),
+      _ => Style::default().fg(Color::DarkGray),
+    };
     if !write_link(frame.buffer_mut(), x, y, label, url, style) {
       break;
     }
@@ -519,7 +545,30 @@ fn handle_key(
 ) -> KeyAction {
   let mut next_screen = None;
   match screen {
-    Screen::Splash { selected } => match code {
+    Screen::Splash { selected, link } => match code {
+      // Tab toggles between the menu and the home links: entering focuses the
+      // first link, pressing it again on the last link returns to the menu.
+      KeyCode::Tab => {
+        *link = match *link {
+          None => Some(0),
+          Some(current) if current + 1 < HOME_LINKS.len() => Some(current + 1),
+          Some(_) => None,
+        };
+      }
+      _ if link.is_some() => match code {
+        KeyCode::Left | KeyCode::Char('h') => {
+          *link = Some(link.unwrap().saturating_sub(1));
+        }
+        KeyCode::Right | KeyCode::Char('l') => {
+          *link = Some((link.unwrap() + 1).min(HOME_LINKS.len() - 1));
+        }
+        KeyCode::Enter => {
+          if let Some(index) = *link {
+            open_external(HOME_LINKS[index].1);
+          }
+        }
+        _ => {}
+      },
       KeyCode::Up | KeyCode::Char('k') => {
         let mut next = selected.saturating_sub(1);
         if next == Level::ALL.len() + 1 {
@@ -567,7 +616,10 @@ fn handle_key(
       }
       (Phase::Finished(Outcome::Won), KeyCode::Char('n')) => return KeyAction::Quit,
       (Phase::Finished(_), KeyCode::Char('n')) => {
-        next_screen = Some(Screen::Splash { selected: 0 });
+        next_screen = Some(Screen::Splash {
+          selected: 0,
+          link: None,
+        });
       }
       (Phase::Playing, _) => {
         let cue = mission.handle_key(code, Instant::now());
@@ -605,7 +657,10 @@ fn handle_key(
               .and_then(|index| Lang::ALL.get(index))
               .copied();
             i18n::apply(settings.language);
-            next_screen = Some(Screen::Splash { selected: 0 });
+            next_screen = Some(Screen::Splash {
+              selected: 0,
+              link: None,
+            });
           }
         }
         if let Some(path) = settings_path {
@@ -625,6 +680,19 @@ fn mission_screen(config: MissionConfig) -> Screen {
   let mut mission = Mission::new(config);
   mission.state.start(Instant::now());
   Screen::Mission(Box::new(mission))
+}
+
+// Opens a URL in the system browser; non-fatal on unsupported platforms.
+fn open_external(url: &str) {
+  #[cfg(target_os = "macos")]
+  let result = std::process::Command::new("open").arg(url).spawn();
+  #[cfg(target_os = "windows")]
+  let result = std::process::Command::new("cmd")
+    .args(["/c", "start", "", url])
+    .spawn();
+  #[cfg(all(unix, not(target_os = "macos")))]
+  let result = std::process::Command::new("xdg-open").arg(url).spawn();
+  let _ = result;
 }
 
 fn stats_row(

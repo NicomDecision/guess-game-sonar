@@ -1,5 +1,5 @@
 use super::*;
-use ratatui::{Terminal, backend::TestBackend};
+use ratatui::{Terminal, backend::TestBackend, style::Modifier};
 use skyshield_core::game::mission::{Feedback, MissionLimits, MissionState, Movement};
 
 fn playing(config: MissionConfig) -> Screen {
@@ -239,6 +239,7 @@ fn narrow_ascii_layout_keeps_choices_and_input_without_color() {
 fn custom_fields_start_a_timed_multi_target_mission_with_equal_bounds_and_no_budget() {
   let mut screen = Screen::Splash {
     selected: Level::ALL.len(),
+    link: None,
   };
   let mut stats = MissionStats::default();
   test_key(&mut screen, &mut stats, KeyCode::Enter);
@@ -355,20 +356,62 @@ fn interactive_ambient_track_cycles_with_keys() {
 
 #[test]
 fn version_badge_sits_in_the_bottom_right_corner() {
-  let screen = Screen::Splash { selected: 0 };
+  let screen = Screen::Splash {
+    selected: 0,
+    link: None,
+  };
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
   assert!(rendered[22].trim_end().ends_with(VERSION_LABEL));
 }
 
 #[test]
 fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
-  let screen = Screen::Splash { selected: 0 };
+  let screen = Screen::Splash {
+    selected: 0,
+    link: None,
+  };
   let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(true), 80, 24));
   let row = &rendered[22];
   assert!(row.contains("\x1b]8;;https://nicom.com.ua/\x1b\\@NicomUA\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\<3\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://u24.gov.ua/uk\x1b\\U24\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OLD\x1b]8;;\x1b\\"));
+}
+
+#[test]
+fn home_links_are_keyboard_navigable_and_highlight_the_focused_link() {
+  let mut screen = Screen::Splash {
+    selected: 0,
+    link: None,
+  };
+  let mut stats = MissionStats::default();
+
+  // Tab moves focus onto the first link.
+  test_key(&mut screen, &mut stats, KeyCode::Tab);
+  assert!(matches!(screen, Screen::Splash { link: Some(0), .. }));
+
+  // Right advances across links.
+  test_key(&mut screen, &mut stats, KeyCode::Right);
+  assert!(matches!(screen, Screen::Splash { link: Some(1), .. }));
+
+  // Tab again returns to the menu from the last link.
+  let mut last = Screen::Splash {
+    selected: 0,
+    link: Some(HOME_LINKS.len() - 1),
+  };
+  test_key(&mut last, &mut stats, KeyCode::Tab);
+  assert!(matches!(last, Screen::Splash { link: None, .. }));
+
+  // The focused link renders reversed.
+  let focused = Screen::Splash {
+    selected: 0,
+    link: Some(0),
+  };
+  let backend = draw_screen(&focused, DisplayMode::for_test(true), 80, 24);
+  let buffer = backend.buffer();
+  // First link starts two cells into the bottom row; its style carries REVERSED.
+  let cell = &buffer[(2, buffer.area.height - 2)];
+  assert!(cell.style().add_modifier.contains(Modifier::REVERSED));
 }
 
 #[test]

@@ -6,9 +6,9 @@ Guidance for AI agents. Existing code is the source of truth for current behavio
 
 ## Skills
 
-Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code.
+Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code. Use the skill tool to load it.
 
-- `guess-game-conventions` — naming, comments, UI module structure, localization, tests.
+- `guess-game-conventions` — code and UI conventions for writing, reviewing, refactoring, or localizing code: naming, comments, error handling, UI modules, localization, tests.
 
 ## Subagents
 
