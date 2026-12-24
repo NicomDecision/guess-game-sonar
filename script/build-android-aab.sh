@@ -82,7 +82,7 @@ aab="$repo_root/android/app/build/outputs/bundle/release/app-release.aab"
   exit 1
 }
 
-mkdir -p "$repo_root/.tmp"
-dest="$repo_root/.tmp/skyshield-game-android-arm64.aab"
+mkdir -p "$repo_root/dist"
+dest="$repo_root/dist/skyshield-game-android-arm64.aab"
 cp "$aab" "$dest"
 echo "==> $dest"
