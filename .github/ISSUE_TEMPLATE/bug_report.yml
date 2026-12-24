@@ -1,0 +1,128 @@
+name: "🐛 Bug Report"
+description: Report a confirmed or reproducible problem in SKY SHIELD.
+title: "[BUG] "
+labels:
+  - type:bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report a problem found during testing.
+        Do not include personal information or private credentials.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android
+        - Desktop
+        - CLI/TUI
+        - Shared
+    validations:
+      required: true
+
+  - type: input
+    id: game_version
+    attributes:
+      label: Game version
+      description: "Example: 0.3.7 (35)"
+      placeholder: "Version / build number"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Device model or desktop hardware.
+      placeholder: "Example: Google Pixel 8"
+    validations:
+      required: false
+
+  - type: input
+    id: os_version
+    attributes:
+      label: Operating system
+      placeholder: "Example: Android 15 / Windows 11"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical - crash or game cannot be used
+        - High - major functionality affected
+        - Medium - functionality partially affected
+        - Low - minor issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Problem description
+      description: Describe what happened.
+      placeholder: "What is wrong?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the game
+        2. Start a session
+        3. Perform the action
+        4. Observe the problem
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      placeholder: "What should happen?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      placeholder: "What actually happens?"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: Reproducibility
+      options:
+        - Always
+        - Frequently
+        - Sometimes
+        - Happened once
+        - Unable to reproduce
+    validations:
+      required: true
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots, videos or logs
+      description: Attach files if available. Remove personal data first.
+      placeholder: "Drag and drop attachments here."
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional information
+      render: text
+    validations:
+      required: false

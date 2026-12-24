@@ -1,0 +1,65 @@
+name: "📝 General Feedback"
+description: Share your experience with SKY SHIELD.
+title: "[FEEDBACK] "
+labels:
+  - type:feedback
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share your general experience with SKY SHIELD.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Android
+        - Desktop
+        - CLI/TUI
+        - Shared
+    validations:
+      required: true
+
+  - type: input
+    id: game_version
+    attributes:
+      label: Game version
+      placeholder: "Version / build number"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: experience
+    attributes:
+      label: Overall experience
+      options:
+        - Excellent
+        - Good
+        - Average
+        - Poor
+    validations:
+      required: true
+
+  - type: textarea
+    id: positive
+    attributes:
+      label: What do you like?
+      description: What works well?
+    validations:
+      required: false
+
+  - type: textarea
+    id: improvements
+    attributes:
+      label: What should be improved?
+      description: What could make the game better?
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional comments
+    validations:
+      required: false
