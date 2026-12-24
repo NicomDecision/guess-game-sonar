@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <component type="desktop-application">
   <id>ua.com.nicom.skyshield</id>
   <metadata_license>CC0-1.0</metadata_license>
@@ -7,6 +7,13 @@
   <name xml:lang="uk">НЕБОЩИТ</name>
   <summary>Radar-themed number-guessing game</summary>
   <summary xml:lang="uk">Гра на вгадування чисел у тематиці радара</summary>
+  <description>
+    <p
+    >Sky Shield is a radar-themed number-guessing game. Take on missions to track and uncover hidden numbers while the active range narrows with every guess.</p>
+    <p
+      xml:lang="uk"
+    >Небощит — гра на вгадування чисел у тематиці радара. Виконуйте місії, відстежуйте цілі та знаходьте приховані числа, звужуючи діапазон з кожною спробою.</p>
+  </description>
   <developer id="ua.com.nicom">
     <name>NicomUA</name>
   </developer>
@@ -38,17 +45,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>Track targets on the radar and narrow the range</caption>
-      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/en/01-main-menu.png</image>
+      <image
+      >https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/en/01-main-menu.png</image>
     </screenshot>
     <screenshot>
       <caption>Track targets on the radar and narrow the range</caption>
-      <caption xml:lang="uk">Відстежуйте цілі на радарі та звужуйте діапазон</caption>
-      <image>https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/uk/01-main-menu.png</image>
+      <caption
+        xml:lang="uk"
+      >Відстежуйте цілі на радарі та звужуйте діапазон</caption>
+      <image
+      >https://raw.githubusercontent.com/NicomUA/neboshchyt/v0.3.6/docs/media/uk/01-main-menu.png</image>
     </screenshot>
   </screenshots>
   <releases>
-    <release version="0.3.6" date="2026-12-23">
-      <url>https://github.com/NicomUA/neboshchyt/releases/tag/v0.3.6</url>
-    </release>
+    <release version="0.3.6" date="2026-12-23" />
   </releases>
 </component>
