@@ -6,6 +6,7 @@
 | [game-rules.md](game-rules.md)     | Missions, choices, guessing, proximity, custom mode, stats  |
 | [frontends.md](frontends.md)       | Desktop, CLI and mobile: screens and keys                   |
 | [platforms.md](platforms.md)       | Linux, macOS, Android, iOS, CI, releases                    |
+| [PRIVACY.md](PRIVACY.md)           | Privacy policy: data stored locally, no collection          |
 
 ## Screenshots and branding
 

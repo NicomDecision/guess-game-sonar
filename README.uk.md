@@ -74,6 +74,8 @@ xattr -dr com.apple.quarantine "/Applications/Sky Shield.app"
 - Окремі перемикачі фонового звуку та звукових ефектів, п’ять варіантів фонового треку (Original, Fall No More, Tears in Rain, Retro Wave, Phantom), вібрація на мобільних пристроях і зменшення руху. Фоновий звук і ефекти за замовчуванням мають гучність 20% і 70%; звук і вібрація увімкнені за замовчуванням.
 - Налаштування й статистика місій на комп’ютері зберігаються в `~/.skyshield-game/` або `$XDG_DATA_HOME/skyshield-game/`: `settings.json` та `missions.json`. Наявні файли один раз переносяться з попереднього каталогу `guess-game-sonar` або застарілого `guess-game`; старі агрегати з `stats.json` не імпортуються.
 
+Гра не збирає й не надсилає персональних даних; деталі — в [політиці конфіденційності](docs/PRIVACY.md).
+
 Рядок `PATH`, який додав інсталятор, залишається; видаліть блок `# Added by the skyshield-game installer`, якщо додали його лише для цієї гри. Налаштування й статистика в `~/.skyshield-game/` (або `$XDG_DATA_HOME/skyshield-game`) зберігаються; видаліть цей каталог, щоб прибрати їх.
 
 Інші способи видалення: Android — `adb uninstall ua.com.nicom.skyshield`, iOS — видалити застосунок. Новий мобільний ID робить це окремим застосунком, тому дані старого мобільного застосунку не переносяться автоматично.
@@ -137,4 +139,4 @@ cargo test -p skyshield-game-android --features test-support
 - [`crates/skyshield-cli/`](crates/skyshield-cli/) — термінальний інтерфейс.
 - [`crates/skyshield-desktop/`](crates/skyshield-desktop/) — бінарник графічного інтерфейсу (`skyshield-game`).
 - [`crates/skyshield-mobile/`](crates/skyshield-mobile/) — сенсорний фронтенд і нативні точки входу. [`android/`](android/) та [`ios/`](ios/) містять платформні хости.
-- [`docs/`](docs/README.md) — архітектура, [платформи й релізи](docs/platforms.md) та [дизайн-специфікація](docs/design/DESIGN_HANDOFF.md).
+- [`docs/`](docs/README.md) — архітектура, [платформи й релізи](docs/platforms.md), [політика конфіденційності](docs/PRIVACY.md) та [дизайн-специфікація](docs/design/DESIGN_HANDOFF.md).

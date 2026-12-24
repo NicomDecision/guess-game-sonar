@@ -166,4 +166,4 @@ cargo test -p skyshield-game-android --features test-support
 - [`crates/skyshield-cli/`](crates/skyshield-cli/) — terminal UI.
 - [`crates/skyshield-desktop/`](crates/skyshield-desktop/) — desktop GUI binary (`skyshield-game`).
 - [`crates/skyshield-mobile/`](crates/skyshield-mobile/) — touch frontend and native Rust entry points. [`android/`](android/) and [`ios/`](ios/) contain the platform hosts.
-- [`docs/`](docs/README.md) — architecture, [platforms and releases](docs/platforms.md), and [design handoff](docs/design/DESIGN_HANDOFF.md).
+- [`docs/`](docs/README.md) — architecture, [platforms and releases](docs/platforms.md), [privacy policy](docs/PRIVACY.md), and [design handoff](docs/design/DESIGN_HANDOFF.md).
