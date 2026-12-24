@@ -112,8 +112,8 @@ jobs:
           git commit -m "neboshchyt ${VERSION}"
           git push
 
-  google-play-internal:
-    name: Upload Android AAB to Google Play Internal testing
+  google-play:
+    name: Upload Android AAB to Google Play
     needs: [detect, verify-release]
     if: ${{ needs.detect.outputs.play == 'true' }}
     runs-on: ubuntu-24.04
@@ -125,15 +125,47 @@ jobs:
         with:
           name: asset-android-aab
           path: dist
-      - name: Upload to Google Play Internal testing
+      # Closed testing (Alpha) is the track that must finish before production
+      # access: 12 testers opted in continuously for 14 days, then
+      # Dashboard -> Apply for production. Add internal to tracks for a
+      # quick pre-release sanity check (internal releases skip review).
+      - name: Upload to Google Play Closed testing (Alpha)
         uses: r0adkll/upload-google-play@v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
           packageName: ua.com.nicom.skyshield
           releaseFiles: dist/skyshield-game-android-arm64.aab
-          tracks: internal
+          tracks: alpha
           status: completed
           releaseName: ${{ needs.detect.outputs.tag }}
+
+      # Open testing (Beta) needs production access first on personal accounts
+      # created after Nov 13, 2023; enable once the closed test is accepted.
+      # - name: Upload to Google Play Open testing (Beta)
+      #   uses: r0adkll/upload-google-play@v1.1.5
+      #   with:
+      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+      #     packageName: ua.com.nicom.skyshield
+      #     releaseFiles: dist/skyshield-game-android-arm64.aab
+      #     tracks: beta
+      #     status: completed
+      #     releaseName: ${{ needs.detect.outputs.tag }}
+
+      # Production is promoted in Play Console (Testing -> Alpha/Beta ->
+      # Promote release -> Production, optionally staged) so the reviewed
+      # bundle is reused. Re-uploading the same AAB here fails Play's
+      # version-code checks; automate via the Publisher API promote call only
+      # if Console promotion stops being enough.
+      # - name: Upload to Google Play Production
+      #   uses: r0adkll/upload-google-play@v1.1.5
+      #   with:
+      #     serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+      #     packageName: ua.com.nicom.skyshield
+      #     releaseFiles: dist/skyshield-game-android-arm64.aab
+      #     tracks: production
+      #     status: inProgress
+      #     userFraction: 0.1
+      #     releaseName: ${{ needs.detect.outputs.tag }}
 
   # Flatpak publish — disabled for now.
   # Uncomment once the Flathub submission repo is public and FLATHUB_TOKEN is configured.
