@@ -24,6 +24,7 @@ pub const SITE_URL: &str = "https://nicom.com.ua/";
 pub const SUPPORT_SAVELIFE_URL: &str = "https://savelife.in.ua/";
 pub const SUPPORT_U24_URL: &str = "https://u24.gov.ua/uk";
 pub const OLDBOI_URL: &str = "https://www.youtube.com/@oldboiua";
+pub const BUG_REPORT_URL: &str = "https://forms.gle/ru7xhMr3QqfWfrsr7";
 
 #[derive(Clone)]
 pub enum Screen {

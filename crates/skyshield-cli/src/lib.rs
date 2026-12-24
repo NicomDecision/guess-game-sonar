@@ -14,7 +14,8 @@ rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
 use rust_i18n::t;
 use skyshield_core::app::{
-  OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL, VERSION_LABEL,
+  BUG_REPORT_URL, OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL,
+  VERSION_LABEL,
 };
 use skyshield_core::audio::{Audio, Cue};
 use skyshield_core::game::{
@@ -43,12 +44,13 @@ const AMBIENT_TRACK_SETTING: usize = AMBIENT_SETTING + 1;
 const LOAD_MS: u64 = 1200;
 
 // Footer links share the desktop's localized labels (`menu.*_label`).
-fn home_links() -> [(String, &'static str); 4] {
+fn home_links() -> [(String, &'static str); 5] {
   [
     (SITE_LABEL.to_string(), SITE_URL),
     (t!("menu.u24_label").to_string(), SUPPORT_U24_URL),
     (t!("menu.savelife_label").to_string(), SUPPORT_SAVELIFE_URL),
     (t!("menu.oldboi_label").to_string(), OLDBOI_URL),
+    (t!("menu.bug_report_label").to_string(), BUG_REPORT_URL),
   ]
 }
 
@@ -478,7 +480,7 @@ fn draw(
     screen,
     Screen::Loading(_) | Screen::Mission(_) | Screen::Settings { .. }
   ) {
-    draw_version(frame, area);
+    draw_version_badge(frame, area);
   }
   if matches!(screen, Screen::Splash { .. }) {
     let link = match screen {
@@ -495,16 +497,29 @@ fn draw(
   }
 }
 
-// One row above the bottom border, so the badge does not overwrite the frame.
-fn draw_version(frame: &mut Frame, area: Rect) {
-  let width = VERSION_LABEL.len() as u16;
-  if area.width < width + 4 || area.height < 4 {
+// Terminal adapter of the shared version badge: version text plus a bug-report
+// hyperlink, one row above the bottom border so it does not overwrite the frame.
+fn draw_version_badge(frame: &mut Frame, area: Rect) {
+  let label = t!("menu.bug_report_label").to_string();
+  let version_width = VERSION_LABEL.len() as u16;
+  let bug_width = label.chars().count() as u16;
+  let total = version_width + bug_width + 2;
+  if area.width < total + 4 || area.height < 4 {
     return;
   }
-  let badge = Rect::new(area.right() - width - 2, area.bottom() - 2, width, 1);
+  let y = area.bottom() - 2;
+  let version_x = area.right() - version_width - 2;
   frame.render_widget(
     Paragraph::new(VERSION_LABEL).style(Style::default().fg(Color::DarkGray)),
-    badge,
+    Rect::new(version_x, y, version_width, 1),
+  );
+  let _ = write_link(
+    frame.buffer_mut(),
+    version_x - bug_width - 2,
+    y,
+    &label,
+    BUG_REPORT_URL,
+    Style::default().fg(Color::DarkGray),
   );
 }
 
@@ -531,7 +546,10 @@ fn draw_home_links(frame: &mut Frame, area: Rect, focused: Option<usize>) {
 fn home_links_focus_color(index: usize) -> Color {
   if index == 3 {
     return Color::Yellow;
-  };
+  }
+  if index == 4 {
+    return Color::Red;
+  }
 
   Color::Cyan
 }

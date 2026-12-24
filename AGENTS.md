@@ -4,6 +4,8 @@ Guidance for AI agents. Existing code is the source of truth for current behavio
 
 **If you get stuck, always ask the user. Do not guess or silently pick a direction.**
 
+Always use `rg` (ripgrep) for searching files, if available.
+
 ## Skills
 
 Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code. Use the skill tool to load it.

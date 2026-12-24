@@ -14,7 +14,7 @@ use skyshield_components::gui_theme::{
 };
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
-  VERSION_LABEL, mission_attempts, mission_hits,
+  mission_attempts, mission_hits,
 };
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
 use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -616,16 +616,16 @@ impl Render for MobileSkyShield {
           .child(body),
       );
 
-    // Version badge: small and muted, clear of the bottom safe area.
-    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
+    // Version badge and bug-report link: small and muted, clear of the bottom safe area.
+    if self.app.transition.is_none()
+      && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
+    {
       app = app.child(
         div()
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0 + bottom_inset()))
-          .text_xs()
-          .text_color(rgb(palette.muted))
-          .child(VERSION_LABEL),
+          .child(skyshield_components::version_badge::version_badge(palette)),
       );
     }
 

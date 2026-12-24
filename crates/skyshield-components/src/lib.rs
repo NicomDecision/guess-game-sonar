@@ -7,6 +7,7 @@ pub mod controls;
 pub mod corner_links;
 pub mod gui_theme;
 pub mod mission_assets;
+pub mod version_badge;
 pub mod volume;
 
 #[cfg(test)]

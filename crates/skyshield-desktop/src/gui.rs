@@ -2,7 +2,7 @@ use rust_i18n::t;
 use skyshield_components::{gui_theme, mission_assets, volume};
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
-  VERSION_LABEL, mission_attempts, mission_hits,
+  mission_attempts, mission_hits,
 };
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
 use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
@@ -642,16 +642,16 @@ impl Render for SkyShieldApp {
       .child(self.render_title_bar(palette, cx))
       .child(body);
 
-    // Version badge: small and muted, above the screens but below the modals.
-    if !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. }) {
+    // Version badge and bug-report link: small and muted, above the screens but below the modals.
+    if self.app.transition.is_none()
+      && !matches!(self.app.screen, Screen::Splash | Screen::Menu { .. })
+    {
       root = root.child(
         div()
           .absolute()
           .right(px(8.0))
           .bottom(px(8.0))
-          .text_xs()
-          .text_color(rgb(palette.muted))
-          .child(VERSION_LABEL),
+          .child(skyshield_components::version_badge::version_badge(palette)),
       );
     }
 

@@ -1,11 +1,12 @@
 use crate::gui_theme::GuiPalette;
+use crate::version_badge::version_badge;
 use gpui::{
   InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement, Styled, div, px, rgb,
   svg,
 };
 use rust_i18n::t;
 use skyshield_core::app::{
-  OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL, VERSION_LABEL,
+  OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL,
 };
 
 const ICON_SIZE: f32 = 24.0;
@@ -45,6 +46,7 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
             width: NICOMUA_WIDTH,
             height: NICOMUA_HEIGHT,
             hover_color: palette.accent,
+            dim: 1.0,
           },
         ))
         .child(icon_link(
@@ -57,6 +59,7 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
             width: ICON_SIZE,
             height: ICON_SIZE,
             hover_color: palette.accent,
+            dim: 1.0,
           },
         ))
         .child(icon_link(
@@ -69,6 +72,7 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
             width: ICON_SIZE,
             height: ICON_SIZE,
             hover_color: palette.accent,
+            dim: 1.0,
           },
         ))
         .child(icon_link(
@@ -81,14 +85,11 @@ pub fn home_links(palette: GuiPalette) -> impl IntoElement {
             width: OLD_BOI_WIDTH,
             height: OLD_BOI_HEIGHT,
             hover_color: palette.warm,
+            dim: 1.0,
           },
         )),
     )
-    .child(
-      div()
-        .debug_selector(|| "home-version".into())
-        .child(VERSION_LABEL),
-    )
+    .child(version_badge(palette))
 }
 
 struct IconLink {
@@ -99,6 +100,7 @@ struct IconLink {
   width: f32,
   height: f32,
   hover_color: u32,
+  dim: f32,
 }
 
 fn icon_link(palette: GuiPalette, link: IconLink) -> impl IntoElement {
@@ -110,6 +112,7 @@ fn icon_link(palette: GuiPalette, link: IconLink) -> impl IntoElement {
     width,
     height,
     hover_color,
+    dim,
   } = link;
   div()
     .id(id)
@@ -132,7 +135,8 @@ fn icon_link(palette: GuiPalette, link: IconLink) -> impl IntoElement {
         .h(px(height))
         .flex_shrink_0()
         .text_color(rgb(palette.muted))
-        .group_hover(id, |style| style.text_color(rgb(hover_color))),
+        .opacity(dim)
+        .group_hover(id, |style| style.text_color(rgb(hover_color)).opacity(1.0)),
     )
 }
 
@@ -148,6 +152,9 @@ mod tests {
       div()
         .relative()
         .size_full()
+        .flex()
+        .flex_col()
+        .justify_end()
         .child(home_links(GuiPalette::new(false)))
     }
   }
@@ -165,6 +172,7 @@ mod tests {
       ("home-savelife-link", SUPPORT_SAVELIFE_URL),
       ("home-u24-link", SUPPORT_U24_URL),
       ("home-oldboi-link", OLDBOI_URL),
+      ("home-bug-link", skyshield_core::app::BUG_REPORT_URL),
     ] {
       let bounds = visual
         .debug_bounds(selector)
@@ -177,5 +185,15 @@ mod tests {
       .debug_bounds("home-savelife-link")
       .expect("icon link");
     assert_eq!(site.size.height, icon.size.height);
+    let bug = visual.debug_bounds("home-bug-link").expect("bug link");
+    let version = visual.debug_bounds("home-version").expect("version badge");
+    assert!(
+      version.right() <= bug.left(),
+      "bug: {bug:?}, version: {version:?}"
+    );
+    assert!(
+      bug.center().y >= version.top() && bug.center().y <= version.bottom(),
+      "bug must share the version row: bug: {bug:?}, version: {version:?}"
+    );
   }
 }
