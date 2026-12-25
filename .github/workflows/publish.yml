@@ -120,11 +120,35 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Checkout cleans untracked files, so it must run before the artifact download.
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ needs.detect.outputs.tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
       - name: Download AAB build artifact
         uses: actions/download-artifact@v8
         with:
           name: asset-android-aab
           path: dist
+      - name: Write Play release notes from commits since the previous release
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PREV=$(git describe --tags --abbrev=0 "${TAG}^")
+          mkdir -p play-notes
+          # The version bump commit is not a user-facing change.
+          git log --no-merges --pretty='- %s' "${PREV}..${TAG}" \
+            | grep -v '^- chore: bump version to ' > commits.txt || true
+          if [[ ! -s commits.txt ]]; then
+            echo "Maintenance release." > commits.txt
+          fi
+          # Play caps release notes at 500 characters; drop whole lines past the cap.
+          awk '{ n = length($0) + 1; if (total + n > 500) exit; print; total += n }' \
+            commits.txt > play-notes/whatsnew-en-US
+          cat play-notes/whatsnew-en-US
       # Closed testing (Alpha) is the track that must finish before production
       # access: 12 testers opted in continuously for 14 days, then
       # Dashboard -> Apply for production. Add internal to tracks for a
@@ -138,6 +162,7 @@ jobs:
           tracks: alpha
           status: completed
           releaseName: ${{ needs.detect.outputs.tag }}
+          whatsNewDirectory: play-notes
 
       # Open testing (Beta) needs production access first on personal accounts
       # created after Nov 13, 2023; enable once the closed test is accepted.
