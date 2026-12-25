@@ -124,11 +124,6 @@
     "icons/check_light.png",
     "icons/chevron_right.png",
     "icons/chevron_right_light.png",
-    "icons/clock.png",
-    "icons/close.png",
-    "icons/close_light.png",
-    "icons/mission.png",
-    "icons/muted.png",
     "icons/night.png",
     "icons/night_light.png",
     "icons/patrol.png",
@@ -138,13 +133,9 @@
     "icons/settings_light.png",
     "icons/sliders.png",
     "icons/sliders_light.png",
-    "icons/sound.png",
     "icons/stats.png",
     "icons/stats_light.png",
-    "icons/training.png",
-    "icons/trophy.png",
-    "icons/trophy_light.png",
-    "icons/vibration.png"
+    "icons/training.png"
   ],
   "font": {
     "file": "fonts/NeboshchytPixel-Regular.ttf",
