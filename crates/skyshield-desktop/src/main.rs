@@ -10,6 +10,7 @@ use skyshield_locales as i18n;
 mod gui;
 
 const APP_ID: &str = "ua.com.nicom.skyshield";
+#[cfg(target_os = "macos")]
 const APP_NAME: &str = "НЕБОЩИТ";
 
 #[derive(Parser)]
