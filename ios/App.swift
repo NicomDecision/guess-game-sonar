@@ -90,20 +90,13 @@ private final class GPUIEmbeddedView: UIView {
 
   /// Starts GPUI and builds the embedded view.
   ///
-  /// The Rust side catches launch failures and exposes them via
-  /// `skyshield_game_ios_startup_error` instead of aborting, so we can log the
-  /// message and show an error screen instead of crashing.
+  /// Fatal Rust panics abort through the shared panic hook, so native crash
+  /// diagnostics capture them. A missing GPUI window still falls back to the
+  /// error screen.
   static func start(frame: CGRect) -> Result<GPUIEmbeddedView, StartupFailure> {
     gpui_ios_set_embedded()
     skyshield_game_ios_register_app()
     gpui_ios_run_demo()
-
-    if let ptr = skyshield_game_ios_startup_error() {
-      let message = String(cString: ptr)
-      skyshield_game_ios_free_string(ptr)
-      startupLogger.error("\(message, privacy: .public)")
-      return .failure(StartupFailure(message: message))
-    }
 
     guard let window = gpui_ios_get_window(),
       let controllerPointer = gpui_ios_view_controller(window)

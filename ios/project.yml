@@ -86,6 +86,8 @@ targets:
         "SKYSHIELD_GAME_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../crates/skyshield-mobile/target/aarch64-apple-ios/debug/libskyshield_game.a"
       configs:
         Release:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+          STRIP_INSTALLED_PRODUCT: YES
           "SKYSHIELD_GAME_STATIC_LIB[sdk=iphonesimulator*]": "$(PROJECT_DIR)/../crates/skyshield-mobile/target/aarch64-apple-ios-sim/release/libskyshield_game.a"
           "SKYSHIELD_GAME_STATIC_LIB[sdk=iphoneos*]": "$(PROJECT_DIR)/../crates/skyshield-mobile/target/aarch64-apple-ios/release/libskyshield_game.a"
     preBuildScripts:
@@ -105,6 +107,9 @@ targets:
           if [ "${CONFIGURATION}" = "Release" ]; then
             CARGO_PROFILE=--release
             PROFILE_DIR=release
+            # Keep line tables out of the shipped binary but in the dSYM.
+            export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+            export CARGO_PROFILE_RELEASE_STRIP=none
           else
             CARGO_PROFILE=
             PROFILE_DIR=debug

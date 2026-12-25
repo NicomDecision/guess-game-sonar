@@ -28,10 +28,10 @@ fn android_main(app: android_activity::AndroidApp) {
       .with_tag("skyshield-game"),
   );
   gpui_mobile::android::jni::install_panic_hook();
+  skyshield_components::crash_reporting::install_abort_on_panic_hook();
   let _platform = gpui_mobile::android::jni::init_platform(&app);
   let Some(platform) = gpui_mobile::android::jni::shared_platform() else {
-    log::error!("failed to initialize GPUI Android platform");
-    return;
+    panic!("failed to initialize GPUI Android platform");
   };
   let system_is_dark = match query_system_is_dark(&app) {
     Ok(is_dark) => is_dark,
@@ -60,8 +60,7 @@ fn android_main(app: android_activity::AndroidApp) {
       },
     );
     if let Err(error) = result {
-      log::error!("failed to open Android game window: {error:#}");
-      return;
+      panic!("failed to open Android game window: {error:#}");
     }
     #[cfg(target_os = "android")]
     if let Some(window) =
@@ -81,45 +80,6 @@ fn android_main(app: android_activity::AndroidApp) {
   // Activity, so end the process with it; the next launch cold-starts.
   log::info!("android_main: event loop exited — terminating process");
   std::process::exit(0);
-}
-
-/// Turn a panic payload into a readable message.
-#[allow(dead_code)]
-fn panic_payload_message(payload: &(dyn std::any::Any + Send)) -> String {
-  if let Some(message) = payload.downcast_ref::<&str>() {
-    (*message).to_owned()
-  } else if let Some(message) = payload.downcast_ref::<String>() {
-    message.clone()
-  } else {
-    "panic (non-string payload)".to_owned()
-  }
-}
-
-/// Run `body`, turning any panic into an `Err(String)`.
-///
-/// iOS calls our launch callback from inside `gpui_ios_run_demo`, which is
-/// `extern "C"`. A panic there can't unwind and just aborts the process, so we
-/// catch it here and hand the message to Swift to show an error screen.
-#[allow(dead_code)]
-fn run_launch_guarded<R>(body: impl FnOnce() -> R + std::panic::UnwindSafe) -> Result<R, String> {
-  std::panic::catch_unwind(body).map_err(|payload| panic_payload_message(&*payload))
-}
-
-#[cfg(target_os = "ios")]
-use std::sync::{Mutex, OnceLock};
-
-/// The latest iOS launch error, picked up by Swift through the FFI getter.
-#[cfg(target_os = "ios")]
-static IOS_STARTUP_ERROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
-
-#[cfg(target_os = "ios")]
-fn ios_startup_error_slot() -> &'static Mutex<Option<String>> {
-  IOS_STARTUP_ERROR.get_or_init(|| Mutex::new(None))
-}
-
-#[cfg(target_os = "ios")]
-fn record_ios_startup_error(message: String) {
-  *ios_startup_error_slot().lock().unwrap() = Some(message);
 }
 
 #[cfg(any(target_os = "ios", feature = "test-support"))]
@@ -178,12 +138,7 @@ fn launch_ios_app(cx: &mut App) {
     let content = cx.new(|cx| mobile_gui::MobileSkyShield::new(window, cx));
     cx.new(|cx| gpui_kit::component::Root::new(content, window, cx))
   }) {
-    let message = format!("failed to open iOS game window: {error:#}");
-    // stderr is /dev/null on iOS, so eprintln! would just drop this. Log it
-    // and hand it to Swift instead.
-    log::error!(target: "startup", "{message}");
-    record_ios_startup_error(message);
-    return;
+    panic!("failed to open iOS game window: {error:#}");
   }
   IOS_APP.with(|app| *app.borrow_mut() = Some(cx.to_async()));
   cx.activate(true);
@@ -191,9 +146,9 @@ fn launch_ios_app(cx: &mut App) {
 
 /// Register the GPUI iOS app callback.
 ///
-/// The body runs inside `run_launch_guarded`, so a panic in the deep
-/// open_window → wgpu/Metal path becomes an error we can show instead of
-/// aborting across the extern "C" boundary.
+/// Runs inside `gpui_ios_run_demo` (an `extern "C"` entry point). The panic
+/// hook aborts after logging, so a fatal panic becomes a native crash instead
+/// of unwinding across the FFI boundary.
 #[cfg(target_os = "ios")]
 #[unsafe(no_mangle)]
 pub extern "C" fn skyshield_game_ios_register_app() {
@@ -207,42 +162,21 @@ pub extern "C" fn skyshield_game_ios_register_app() {
       .init();
   }
 
-  gpui_mobile::ios::ffi::set_app_callback(Box::new(|cx: &mut App| {
-    let outcome = run_launch_guarded(std::panic::AssertUnwindSafe(|| {
-      launch_ios_app(cx);
-    }));
-    if let Err(message) = outcome {
-      log::error!(target: "startup", "GPUI iOS init panicked: {message}");
-      record_ios_startup_error(message);
-    }
+  install_ios_panic_log_hook();
+  skyshield_components::crash_reporting::install_abort_on_panic_hook();
+
+  gpui_mobile::ios::ffi::set_app_callback(Box::new(launch_ios_app));
+}
+
+/// stderr is /dev/null on iOS, so mirror panic diagnostics into os_log before
+/// the shared abort hook terminates the process.
+#[cfg(target_os = "ios")]
+fn install_ios_panic_log_hook() {
+  let previous = std::panic::take_hook();
+  std::panic::set_hook(Box::new(move |info| {
+    log::error!(target: "startup", "PANIC: {info}");
+    previous(info);
   }));
-}
-
-/// Return the recorded startup error as a C string (and clear it), or null if
-/// launch succeeded. Caller frees it with `skyshield_game_ios_free_string`.
-#[cfg(target_os = "ios")]
-#[unsafe(no_mangle)]
-pub extern "C" fn skyshield_game_ios_startup_error() -> *mut std::os::raw::c_char {
-  match ios_startup_error_slot().lock().unwrap().take() {
-    Some(message) => match std::ffi::CString::new(message) {
-      Ok(cstring) => cstring.into_raw(),
-      Err(_) => std::ptr::null_mut(),
-    },
-    None => std::ptr::null_mut(),
-  }
-}
-
-/// Free a string returned by `skyshield_game_ios_startup_error`.
-///
-/// # Safety
-/// `ptr` must be null or a pointer previously returned by
-/// `skyshield_game_ios_startup_error` and not yet freed.
-#[cfg(target_os = "ios")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn skyshield_game_ios_free_string(ptr: *mut std::os::raw::c_char) {
-  if !ptr.is_null() {
-    drop(unsafe { std::ffi::CString::from_raw(ptr) });
-  }
 }
 
 #[cfg(target_os = "android")]
@@ -279,39 +213,4 @@ fn query_system_is_dark(app: &android_activity::AndroidApp) -> Result<bool, jni:
     2 => true,
     _ => gpui_mobile::android::jni::query_night_mode_via_jni(),
   })
-}
-
-#[cfg(test)]
-mod tests {
-  use super::*;
-
-  #[test]
-  fn panic_payload_message_extracts_str_payload() {
-    let payload = std::panic::catch_unwind(|| panic!("simulated renderer failure")).unwrap_err();
-    assert_eq!(
-      panic_payload_message(&*payload),
-      "simulated renderer failure"
-    );
-  }
-
-  #[test]
-  fn panic_payload_message_extracts_string_payload() {
-    let payload = std::panic::catch_unwind(|| panic!("{}", "simulated".to_string())).unwrap_err();
-    assert_eq!(panic_payload_message(&*payload), "simulated");
-  }
-
-  /// If the launch closure panics, we get an error back instead of unwinding.
-  #[test]
-  fn launch_guard_returns_error_instead_of_unwinding() {
-    let result = run_launch_guarded(|| -> () {
-      panic!("simulated wgpu renderer failure");
-    });
-    assert_eq!(result, Err("simulated wgpu renderer failure".to_string()));
-  }
-
-  #[test]
-  fn launch_guard_returns_value_on_success() {
-    let result = run_launch_guarded(|| 42_u32);
-    assert_eq!(result, Ok(42_u32));
-  }
 }

@@ -96,9 +96,17 @@ jobs:
           sha: ${{ needs.prepare-release.outputs.sha }}
       - uses: ./.github/actions/setup
       - name: Build release binary
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_STRIP: none
         run: cargo build --locked --release
       - name: Prepare Linux release assets
         run: |
+          set -euo pipefail
+          debug="${{ matrix.asset }}.debug"
+          objcopy --only-keep-debug target/release/skyshield-game "$debug"
+          strip --strip-all target/release/skyshield-game
+          objcopy --add-gnu-debuglink="$debug" target/release/skyshield-game
           cp target/release/skyshield-game ${{ matrix.asset }}
           if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
             cp packaging/linux/ua.com.nicom.skyshield.desktop skyshield-game-linux.desktop
@@ -108,6 +116,12 @@ jobs:
         with:
           name: asset-${{ matrix.artifact }}
           path: ${{ matrix.asset }}
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-linux-debug-${{ matrix.arch }}
+          path: ${{ matrix.asset }}.debug
           if-no-files-found: error
           overwrite: true
       - uses: actions/upload-artifact@v7
@@ -134,13 +148,29 @@ jobs:
       - name: Add macOS target
         run: rustup target add aarch64-apple-darwin
       - name: Build release binary
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+          CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: packed
         run: cargo build --locked --release --target aarch64-apple-darwin
       - name: Create app bundle
         run: ./script/make-macos-app.sh target/aarch64-apple-darwin/release/skyshield-game skyshield-game-macos.zip "${{ needs.prepare-release.outputs.version }}"
+      - name: Prepare macOS dSYM
+        run: |
+          set -euo pipefail
+          dsym=target/aarch64-apple-darwin/release/skyshield-game.dSYM
+          test -d "$dsym"
+          ditto -c -k --sequesterRsrc --keepParent "$dsym" skyshield-game-macos.dSYM.zip
       - uses: actions/upload-artifact@v7
         with:
           name: asset-macos-app
           path: skyshield-game-macos.zip
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-macos-dsym
+          path: skyshield-game-macos.dSYM.zip
           if-no-files-found: error
           overwrite: true
 
@@ -165,6 +195,12 @@ jobs:
         with:
           name: asset-ios-simulator-app
           path: ${{ steps.ios-build.outputs.zip-path }}
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: asset-ios-dsym
+          path: ${{ steps.ios-build.outputs.dsym-path }}
           if-no-files-found: error
           overwrite: true
 
@@ -249,9 +285,13 @@ jobs:
             dist/asset-linux-arm64-binary/skyshield-game-linux-arm64
             dist/asset-linux-desktop/skyshield-game-linux.desktop
             dist/asset-linux-desktop/skyshield-game-linux.png
+            dist/asset-linux-debug-x86_64/skyshield-game-linux.debug
+            dist/asset-linux-debug-arm64/skyshield-game-linux-arm64.debug
             dist/asset-macos-app/skyshield-game-macos.zip
+            dist/asset-macos-dsym/skyshield-game-macos.dSYM.zip
             dist/asset-android-apk/skyshield-game-android-arm64.apk
             dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
+            dist/asset-ios-dsym/skyshield-game-ios-simulator.dSYM.zip
           )
           # These exact filenames are also the installer's checksum lookup keys.
           for asset in "${assets[@]}"; do

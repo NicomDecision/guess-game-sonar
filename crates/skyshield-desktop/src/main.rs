@@ -55,6 +55,8 @@ fn main() {
     return;
   }
 
+  skyshield_components::crash_reporting::install_abort_on_panic_hook();
+
   #[cfg(target_os = "macos")]
   set_process_name();
 

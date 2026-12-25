@@ -9,6 +9,9 @@ outputs:
   zip-path:
     description: Path to the zipped simulator app
     value: ${{ steps.simulator.outputs.zip-path }}
+  dsym-path:
+    description: Path to the zipped simulator app dSYM
+    value: ${{ steps.simulator.outputs.dsym-path }}
 
 runs:
   using: composite
@@ -76,3 +79,7 @@ runs:
         test -d "$APP"
         ditto -c -k --sequesterRsrc --keepParent "$APP" skyshield-game-ios-simulator.zip
         echo "zip-path=skyshield-game-ios-simulator.zip" >> "$GITHUB_OUTPUT"
+        DSYM="$APP.dSYM"
+        test -d "$DSYM"
+        ditto -c -k --sequesterRsrc --keepParent "$DSYM" skyshield-game-ios-simulator.dSYM.zip
+        echo "dsym-path=skyshield-game-ios-simulator.dSYM.zip" >> "$GITHUB_OUTPUT"

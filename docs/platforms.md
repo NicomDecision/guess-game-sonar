@@ -26,7 +26,7 @@ CI installs JDK 17 and 25; Gradle's daemon criteria request JDK 25. The Rust bui
 
 - Bundle ID: `ua.com.nicom.skyshield`. `ios/project.yml` generates the gitignored Xcode project and `Info.plist`; project, scheme and product are `SkyShield` (`SkyShield.app`).
 - iOS 16+, arm64, portrait. Device and Apple Silicon simulator; no Intel simulators.
-- FFI: `skyshield_game_ios_register_app`, `set_preferences` (dark mode, reduce motion), `startup_error`. Launch runs in `run_launch_guarded`, so a panic becomes an error screen instead of an abort.
+- FFI: `skyshield_game_ios_register_app`, `set_preferences` (dark mode, reduce motion). Fatal Rust panics abort through the shared panic hook so Apple crash diagnostics capture them; panic messages are also written to `os_log`.
 - `os-logging` only for real Apple builds. The device build and unsigned IPA are disabled in CI.
 
 ## CI and releases
@@ -46,6 +46,13 @@ Release assets in `NicomUA/neboshchyt`:
 - `skyshield-game-macos.zip`
 - `skyshield-game-android-arm64.apk`
 - `skyshield-game-ios-simulator.zip`
+- `skyshield-game-linux.debug`, `skyshield-game-linux-arm64.debug`
+- `skyshield-game-macos.dSYM.zip`
+- `skyshield-game-ios-simulator.dSYM.zip`
 - `SHA256SUMS`
 
 `script/install.sh` checks downloads against `SHA256SUMS` when available. Its Linux desktop integration requests `ua.com.nicom.skyshield.desktop` and `.png`, which do not match the release asset names above.
+
+## Crash diagnostics
+
+All graphical entry points install the shared `install_abort_on_panic_hook()` (Android after `android_logger` and gpui-mobile's logcat panic hook, iOS after `os_log` logging, desktop after the CLI branch) so a Rust panic runs the existing panic hook and then aborts the process. CLI/TUI panics keep their normal behavior. Android keeps its native debug symbols in the AAB; Linux release binaries are stripped and shipped alongside a matching ELF `.debug` file; macOS and iOS release builds emit matching `.dSYM` archives. Symbolicate Linux crashes with `addr2line -e skyshield-game-linux.debug`, macOS/iOS crashes with `atos -o <binary> -arch arm64 -l <load-address>` after loading the `.dSYM` in Xcode, and Android crashes from Play Console with the AAB's native debug symbols.
