@@ -30,16 +30,16 @@ impl MissionConfig {
   pub fn preset(level: Level) -> Self {
     let (target_count, attempt_budget, movement, time_limit) = match level {
       Level::Easy => (1, None, Movement::Still, None),
-      Level::Medium => (3, Some(35), Movement::Slow, Some(Duration::from_secs(180))),
+      Level::Medium => (3, Some(24), Movement::Slow, Some(Duration::from_secs(180))),
       Level::Hard => (
         5,
-        Some(25),
+        Some(15),
         Movement::OnMiss,
         Some(Duration::from_secs(120)),
       ),
       Level::Extreme => (
         10,
-        Some(15),
+        Some(20),
         Movement::Continuous,
         Some(Duration::from_secs(90)),
       ),

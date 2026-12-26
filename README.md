@@ -49,6 +49,8 @@ Desktop Home, Night Watch in the terminal, and Android Settings.
 | :--------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------------: |
 | ![Desktop Home screen with radar and four mission cards](docs/media/en/desktop-home.png) | ![Android Settings with language, appearance, theme, ambient track, and audio controls](docs/media/en/android-settings.png) |
 
+Screenshots are illustrative and may show older attempt budgets; the [mission table](#missions) lists current values.
+
 ### Terminal CLI
 
 ![Night Watch in the terminal with radar, targets, and number grid](docs/media/en/cli-night-watch.png)
@@ -58,9 +60,9 @@ Desktop Home, Night Watch in the terminal, and Android Settings.
 | Mission     | Flag      | Range | Targets | Shared attempts | Clock     | Number buttons |
 | ----------- | --------- | ----- | ------: | --------------: | --------- | -------------: |
 | Training    | `easy`    | 1–10  |       1 |       Unlimited | Stopwatch |             10 |
-| Patrol      | `medium`  | 1–50  |       3 |              35 | 3:00      |             20 |
-| Night Watch | `hard`    | 1–100 |       5 |              25 | 2:00      |             20 |
-| Last Line   | `extreme` | 1–250 |      10 |              15 | 1:30      |             20 |
+| Patrol      | `medium`  | 1–50  |       3 |              24 | 3:00      |             20 |
+| Night Watch | `hard`    | 1–100 |       5 |              15 | 2:00      |             20 |
+| Last Line   | `extreme` | 1–250 |      10 |              20 | 1:30      |             20 |
 
 - Candidates are sampled from the original mission range and always include the target. Misses narrow the displayed active range, not the candidate pool; wrong-guess histories reset per target.
 - Each valid guess costs one attempt. A repeated incorrect guess against the same target costs one extra attempt in Night Watch and Last Line.

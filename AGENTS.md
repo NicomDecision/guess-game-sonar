@@ -26,7 +26,7 @@ Sky Shield (`NicomUA/neboshchyt`) is a radar-themed number-guessing game with on
 - **CLI** (Ratatui + crossterm) — `--cli`.
 - **Mobile touch UI** — `crates/skyshield-mobile/`, hosted by Android and iOS.
 
-Mission presets in src/game/mission.rs: Easy 1–10 / 1 target / unlimited / no time limit; Medium 1–50 / 3 targets / 35 shared attempts / 180 s; Hard 1–100 / 5 targets / 25 attempts / 120 s; Extreme 1–250 / 10 targets / 15 attempts / 90 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
+Mission presets are defined in crates/skyshield-core/src/game/mission.rs and covered by preset tests. Easy: 1–10 / 1 target / unlimited / no time limit; Medium: 1–50 / 3 targets / 24 shared attempts / 180 s; Hard: 1–100 / 5 targets / 15 attempts / 120 s; Extreme: 1–250 / 10 targets / 20 attempts / 90 s. Preserve these unless specifically requested to rebalance. Custom capacity: 48.
 
 GUI and mobile show a fixed 10 choices per turn for Easy, 20 for Medium/Hard/Extreme, and for custom missions 10 or 20 when the range spans at least 50, sampled from the original mission range; the secret is always included. Wrong guesses reshuffle the same count instead of narrowing forever. A repeated wrong guess costs an extra attempt on Hard and Extreme. History resets per target. The active-range indicator does not filter choices. The CLI accepts any typed number in range. Preserve existing legacy CLI interface and interactive mission mode.
 

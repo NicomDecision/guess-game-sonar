@@ -72,12 +72,7 @@ impl Level {
 
   // Wrong guesses allowed before the round is lost. None means unlimited.
   pub fn max_attempts(self) -> Option<usize> {
-    match self {
-      Level::Easy => None,
-      Level::Medium => Some(10),
-      Level::Hard => Some(10),
-      Level::Extreme => Some(5),
-    }
+    self::mission::MissionConfig::preset(self).attempt_budget
   }
 
   // Canonical English key used for persisted stats. Never localize this.
@@ -102,9 +97,21 @@ impl Level {
   pub fn difficulty_meta(self) -> String {
     match self {
       Level::Easy => t!("level.easy_meta").to_string(),
-      Level::Medium => t!("level.medium_meta").to_string(),
-      Level::Hard => t!("level.hard_meta").to_string(),
-      Level::Extreme => t!("level.extreme_meta").to_string(),
+      Level::Medium => t!(
+        "level.medium_meta",
+        attempts = self.max_attempts().unwrap_or_default()
+      )
+      .to_string(),
+      Level::Hard => t!(
+        "level.hard_meta",
+        attempts = self.max_attempts().unwrap_or_default()
+      )
+      .to_string(),
+      Level::Extreme => t!(
+        "level.extreme_meta",
+        attempts = self.max_attempts().unwrap_or_default()
+      )
+      .to_string(),
     }
   }
 

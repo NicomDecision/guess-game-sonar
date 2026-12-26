@@ -192,9 +192,9 @@ fn seeded_preset_balance_simulation() {
 fn preset_limits_match_requested_balance() {
   for (level, targets, budget, seconds) in [
     (Level::Easy, 1, None, None),
-    (Level::Medium, 3, Some(35), Some(180)),
-    (Level::Hard, 5, Some(25), Some(120)),
-    (Level::Extreme, 10, Some(15), Some(90)),
+    (Level::Medium, 3, Some(24), Some(180)),
+    (Level::Hard, 5, Some(15), Some(120)),
+    (Level::Extreme, 10, Some(20), Some(90)),
   ] {
     let config = MissionConfig::preset(level);
     assert_eq!(config.target_count, targets);
