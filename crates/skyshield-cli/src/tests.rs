@@ -858,3 +858,27 @@ fn display_mode_helpers_cover_unicode_and_ascii_branches() {
   let detected = DisplayMode::detect();
   assert!(!detected.target_lines(&statuses, 80, 24).is_empty());
 }
+
+#[test]
+fn splash_navigation_skips_separator_row() {
+  let mut selected = Level::ALL.len();
+  let mut link = None;
+  let settings = Settings::default();
+  home::handle_splash_key(&mut selected, &mut link, &settings, KeyCode::Down);
+  assert_eq!(selected, Level::ALL.len() + 2);
+  home::handle_splash_key(&mut selected, &mut link, &settings, KeyCode::Up);
+  assert_eq!(selected, Level::ALL.len());
+}
+
+#[test]
+fn home_link_navigation_clamps_at_extremes() {
+  let mut selected = 0;
+  let mut link = Some(0);
+  let settings = Settings::default();
+  home::handle_splash_key(&mut selected, &mut link, &settings, KeyCode::Left);
+  assert_eq!(link, Some(0));
+  let last = home_links().len() - 1;
+  link = Some(last);
+  home::handle_splash_key(&mut selected, &mut link, &settings, KeyCode::Right);
+  assert_eq!(link, Some(last));
+}
