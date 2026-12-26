@@ -174,35 +174,35 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  build-ios:
-    needs: prepare-release
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/restore-release-source
-        with:
-          sha: ${{ needs.prepare-release.outputs.sha }}
-      - uses: ./.github/actions/build-ios
-        id: ios-build
-      # Device IPA disabled for now; re-enable with the build-ios ipa-path output.
-      # - uses: actions/upload-artifact@v7
-      #   with:
-      #     name: asset-ios-device-ipa
-      #     path: ${{ steps.ios-build.outputs.ipa-path }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: asset-ios-simulator-app
-          path: ${{ steps.ios-build.outputs.zip-path }}
-          if-no-files-found: error
-          overwrite: true
-      - uses: actions/upload-artifact@v7
-        with:
-          name: asset-ios-dsym
-          path: ${{ steps.ios-build.outputs.dsym-path }}
-          if-no-files-found: error
-          overwrite: true
+  # build-ios:
+  #   needs: prepare-release
+  #   runs-on: macos-26
+  #   steps:
+  #     - uses: actions/checkout@v6
+  #       with:
+  #         persist-credentials: false
+  #     - uses: ./.github/actions/restore-release-source
+  #       with:
+  #         sha: ${{ needs.prepare-release.outputs.sha }}
+  #     - uses: ./.github/actions/build-ios
+  #       id: ios-build
+  #     # Device IPA disabled for now; re-enable with the build-ios ipa-path output.
+  #     # - uses: actions/upload-artifact@v7
+  #     #   with:
+  #     #     name: asset-ios-device-ipa
+  #     #     path: ${{ steps.ios-build.outputs.ipa-path }}
+  #     - uses: actions/upload-artifact@v7
+  #       with:
+  #         name: asset-ios-simulator-app
+  #         path: ${{ steps.ios-build.outputs.zip-path }}
+  #         if-no-files-found: error
+  #         overwrite: true
+  #     - uses: actions/upload-artifact@v7
+  #       with:
+  #         name: asset-ios-dsym
+  #         path: ${{ steps.ios-build.outputs.dsym-path }}
+  #         if-no-files-found: error
+  #         overwrite: true
 
   build-android:
     needs: prepare-release
@@ -243,14 +243,12 @@ jobs:
 
   publish-release:
     needs:
-      [
-        prepare-release,
-        test,
-        build-linux,
-        build-macos,
-        build-ios,
-        build-android,
-      ]
+      - prepare-release
+      - test
+      - build-linux
+      - build-macos
+      # - build-ios
+      - build-android
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -290,8 +288,8 @@ jobs:
             dist/asset-macos-app/skyshield-game-macos.zip
             dist/asset-macos-dsym/skyshield-game-macos.dSYM.zip
             dist/asset-android-apk/skyshield-game-android-arm64.apk
-            dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
-            dist/asset-ios-dsym/skyshield-game-ios-simulator.dSYM.zip
+            # dist/asset-ios-simulator-app/skyshield-game-ios-simulator.zip
+            # dist/asset-ios-dsym/skyshield-game-ios-simulator.dSYM.zip
           )
           # These exact filenames are also the installer's checksum lookup keys.
           for asset in "${assets[@]}"; do
