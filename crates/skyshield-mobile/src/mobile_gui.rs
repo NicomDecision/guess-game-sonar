@@ -1,6 +1,6 @@
 use gpui::{
-  AnimationExt, AssetSource, BorderStyle, Bounds, Context, Edges, Entity, FontWeight, Hsla, Pixels,
-  Render, Window, canvas, div, fill, point, prelude::*, px, quad, rgb, rgba, size,
+  AnimationExt, AssetSource, Bounds, Context, Entity, FontWeight, Pixels, Render, Window, div,
+  prelude::*, px, rgb, rgba,
 };
 use gpui_kit::assets::{IconName, icon_assets};
 use gpui_kit::component::Icon;
@@ -9,15 +9,14 @@ use gpui_kit::component::theme::Theme;
 use gpui_kit::component::theme::ThemeMode;
 use rust_i18n::t;
 use skyshield_components::gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, appearance_override,
-  border_strong, border_subtle, stat_emoji, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, THEME_OPTIONS, accent_soft, appearance_override, border_strong,
+  border_subtle, with_alpha,
 };
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
-  mission_attempts, mission_hits,
 };
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
-use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
+use skyshield_core::game::{GameState, Level, Step};
 use skyshield_core::settings::{AppearancePref, ThemePref};
 use skyshield_core::tutorial::TutorialStep;
 use skyshield_locales::Lang;
@@ -43,24 +42,13 @@ icon_assets!(MobileIconAssets, [Settings, ChevronDown]);
 const ANDROID_STATUS_BAR_FALLBACK: f32 = 24.0;
 #[cfg(target_os = "android")]
 const ANDROID_INSET_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
-// Keep the guess history row (track dots + chips) to one row so the page
-// height stays put while playing.
-const RECENT_GUESS_LIMIT: usize = 6;
-const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
+use skyshield_components::screens::gameplay::{FLIGHT_DURATION, GuessFlight};
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(250);
 
 // Space kept above the safe area for the floating version badge (8px offset + text_xs).
 pub(super) const VERSION_BADGE_CLEARANCE: f32 = 20.0;
 const PLAY_TOP_PAD: f32 = 12.0;
 const CONTENT_GAP: f32 = 12.0;
-
-// The guess chip's flight to the history row; the desktop view keeps its own.
-struct GuessFlight {
-  number: u8,
-  from: Bounds<Pixels>,
-  to: Option<Bounds<Pixels>>,
-  started: Option<Instant>,
-}
 
 struct PaletteTransition {
   from: GuiPalette,

@@ -22,18 +22,7 @@ use skyshield_components::gui_theme::on_fill_color;
 use skyshield_core::game::mission::Movement;
 use skyshield_core::settings::{AmbientTrack, ambient_track_label};
 
-pub(super) fn custom_config(app: &AppState) -> MissionConfig {
-  match &app.screen {
-    Screen::CustomSetup(config) => *config,
-    _ => match app.transition.as_ref().map(|transition| &transition.target) {
-      Some(Screen::CustomSetup(config)) => *config,
-      _ => MissionConfig {
-        movement: Movement::Still,
-        ..MissionConfig::preset(Level::Easy)
-      },
-    },
-  }
-}
+pub(super) use skyshield_components::screens::settings::custom_config;
 
 pub(super) type LanguagePicker = SelectState<Vec<LanguageOption>>;
 pub(super) type AmbientTrackPicker = SelectState<Vec<SelectOption<AmbientTrack>>>;
@@ -564,38 +553,4 @@ pub(super) fn panel_scroll(id: &'static str) -> gpui::Stateful<gpui::Div> {
     .pb(px(16.0 + bottom_inset() + VERSION_BADGE_CLEARANCE))
 }
 
-pub(super) fn panel_column() -> gpui::Div {
-  div()
-    .w_full()
-    .max_w(px(430.0))
-    .flex()
-    .flex_col()
-    .flex_none()
-    .gap(px(12.0))
-}
-
-pub(super) fn panel_heading(
-  palette: GuiPalette,
-  title: String,
-  back: impl IntoElement,
-) -> gpui::Div {
-  div()
-    .flex()
-    .min_h(px(50.0))
-    .items_center()
-    .gap(px(8.0))
-    .child(back)
-    .child(
-      div()
-        .flex_1()
-        .min_w(px(0.0))
-        .pb(px(8.0))
-        .border_b_1()
-        .border_color(rgb(palette.accent))
-        .text_color(rgb(palette.foreground))
-        .text_center()
-        .font_family("Neboshchyt Pixel")
-        .text_size(px(23.0))
-        .child(title),
-    )
-}
+pub(super) use skyshield_components::screens::panels::{panel_column, panel_heading};

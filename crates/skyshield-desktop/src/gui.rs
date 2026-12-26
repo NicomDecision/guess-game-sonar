@@ -2,10 +2,9 @@ use rust_i18n::t;
 use skyshield_components::{gui_theme, mission_assets, volume};
 use skyshield_core::app::{
   AppState, CustomField, MORPH_DURATION, Screen, ScreenFade, TRANSITION_DURATION, Transition,
-  mission_attempts, mission_hits,
 };
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
-use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
+use skyshield_core::game::{GameState, Level, Step};
 use skyshield_core::settings::{AppearancePref, ThemePref};
 use skyshield_core::tutorial::TutorialStep;
 use skyshield_locales::Lang;
@@ -24,16 +23,14 @@ mod stats;
 use gpui_kit::component::TitleBar;
 use gpui_kit::{component::theme::Theme, *};
 use gui_theme::{
-  APPEARANCE_OPTIONS, GuiPalette, StatEmoji, THEME_OPTIONS, accent_soft, appearance_override,
-  border_strong, border_subtle, stat_emoji, with_alpha,
+  APPEARANCE_OPTIONS, GuiPalette, THEME_OPTIONS, accent_soft, appearance_override, border_strong,
+  border_subtle, with_alpha,
 };
 
-const FLIGHT_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
+use skyshield_components::screens::gameplay::{FLIGHT_DURATION, GuessFlight};
 const PALETTE_DURATION: std::time::Duration = std::time::Duration::from_millis(240);
 const PLAY_TOP_PAD: f32 = 16.0;
 const CONTENT_GAP: f32 = 14.0;
-// Keep the guess history row (track dots + chips) to one row so the page height stays put while playing.
-const RECENT_GUESS_LIMIT: usize = 6;
 
 actions!(skyshield_game, [SwitchWinButton, QuitGame]);
 
@@ -49,14 +46,6 @@ fn key_bindings() -> [KeyBinding; 4] {
     KeyBinding::new(quit_key, QuitGame, Some("SkyShield")),
     KeyBinding::new(quit_key, QuitGame, Some("SkyShieldWin")),
   ]
-}
-
-// Guess-chip animation state: the desktop view alone tracks where a chip flew.
-struct GuessFlight {
-  number: u8,
-  from: Bounds<Pixels>,
-  to: Option<Bounds<Pixels>>,
-  started: Option<Instant>,
 }
 
 struct PaletteTransition {

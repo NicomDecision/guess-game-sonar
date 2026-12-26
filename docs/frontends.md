@@ -2,11 +2,11 @@
 
 One rule set, three frontends. Rules come from `src/game.rs` and `src/game/mission.rs`; each frontend draws and forwards input.
 
-| Frontend     | Entry                | Shares                                                                          |
-| ------------ | -------------------- | ------------------------------------------------------------------------------- |
-| Desktop GUI  | `cargo run`          | `AppState`, `MissionState`, `GuiPalette`, audio, locales                        |
-| Terminal CLI | `cargo run -- --cli` | `MissionState`, `MissionStats`, `Settings`, `CustomField`, locales; own screens |
-| Mobile UI    | Android / iOS host   | desktop code through the symlinked modules                                      |
+| Frontend     | Entry                | Shares                                                                                                                                |
+| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop GUI  | `cargo run`          | `AppState`, `MissionState`, `GuiPalette`, audio, locales, reusable GPUI compositions and helpers from `skyshield_components::screens` |
+| Terminal CLI | `cargo run -- --cli` | `MissionState`, `MissionStats`, `Settings`, `CustomField`, locales; own screens                                                       |
+| Mobile UI    | Android / iOS host   | reusable GPUI compositions and helpers from `skyshield_components::screens`; platform-specific frontend code                          |
 
 ## Desktop GUI (`src/gui.rs`, `src/gui/`)
 
@@ -20,6 +20,8 @@ One rule set, three frontends. Rules come from `src/game.rs` and `src/game/missi
 | Finished round            | `Enter` activates the selected modal button, `y`/`r` new scan, `n` quit, `Tab`/`Shift-Tab` switch buttons                                          |
 | Custom / Stats / Settings | Pointer and control focus; `Esc` back to Home (Settings returns to its opener)                                                                     |
 | Anywhere                  | `Esc` on Home opens quit confirmation; `Cmd-Q` / `Ctrl-Q` opens quit confirmation                                                                  |
+
+Desktop and mobile keep platform-specific outer layouts and wrappers, while reusing compatible inner GPUI compositions and helpers. `screens` provides gameplay, panels, result and stats compositions/helpers, plus the `settings::custom_config` helper; it does not provide a shared Settings screen renderer.
 
 Animations check `cx.reduce_motion()` and the saved Reduce motion setting. Home ↔ Gameplay uses the restored 600 ms radar morph; regular transitions are 190 ms fades / 170 ms panel pushes. Theme follows the OS unless Auto is overridden.
 

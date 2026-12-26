@@ -1,1 +1,1 @@
-pub(super) use skyshield_components::achievements::{grid, toast};
+pub(super) use skyshield_components::achievements::toast;
