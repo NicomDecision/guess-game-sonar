@@ -158,6 +158,18 @@ mod tests {
   }
 
   #[test]
+  fn tutorial_settings_button_resolves_to_localized_text() {
+    assert_eq!(
+      rust_i18n::t!("settings.start_tutorial", locale = "en"),
+      "START TUTORIAL"
+    );
+    assert_eq!(
+      rust_i18n::t!("settings.start_tutorial", locale = "uk"),
+      "ПОЧАТИ НАВЧАННЯ"
+    );
+  }
+
+  #[test]
   fn every_locale_has_the_same_keys() {
     let en_keys = keys_from(include_str!(concat!(
       env!("CARGO_MANIFEST_DIR"),

@@ -7,6 +7,7 @@ use skyshield_core::app::{
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
 use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
 use skyshield_core::settings::{AppearancePref, ThemePref};
+use skyshield_core::tutorial::TutorialStep;
 use skyshield_locales::Lang;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -97,6 +98,11 @@ pub struct SkyShieldApp {
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+  radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  candidates_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
 }
 
 impl SkyShieldApp {
@@ -141,6 +147,11 @@ impl SkyShieldApp {
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
+      radar_bounds: Rc::new(RefCell::new(None)),
+      attempt_bounds: Rc::new(RefCell::new(None)),
+      countdown_bounds: Rc::new(RefCell::new(None)),
+      numberline_bounds: Rc::new(RefCell::new(None)),
+      candidates_bounds: Rc::new(RefCell::new(None)),
     };
     cx.observe_window_activation(window, |this, window, cx| {
       this.app.set_window_active(window.is_window_active());
@@ -183,17 +194,56 @@ impl SkyShieldApp {
     this
   }
 
-  fn start_game(&mut self, level: Level, window: &mut Window, cx: &mut Context<Self>) {
-    if self.app.transition.is_some() {
-      self.finish_transition(window, cx);
-    }
+  fn reset_playing_view(&mut self) {
     self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
     self.win_selected = 0;
     self.candidate_selected = None;
     self.flight = None;
-    self.app.start_game(level, true);
+  }
+
+  fn start_game(&mut self, level: Level, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    self.reset_playing_view();
+    self.app.request_start_game(level, true);
     window.focus(&self.focus_handle, cx);
     cx.notify();
+  }
+
+  fn accept_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    self.reset_playing_view();
+    self.app.accept_tutorial_offer(true);
+    window.focus(&self.focus_handle, cx);
+    cx.notify();
+  }
+
+  pub(super) fn launch_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    self.reset_playing_view();
+    self.app.start_tutorial(true);
+    window.focus(&self.focus_handle, cx);
+    cx.notify();
+  }
+
+  fn skip_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(window, cx);
+    }
+    self.reset_playing_view();
+    self.app.skip_tutorial_offer(true);
+    window.focus(&self.focus_handle, cx);
+    cx.notify();
+  }
+
+  fn finish_tutorial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    self.app.dismiss_tutorial();
+    self.begin_transition(Screen::Menu { selected: 0 }, window, cx);
   }
 
   fn replay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,6 +296,9 @@ impl SkyShieldApp {
   }
 
   fn show_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+      return;
+    }
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
     }
@@ -268,11 +321,8 @@ impl SkyShieldApp {
 
   fn start_custom_game(&mut self, window: &mut Window, cx: &mut Context<Self>) {
     self.finish_transition(window, cx);
-    self.win_selected = 0;
-    self.candidate_selected = None;
-    self.flight = None;
-    self.playing_scroll.set_offset(point(px(0.0), px(0.0)));
-    self.app.start_custom_game();
+    self.reset_playing_view();
+    self.app.request_custom_game(true);
     window.focus(&self.focus_handle, cx);
     cx.notify();
   }
@@ -310,6 +360,9 @@ impl SkyShieldApp {
   }
 
   fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+      return;
+    }
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
     }
@@ -370,6 +423,37 @@ impl SkyShieldApp {
 
     if self.app.transition.is_some() {
       self.finish_transition(window, cx);
+    }
+
+    if self.app.tutorial_offer_pending() {
+      if key == "escape" {
+        self.app.dismiss_tutorial_offer();
+        cx.notify();
+      }
+      return;
+    }
+
+    if let Some(step) = self.app.tutorial_step() {
+      if step == TutorialStep::Completed {
+        if matches!(key, "enter" | "escape" | " ") {
+          self.finish_tutorial(window, cx);
+        }
+        return;
+      }
+      if key == "escape" {
+        return;
+      }
+      if step.is_practical() {
+        if key == "r" {
+          return;
+        }
+      } else {
+        if matches!(key, "enter" | " ") {
+          self.app.tutorial_next(Instant::now());
+          cx.notify();
+        }
+        return;
+      }
     }
 
     if key == "escape" {
@@ -508,7 +592,7 @@ impl Render for SkyShieldApp {
       && self.app.transition.is_none()
       && let Some(level) = self.initial_level.take()
     {
-      self.app.start_game(level, true);
+      self.app.request_start_game(level, true);
     }
     if self.app.mission_needs_start() {
       let mission_id = self.app.mission().map(|mission| mission.id());
@@ -527,6 +611,13 @@ impl Render for SkyShieldApp {
         .is_some_and(|mission| mission.phase() == Phase::Playing)
       || self.app.result_progress().is_some();
     if self.app.mission_needs_frame() || (animate && !reduced_motion) {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
+    if self
+      .app
+      .tutorial_step()
+      .is_some_and(|step| step != TutorialStep::Completed)
+    {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
 
@@ -575,7 +666,8 @@ impl Render for SkyShieldApp {
       }
     }
 
-    let width = f32::from(window.viewport_size().width);
+    let viewport_size = window.viewport_size();
+    let width = f32::from(viewport_size.width);
     let body = match &self.app.transition {
       Some(trans) => self.render_transition(trans, width, palette, cx),
       None => self.render_screen(&self.app.screen, width, palette, ScreenFade::None, cx),
@@ -610,6 +702,7 @@ impl Render for SkyShieldApp {
 
     let result_modal = !self.confirm_quit
       && self.app.transition.is_none()
+      && self.app.tutorial_step().is_none()
       && matches!(self.app.screen, Screen::Playing)
       && self.app.outcome().is_some();
     let mut root = div()
@@ -659,6 +752,17 @@ impl Render for SkyShieldApp {
       && let Some(to) = &flight.to
     {
       root = root.child(self.render_guess_flight(palette, flight, to));
+    }
+
+    if self.app.tutorial_offer_pending() {
+      root = root.child(self.render_tutorial_offer_modal(palette, cx));
+    } else if self.app.tutorial_step() == Some(TutorialStep::Completed) {
+      root = root.child(self.render_tutorial_completion_modal(palette, cx));
+    } else if let Some(step) = self.app.tutorial_step()
+      && self.app.transition.is_none()
+      && matches!(self.app.screen, Screen::Playing)
+    {
+      root = root.child(self.render_tutorial_overlay(palette, step, window, cx));
     }
 
     if self.confirm_quit {

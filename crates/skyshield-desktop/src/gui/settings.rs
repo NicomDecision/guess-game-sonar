@@ -356,7 +356,29 @@ impl SkyShieldApp {
               }
             }
             rows
-          })),
+          }))
+          .child(
+            setting_row(palette).py(px(8.0)).child(
+              Button::new("settings-restart-tutorial")
+                .custom(
+                  ButtonCustomVariant::new(cx)
+                    .color(rgb(palette.surface).into())
+                    .foreground(rgb(palette.foreground).into())
+                    .hover(rgb(palette.surface_elevated).into())
+                    .active(rgb(palette.surface_elevated).into()),
+                )
+                .w_full()
+                .h(px(44.0))
+                .rounded(px(10.0))
+                .border_1()
+                .border_color(rgba(border_strong(palette.accent)))
+                .text_sm()
+                .text_color(rgb(palette.foreground))
+                .font_weight(FontWeight::BOLD)
+                .label(t!("settings.start_tutorial").to_string())
+                .on_click(cx.listener(|this, _, window, cx| this.launch_tutorial(window, cx))),
+            ),
+          ),
       )
       .into_any_element()
   }

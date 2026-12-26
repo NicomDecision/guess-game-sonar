@@ -8,6 +8,7 @@ pub mod corner_links;
 pub mod crash_reporting;
 pub mod gui_theme;
 pub mod mission_assets;
+pub mod tutorial;
 pub mod version_badge;
 pub mod volume;
 

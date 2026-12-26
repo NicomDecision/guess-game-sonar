@@ -204,6 +204,112 @@ impl MobileSkyShield {
       .into_any_element()
   }
 
+  pub(super) fn render_tutorial_offer_modal(
+    &self,
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let start = action_button(
+      "tutorial-start-btn",
+      t!("tutorial.start").to_string(),
+      ActionButtonStyle::modal(palette)
+        .full_width(true)
+        .border(false)
+        .bg(palette.accent)
+        .text_color(on_fill_color(palette.accent)),
+    )
+    .on_click(cx.listener(|this, _, _, cx| this.accept_tutorial(cx)));
+    let skip = action_button(
+      "tutorial-skip-btn",
+      t!("tutorial.skip").to_string(),
+      ActionButtonStyle::modal(palette)
+        .full_width(true)
+        .hover_border(palette.accent),
+    )
+    .on_click(cx.listener(|this, _, _, cx| this.skip_tutorial(cx)));
+    skyshield_components::tutorial::offer_modal(
+      palette,
+      start.into_any_element(),
+      skip.into_any_element(),
+    )
+  }
+
+  pub(super) fn render_tutorial_completion_modal(
+    &self,
+    palette: GuiPalette,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let action = action_button(
+      "tutorial-home-btn",
+      t!("tutorial.return_home").to_string(),
+      ActionButtonStyle::modal(palette)
+        .full_width(true)
+        .border(false)
+        .bg(palette.accent)
+        .text_color(on_fill_color(palette.accent)),
+    )
+    .on_click(cx.listener(|this, _, _, cx| this.finish_tutorial(cx)));
+    skyshield_components::tutorial::completion_modal(palette, action.into_any_element())
+  }
+
+  pub(super) fn render_tutorial_overlay(
+    &self,
+    palette: GuiPalette,
+    step: TutorialStep,
+    viewport: (f32, f32),
+    safe_top: f32,
+    safe_bottom: f32,
+    cx: &mut Context<Self>,
+  ) -> gpui::AnyElement {
+    let action = (!step.is_practical()).then(|| {
+      action_button(
+        "tutorial-next-btn",
+        t!("tutorial.next").to_string(),
+        ActionButtonStyle::modal(palette)
+          .full_width(true)
+          .hover_border(palette.accent),
+      )
+      .on_click(cx.listener(|this, _, _, cx| {
+        this.app.tutorial_next(Instant::now());
+        cx.notify();
+      }))
+      .into_any_element()
+    });
+    skyshield_components::tutorial::spotlight_overlay(
+      palette,
+      step,
+      skyshield_components::tutorial::SafeViewport {
+        width: viewport.0,
+        height: viewport.1,
+        safe_top,
+        safe_bottom,
+      },
+      self.tutorial_target_bounds(),
+      action,
+      !step.is_practical(),
+    )
+  }
+
+  pub(super) fn tutorial_target_bounds(&self) -> Option<Bounds<Pixels>> {
+    match self.app.tutorial_step()? {
+      TutorialStep::Objective | TutorialStep::Completed => None,
+      TutorialStep::Radar => *self.radar_bounds.borrow(),
+      TutorialStep::Attempts => *self.attempt_bounds.borrow(),
+      TutorialStep::Countdown => *self.countdown_bounds.borrow(),
+      TutorialStep::Range => *self.numberline_bounds.borrow(),
+      TutorialStep::Options | TutorialStep::Mechanic => *self.candidates_bounds.borrow(),
+      TutorialStep::Destroy => {
+        let secret = self.app.mission()?.round().secret;
+        let index = self
+          .candidate_numbers
+          .borrow()
+          .iter()
+          .position(|number| *number == secret)?;
+        self.candidate_bounds.borrow().get(index).copied()
+      }
+    }
+  }
+
   pub(super) fn render_stats_reset_modal(
     &self,
     palette: GuiPalette,

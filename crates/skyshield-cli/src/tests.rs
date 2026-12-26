@@ -374,7 +374,7 @@ fn home_links_sit_in_the_bottom_left_corner_and_carry_hyperlinks() {
   assert!(row.contains("\x1b]8;;https://savelife.in.ua/\x1b\\Come Back Alive\x1b]8;;\x1b\\"));
   assert!(row.contains("\x1b]8;;https://www.youtube.com/@oldboiua\x1b\\OldBoi\x1b]8;;\x1b\\"));
   assert!(
-    row.contains("\x1b]8;;https://forms.gle/ru7xhMr3QqfWfrsr7\x1b\\Report a bug\x1b]8;;\x1b\\")
+    row.contains("\x1b]8;;https://forms.gle/ru7xhMr3QqfWfrsr7\x1b\\REPORT A BUG\x1b]8;;\x1b\\")
   );
 }
 

@@ -62,66 +62,90 @@ impl SkyShieldApp {
     } else {
       Some(mission.elapsed(Instant::now()).as_secs_f32())
     };
-    let radar = mission_assets::radar(
-      mission,
-      self.playing_radar_slot(width).2,
-      palette,
-      movement_time,
-      fx,
-      progress,
+    let radar_size = self.playing_radar_slot(width).2.min(398.0);
+    let countdown_bounds = self.countdown_bounds.clone();
+    let attempts = self.track_bounds(
+      mission_assets::attempt_meter(mission, palette, move |bounds| {
+        *countdown_bounds.borrow_mut() = bounds;
+      }),
+      self.attempt_bounds.clone(),
     );
-    let attempts = mission_assets::attempt_meter(mission, palette);
+    let numberline_card = self.track_bounds(
+      self.render_numberline(palette, state, progress),
+      self.numberline_bounds.clone(),
+    );
+    let candidates_panel = self.track_bounds(
+      self.render_candidates_panel(palette, state, cx),
+      self.candidates_bounds.clone(),
+    );
 
-    let numberline_card = self.render_numberline(palette, state, progress);
-    let candidates_panel = self.render_candidates_panel(palette, state, cx);
+    let scroll = div()
+      .id("playing-scroll")
+      .relative()
+      .size_full()
+      .min_h_0()
+      .track_scroll(&self.playing_scroll)
+      .overflow_y_scroll()
+      .flex()
+      .flex_col()
+      .items_center()
+      .px(px(mission_assets::page_padding(width)))
+      .pt(px(PLAY_TOP_PAD))
+      .pb(px(28.0))
+      .child(
+        div()
+          .w_full()
+          .max_w(px(398.0))
+          .flex_none()
+          .flex()
+          .flex_col()
+          .gap(px(CONTENT_GAP))
+          .child(mode_pill)
+          .child(
+            div().w_full().flex().justify_center().child(
+              self.track_bounds(
+                div()
+                  .size(px(radar_size))
+                  .child(mission_assets::radar(
+                    mission,
+                    radar_size,
+                    palette,
+                    movement_time,
+                    fx,
+                    progress,
+                  ))
+                  .into_any_element(),
+                self.radar_bounds.clone(),
+              ),
+            ),
+          )
+          .child(attempts)
+          .child(numberline_card)
+          .child(candidates_panel),
+      );
 
     let mut page = div()
       .relative()
       .flex_1()
       .min_h_0()
       .w_full()
-      .child(
-        div()
-          .id("playing-scroll")
-          .size_full()
-          .min_h_0()
-          .track_scroll(&self.playing_scroll)
-          .overflow_y_scroll()
-          .flex()
-          .flex_col()
-          .items_center()
-          .px(px(mission_assets::page_padding(width)))
-          .pt(px(PLAY_TOP_PAD))
-          .pb(px(28.0))
-          .child(
-            div()
-              .w_full()
-              .max_w(px(398.0))
-              .flex_none()
-              .flex()
-              .flex_col()
-              .gap(px(CONTENT_GAP))
-              .child(mode_pill)
-              .child(radar)
-              .child(attempts)
-              .child(numberline_card)
-              .child(candidates_panel),
-          ),
-      )
+      .child(scroll)
       .child(Scrollbar::vertical(&self.playing_scroll).mode(ScrollbarMode::Always));
 
     if fade == ScreenFade::None {
       let result_progress = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
         .then(|| self.app.result_progress())
         .flatten();
-      match mission.phase() {
-        Phase::Finished(Outcome::Won) => {
-          page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
+      if !mission.is_tutorial() {
+        match mission.phase() {
+          Phase::Finished(Outcome::Won) => {
+            page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
+          }
+          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
+            page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
+          }
+          _ => {}
         }
-        Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
-          page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
-        }
-        _ => {}
       }
     }
 
@@ -142,7 +166,7 @@ impl SkyShieldApp {
   }
 
   pub(super) fn playing_radar_slot(&self, width: f32) -> (f32, f32, f32) {
-    let size = mission_assets::radar_size(width);
+    let size = mission_assets::radar_size(width).min(398.0);
     let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + CONTENT_GAP + size * 0.5;
     (width * 0.5, cy, size)
   }
@@ -376,13 +400,12 @@ impl SkyShieldApp {
       self.app.outcome(),
       Some(Outcome::AttemptsExhausted | Outcome::TimeExpired)
     );
-    let over = !self.app.accepts_guesses();
     *self.candidate_numbers.borrow_mut() = buttons.to_vec();
     let mut grid = div().w_full().grid().grid_cols(5).gap(px(8.0));
     for (index, &number) in buttons.iter().enumerate() {
       let is_winner = won && number == state.secret;
       let is_revealed = lost && number == state.secret;
-      let disabled = over || false;
+      let disabled = !self.app.accepts_number(number);
       let btn = guess_button(
         ("cand", usize::from(number)),
         number,
@@ -435,6 +458,23 @@ impl SkyShieldApp {
     });
 
     grid.into_any_element()
+  }
+
+  pub(super) fn track_bounds(
+    &self,
+    element: AnyElement,
+    slot: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  ) -> AnyElement {
+    div()
+      .w_full()
+      .relative()
+      .flex()
+      .justify_center()
+      .child(element)
+      .on_children_prepainted(move |children, _, _| {
+        *slot.borrow_mut() = children.first().copied();
+      })
+      .into_any_element()
   }
 
   pub(super) fn render_guess_flight(

@@ -97,6 +97,8 @@ pub struct Settings {
   pub effects_volume: u8,
   #[serde(default)]
   pub reduced_motion: bool,
+  #[serde(default)]
+  pub tutorial_completed: bool,
 }
 
 const fn default_audio_enabled() -> bool {
@@ -127,6 +129,7 @@ impl Default for Settings {
       music_volume: default_music_volume(),
       effects_volume: default_effects_volume(),
       reduced_motion: false,
+      tutorial_completed: false,
     }
   }
 }
@@ -318,6 +321,7 @@ mod tests {
       music_volume: 20,
       effects_volume: 90,
       reduced_motion: true,
+      tutorial_completed: true,
     };
     settings.save(&path);
     assert_eq!(Settings::load(&path), settings);

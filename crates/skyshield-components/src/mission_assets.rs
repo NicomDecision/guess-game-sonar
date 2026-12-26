@@ -124,6 +124,9 @@ pub fn radar_size(width: f32) -> f32 {
 pub const PLAY_MODE_ROW_HEIGHT: f32 = 50.0;
 
 fn mission_title(mission: &MissionState) -> String {
+  if mission.is_tutorial() {
+    return t!("tutorial.title").to_string();
+  }
   mission.config().level.map_or_else(
     || t!("custom.title").to_string(),
     skyshield_core::game::Level::label,
@@ -576,7 +579,11 @@ fn paint_ring(window: &mut Window, cx: f32, cy: f32, radius: f32, color: Hsla) {
   }
 }
 
-pub fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement {
+pub fn attempt_meter(
+  mission: &MissionState,
+  palette: GuiPalette,
+  on_clock_bounds: impl Fn(Option<gpui::Bounds<gpui::Pixels>>) + 'static,
+) -> AnyElement {
   let label = skyshield_core::app::mission_attempts(mission);
   let (count, filled) = match (
     mission.config().attempt_budget,
@@ -603,10 +610,19 @@ pub fn attempt_meter(mission: &MissionState, palette: GuiPalette) -> AnyElement 
     .child(t!("play.guesses").to_string())
     .child(segments)
     .child(label);
+  let has_clock = clock.is_some();
   if let Some(clock) = clock {
     row = row.child(clock);
   }
-  row.into_any_element()
+  row
+    .on_children_prepainted(move |children, _, _| {
+      on_clock_bounds(if has_clock {
+        children.last().copied()
+      } else {
+        None
+      });
+    })
+    .into_any_element()
 }
 
 pub fn meter_segments(count: usize, filled: usize, palette: GuiPalette) -> gpui_kit::Div {

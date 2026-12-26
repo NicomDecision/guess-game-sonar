@@ -458,7 +458,8 @@ fn actions_complete_active_transitions_before_running(cx: &mut gpui::TestAppCont
 
   cx.update(gpui_kit::init);
   let (game, cx) = cx.add_window_view(|window, cx| {
-    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.settings.tutorial_completed = true;
     MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|_, cx| {
@@ -565,7 +566,8 @@ fn reduced_motion_advances_mobile_mission_hits_and_result(cx: &mut gpui::TestApp
     cx.set_reduce_motion(true);
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
-    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    app.settings.tutorial_completed = true;
     MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {
@@ -789,4 +791,129 @@ fn home_footer_links_and_version_fit_above_the_safe_area(cx: &mut gpui::TestAppC
     "site: {site:?}, version: {version:?}"
   );
   let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileSkyShield, Screen};
+  use gpui_kit::component::theme::{Theme, ThemeMode};
+  use skyshield_core::tutorial::TutorialStep;
+
+  cx.update(|cx| {
+    gpui_kit::init(cx);
+    Theme::change(ThemeMode::Light, None, cx);
+  });
+  let (game, cx) = cx.add_window_view(|window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  cx.update(|window, cx| {
+    let _ = window.draw(cx);
+    game.update(cx, |game, cx| game.start_game(Level::Easy, cx));
+    let _ = window.draw(cx);
+    assert!(game.read(cx).app.tutorial_offer_pending());
+
+    game.update(cx, |game, cx| {
+      game.accept_tutorial(cx);
+      game.finish_transition(cx);
+    });
+    let _ = window.draw(cx);
+    assert_eq!(
+      game.read(cx).app.tutorial_step(),
+      Some(TutorialStep::Objective)
+    );
+    for expected in [
+      TutorialStep::Radar,
+      TutorialStep::Attempts,
+      TutorialStep::Countdown,
+      TutorialStep::Range,
+      TutorialStep::Options,
+      TutorialStep::Mechanic,
+    ] {
+      game.update(cx, |game, cx| {
+        game.app.tutorial_next(std::time::Instant::now());
+        cx.notify();
+      });
+      let _ = window.draw(cx);
+      assert_eq!(game.read(cx).app.tutorial_step(), Some(expected));
+    }
+    game.update(cx, |game, cx| {
+      game.app.tutorial_next(std::time::Instant::now());
+      game.app.mark_playing_frame(std::time::Instant::now());
+      cx.notify();
+    });
+    let _ = window.draw(cx);
+    assert_eq!(
+      game.read(cx).app.tutorial_step(),
+      Some(TutorialStep::Destroy)
+    );
+    game.update(cx, |game, cx| {
+      let secret = game.app.mission().unwrap().round().secret;
+      assert!(game.guess(secret, cx));
+      game.app.advance_mission(std::time::Instant::now(), true);
+      cx.notify();
+    });
+    let _ = window.draw(cx);
+    assert_eq!(
+      game.read(cx).app.tutorial_step(),
+      Some(TutorialStep::Completed)
+    );
+    assert!(game.read(cx).app.settings.tutorial_completed);
+    game.update(cx, |game, cx| {
+      game.finish_tutorial(cx);
+      game.finish_transition(cx);
+    });
+    let _ = window.draw(cx);
+    assert!(matches!(game.read(cx).app.screen, Screen::Menu { .. }));
+    assert!(game.read(cx).app.tutorial_step().is_none());
+  });
+}
+
+#[gpui::test]
+fn tutorial_spotlight_tracks_radar_after_resize(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, Level, MobileSkyShield, Screen};
+  use gpui::{VisualTestContext, px, size};
+  use skyshield_core::tutorial::TutorialStep;
+
+  cx.update(gpui_kit::init);
+  let window = cx.open_window(size(px(320.0), px(900.0)), |window, cx| {
+    let app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(&mut visual, |game, _, cx| {
+      game.start_game(Level::Easy, cx);
+      game.accept_tutorial(cx);
+      game.finish_transition(cx);
+      game.app.tutorial_next(std::time::Instant::now());
+      cx.notify();
+    })
+    .unwrap();
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let before = window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Radar));
+      game.tutorial_target_bounds().expect("radar bounds")
+    })
+    .unwrap();
+  cx.simulate_window_resize(window.into(), size(px(360.0), px(900.0)));
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  let after = window
+    .update(&mut visual, |game, _, _| {
+      game.tutorial_target_bounds().expect("resized radar bounds")
+    })
+    .unwrap();
+  assert!(before.origin.x >= px(0.0) && before.origin.x + before.size.width <= px(320.0));
+  assert!(after.origin.x >= px(0.0) && after.origin.x + after.size.width <= px(360.0));
+  assert!(after.origin.y >= px(0.0) && after.origin.y + after.size.height <= px(900.0));
+  assert!((f32::from(before.center().x) - 160.0).abs() < 1.0);
+  assert!((f32::from(after.center().x) - 180.0).abs() < 1.0);
 }

@@ -10,6 +10,7 @@ use crate::game::{
   CUSTOM_DEFAULT_ATTEMPTS, CUSTOM_DEFAULT_MAX, CUSTOM_DEFAULT_MIN, GameState, Level, Step,
 };
 use crate::settings::{AmbientTrack, AppearancePref, Settings, ThemePref, default_settings_path};
+use crate::tutorial::TutorialStep;
 use rust_i18n::t;
 use skyshield_locales::{self as i18n, Lang};
 use std::path::PathBuf;
@@ -264,6 +265,24 @@ impl GuessEffect {
   }
 }
 
+#[derive(Clone, Copy)]
+enum PendingStart {
+  Level(Level),
+  Custom(MissionConfig),
+}
+
+fn tutorial_config() -> MissionConfig {
+  MissionConfig {
+    level: Some(Level::Easy),
+    min: Level::Easy.min(),
+    max: Level::Easy.max(),
+    target_count: 1,
+    attempt_budget: None,
+    movement: Movement::Still,
+    time_limit: Some(Duration::from_secs(600)),
+  }
+}
+
 fn range_positions(state: &GameState) -> (f32, f32) {
   (
     state.track_pos(state.min_bound),
@@ -310,6 +329,8 @@ pub struct AppState {
   suspended: bool,
   mission_shown: bool,
   haptic: Option<fn(Haptic)>,
+  tutorial_offer: Option<PendingStart>,
+  tutorial_step: Option<TutorialStep>,
 }
 
 impl AppState {
@@ -356,6 +377,8 @@ impl AppState {
       suspended: false,
       mission_shown: false,
       haptic: None,
+      tutorial_offer: None,
+      tutorial_step: None,
     }
   }
 
@@ -370,6 +393,77 @@ impl AppState {
 
   pub fn start_game(&mut self, level: Level, animate: bool) {
     self.start_mission(MissionConfig::preset(level), animate);
+  }
+
+  /// Frontend entry point: offers the one-time tutorial before the first normal game.
+  pub fn request_start_game(&mut self, level: Level, animate: bool) -> bool {
+    if self.settings.tutorial_completed {
+      self.start_game(level, animate);
+      return true;
+    }
+    if matches!(self.screen, Screen::Menu { .. }) {
+      self.tutorial_offer = Some(PendingStart::Level(level));
+    }
+    false
+  }
+
+  pub fn tutorial_offer_pending(&self) -> bool {
+    self.tutorial_offer.is_some()
+  }
+
+  pub fn tutorial_step(&self) -> Option<TutorialStep> {
+    self.tutorial_step
+  }
+
+  pub fn accept_tutorial_offer(&mut self, animate: bool) -> bool {
+    if self.tutorial_offer.take().is_none() {
+      return false;
+    }
+    self.start_tutorial(animate)
+  }
+
+  /// Starts the guided training mission immediately, e.g. from Settings.
+  pub fn start_tutorial(&mut self, animate: bool) -> bool {
+    let Ok(mission) = MissionState::tutorial(tutorial_config(), MissionLimits::bundled()) else {
+      return false;
+    };
+    self.start_mission_state(mission, animate);
+    self.tutorial_step = Some(TutorialStep::Objective);
+    true
+  }
+
+  pub fn skip_tutorial_offer(&mut self, animate: bool) {
+    let Some(offer) = self.tutorial_offer.take() else {
+      return;
+    };
+    self.settings.tutorial_completed = true;
+    self.persist_settings();
+    match offer {
+      PendingStart::Level(level) => self.start_game(level, animate),
+      PendingStart::Custom(config) => self.start_mission(config, animate),
+    }
+  }
+
+  pub fn dismiss_tutorial_offer(&mut self) {
+    self.tutorial_offer = None;
+  }
+
+  pub fn tutorial_next(&mut self, now: Instant) {
+    let Some(next) = self.tutorial_step.and_then(TutorialStep::next_info) else {
+      return;
+    };
+    self.tutorial_step = Some(next);
+    if next.is_practical()
+      && self.mission_shown
+      && matches!(self.screen, Screen::Playing)
+      && self.transition.is_none()
+    {
+      self.activate_mission(now);
+    }
+  }
+
+  pub fn dismiss_tutorial(&mut self) {
+    self.tutorial_step = None;
   }
 
   pub fn custom_setup_target(&self) -> Option<Screen> {
@@ -412,10 +506,31 @@ impl AppState {
     }
   }
 
+  /// Frontend entry point for custom missions; same one-time tutorial offer.
+  pub fn request_custom_game(&mut self, animate: bool) -> bool {
+    let Screen::CustomSetup(config) = self.screen else {
+      return false;
+    };
+    if self.transition.is_some() {
+      return false;
+    }
+    if !self.settings.tutorial_completed {
+      self.tutorial_offer = Some(PendingStart::Custom(config));
+      return false;
+    }
+    self.start_mission(config, animate);
+    true
+  }
+
   fn start_mission(&mut self, config: MissionConfig, animate: bool) {
     let Ok(mission) = MissionState::new(config, MissionLimits::bundled()) else {
       return;
     };
+    self.tutorial_step = None;
+    self.start_mission_state(mission, animate);
+  }
+
+  fn start_mission_state(&mut self, mission: MissionState, animate: bool) {
     self.abandon_mission(Instant::now());
     self.guess_effect = None;
     self.mission = Some(mission);
@@ -434,7 +549,10 @@ impl AppState {
     match target {
       Screen::Playing => {}
       Screen::Settings => self.update_mission(now, |mission| mission.pause(now)),
-      _ => self.abandon_mission(now),
+      _ => {
+        self.abandon_mission(now);
+        self.tutorial_step = None;
+      }
     }
     self.transition = Some(Transition {
       started: now,
@@ -453,7 +571,7 @@ impl AppState {
     match self.screen {
       Screen::Playing => {
         self.phase_started = Instant::now();
-        if self.mission_shown && !self.suspended {
+        if self.mission_shown && !self.suspended && self.tutorial_allows_play() {
           self.activate_mission(Instant::now());
         }
       }
@@ -514,11 +632,23 @@ impl AppState {
         _ => {}
       }
     });
+    if self.tutorial_step == Some(TutorialStep::Destroy) && self.outcome() == Some(Outcome::Won) {
+      self.tutorial_step = Some(TutorialStep::Completed);
+      self.settings.tutorial_completed = true;
+      self.persist_settings();
+    }
+  }
+
+  fn tutorial_allows_play(&self) -> bool {
+    self
+      .tutorial_step
+      .is_none_or(|step| step.is_practical() || step == TutorialStep::Completed)
   }
 
   pub fn mission_needs_start(&self) -> bool {
     matches!(self.screen, Screen::Playing)
       && self.transition.is_none()
+      && self.tutorial_allows_play()
       && self
         .mission()
         .is_some_and(|m| m.phase() == Phase::Playing && !m.is_running())
@@ -527,7 +657,7 @@ impl AppState {
   pub fn mark_playing_frame(&mut self, now: Instant) {
     if matches!(self.screen, Screen::Playing) && self.transition.is_none() {
       self.mission_shown = true;
-      if !self.suspended {
+      if !self.suspended && self.tutorial_allows_play() {
         self.activate_mission(now);
       }
     }
@@ -546,9 +676,18 @@ impl AppState {
 
   pub fn accepts_guesses(&self) -> bool {
     self.on_mission_screen()
+      && self.tutorial_allows_play()
       && self
         .mission()
         .is_some_and(|m| m.is_running() && m.phase() == Phase::Playing)
+  }
+
+  pub fn accepts_number(&self, number: u8) -> bool {
+    self.accepts_guesses()
+      && match self.tutorial_step {
+        Some(TutorialStep::Destroy) => self.mission().is_some_and(|m| m.round().secret == number),
+        _ => true,
+      }
   }
 
   pub fn mission_needs_frame(&self) -> bool {
@@ -592,6 +731,9 @@ impl AppState {
     }
     let round = self.mission()?.round();
     if !round.current_buttons().contains(&number) {
+      return None;
+    }
+    if self.tutorial_step == Some(TutorialStep::Destroy) && number != round.secret {
       return None;
     }
     let range = range_positions(round);
@@ -683,6 +825,11 @@ impl AppState {
     self.persist_settings();
   }
 
+  pub fn reset_tutorial(&mut self) {
+    self.settings.tutorial_completed = false;
+    self.persist_settings();
+  }
+
   pub fn set_appearance(&mut self, appearance: AppearancePref) {
     self.settings.appearance = appearance;
     self.persist_settings();
@@ -694,7 +841,7 @@ impl AppState {
     }
     self.suspended = !active;
     let now = Instant::now();
-    if active && self.on_mission_screen() && self.mission_shown {
+    if active && self.on_mission_screen() && self.mission_shown && self.tutorial_allows_play() {
       self.activate_mission(now);
     } else if !active {
       self.update_mission(now, |mission| mission.pause(now));

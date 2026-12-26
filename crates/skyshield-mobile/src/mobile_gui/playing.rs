@@ -67,12 +67,39 @@ impl MobileSkyShield {
     let grid_height = rows * button_height + (rows - 1.0) * 8.0;
     // Reserve space for the header, clock, attempt meter and range/history card.
     let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
-    let radar_size = mission_assets::radar_size(width).min(radar_height);
-    let radar = mission_assets::radar(mission, radar_size, palette, movement_time, fx, progress);
-    let attempts = mission_assets::attempt_meter(mission, palette);
+    let radar_size = mission_assets::radar_size(width)
+      .min(radar_height)
+      .min(398.0);
+    let radar = self.track_bounds(
+      div()
+        .size(px(radar_size))
+        .child(mission_assets::radar(
+          mission,
+          radar_size,
+          palette,
+          movement_time,
+          fx,
+          progress,
+        ))
+        .into_any_element(),
+      self.radar_bounds.clone(),
+    );
+    let countdown_bounds = self.countdown_bounds.clone();
+    let attempts = self.track_bounds(
+      mission_assets::attempt_meter(mission, palette, move |bounds| {
+        *countdown_bounds.borrow_mut() = bounds;
+      }),
+      self.attempt_bounds.clone(),
+    );
 
-    let numberline_card = self.render_numberline(palette, state, progress);
-    let candidates_panel = self.render_candidates_panel(palette, state, button_height, cx);
+    let numberline_card = self.track_bounds(
+      self.render_numberline(palette, state, progress),
+      self.numberline_bounds.clone(),
+    );
+    let candidates_panel = self.track_bounds(
+      self.render_candidates_panel(palette, state, button_height, cx),
+      self.candidates_bounds.clone(),
+    );
 
     let mut page = div().relative().flex_1().min_h_0().w_full().child(
       div()
@@ -92,7 +119,7 @@ impl MobileSkyShield {
             .flex_col()
             .gap(px(gap))
             .child(mode_pill)
-            .child(radar)
+            .child(div().w_full().flex().justify_center().child(radar))
             .child(attempts)
             .child(numberline_card)
             .child(candidates_panel),
@@ -103,14 +130,16 @@ impl MobileSkyShield {
       let result_progress = (!(cx.reduce_motion() || self.app.settings.reduced_motion))
         .then(|| self.app.result_progress())
         .flatten();
-      match mission.phase() {
-        Phase::Finished(Outcome::Won) => {
-          page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
+      if !mission.is_tutorial() {
+        match mission.phase() {
+          Phase::Finished(Outcome::Won) => {
+            page = page.child(self.render_win_modal(palette, mission, result_progress, cx));
+          }
+          Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
+            page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
+          }
+          _ => {}
         }
-        Phase::Finished(Outcome::AttemptsExhausted | Outcome::TimeExpired) => {
-          page = page.child(self.render_loss_modal(palette, mission, result_progress, cx));
-        }
-        _ => {}
       }
     }
 
@@ -139,7 +168,9 @@ impl MobileSkyShield {
     let button_height = if compact { 44.0 } else { 52.0 };
     let grid_height = rows * button_height + (rows - 1.0) * 8.0;
     let radar_height = (height - grid_height - 224.0 - gap * 5.0).max(1.0);
-    let size = mission_assets::radar_size(width).min(radar_height);
+    let size = mission_assets::radar_size(width)
+      .min(radar_height)
+      .min(398.0);
     let cy = PLAY_TOP_PAD + mission_assets::PLAY_MODE_ROW_HEIGHT + gap + size * 0.5;
     (width * 0.5, cy, size)
   }
@@ -370,12 +401,11 @@ impl MobileSkyShield {
   ) -> gpui::AnyElement {
     let buttons = state.current_buttons();
     let won = state.won();
-    let over = !self.app.accepts_guesses();
     *self.candidate_numbers.borrow_mut() = buttons.to_vec();
     let mut grid = div().w_full().grid().grid_cols(5).gap(px(8.0));
     for &number in buttons {
       let is_winner = won && number == state.secret;
-      let disabled = over || false;
+      let disabled = !self.app.accepts_number(number);
       let btn = guess_button(
         ("guess", usize::from(number)),
         number,
@@ -426,6 +456,23 @@ impl MobileSkyShield {
     });
 
     grid.into_any_element()
+  }
+
+  fn track_bounds(
+    &self,
+    element: gpui::AnyElement,
+    slot: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  ) -> gpui::AnyElement {
+    div()
+      .w_full()
+      .relative()
+      .flex()
+      .justify_center()
+      .child(element)
+      .on_children_prepainted(move |children, _, _| {
+        *slot.borrow_mut() = children.first().copied();
+      })
+      .into_any_element()
   }
 
   pub(super) fn render_guess_flight(

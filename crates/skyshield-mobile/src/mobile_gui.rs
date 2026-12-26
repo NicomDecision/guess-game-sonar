@@ -19,6 +19,7 @@ use skyshield_core::app::{
 use skyshield_core::game::mission::{MissionConfig, Outcome, Phase};
 use skyshield_core::game::{CUSTOM_KEY, GameState, GuessDirection, Level, Step};
 use skyshield_core::settings::{AppearancePref, ThemePref};
+use skyshield_core::tutorial::TutorialStep;
 use skyshield_locales::Lang;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -93,6 +94,11 @@ pub struct MobileSkyShield {
   candidate_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
   chip_numbers: Rc<RefCell<Vec<Option<u8>>>>,
   chip_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+  radar_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  attempt_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  countdown_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  numberline_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
+  candidates_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   #[cfg(target_os = "android")]
   created_at: std::time::Instant,
 }
@@ -179,6 +185,11 @@ impl MobileSkyShield {
       candidate_bounds: Rc::new(RefCell::new(Vec::new())),
       chip_numbers: Rc::new(RefCell::new(Vec::new())),
       chip_bounds: Rc::new(RefCell::new(Vec::new())),
+      radar_bounds: Rc::new(RefCell::new(None)),
+      attempt_bounds: Rc::new(RefCell::new(None)),
+      countdown_bounds: Rc::new(RefCell::new(None)),
+      numberline_bounds: Rc::new(RefCell::new(None)),
+      candidates_bounds: Rc::new(RefCell::new(None)),
       #[cfg(target_os = "android")]
       created_at: std::time::Instant::now(),
     };
@@ -238,8 +249,40 @@ impl MobileSkyShield {
       self.finish_transition(cx);
     }
     self.flight = None;
-    self.app.start_game(level, true);
+    self.app.request_start_game(level, true);
     cx.notify();
+  }
+
+  fn accept_tutorial(&mut self, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(cx);
+    }
+    self.flight = None;
+    self.app.accept_tutorial_offer(true);
+    cx.notify();
+  }
+
+  pub(super) fn launch_tutorial(&mut self, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(cx);
+    }
+    self.flight = None;
+    self.app.start_tutorial(true);
+    cx.notify();
+  }
+
+  fn skip_tutorial(&mut self, cx: &mut Context<Self>) {
+    if self.app.transition.is_some() {
+      self.finish_transition(cx);
+    }
+    self.flight = None;
+    self.app.skip_tutorial_offer(true);
+    cx.notify();
+  }
+
+  fn finish_tutorial(&mut self, cx: &mut Context<Self>) {
+    self.app.dismiss_tutorial();
+    self.begin_transition(Screen::Menu { selected: 0 }, cx);
   }
 
   fn replay(&mut self, cx: &mut Context<Self>) {
@@ -281,6 +324,9 @@ impl MobileSkyShield {
   }
 
   fn show_menu(&mut self, cx: &mut Context<Self>) {
+    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+      return;
+    }
     self.begin_transition(Screen::Menu { selected: 0 }, cx);
   }
 
@@ -294,6 +340,9 @@ impl MobileSkyShield {
   }
 
   fn open_settings(&mut self, cx: &mut Context<Self>) {
+    if matches!(self.app.tutorial_step(), Some(step) if step != TutorialStep::Completed) {
+      return;
+    }
     if self.app.transition.is_some() {
       self.finish_transition(cx);
     }
@@ -405,7 +454,7 @@ impl MobileSkyShield {
   fn start_custom_game(&mut self, cx: &mut Context<Self>) {
     self.finish_transition(cx);
     self.flight = None;
-    self.app.start_custom_game();
+    self.app.request_custom_game(true);
     cx.notify();
   }
 }
@@ -520,6 +569,13 @@ impl Render for MobileSkyShield {
     if self.app.mission_needs_frame() || self.waiting_for_insets() || (animate && !reduced_motion) {
       cx.on_next_frame(window, |_, _, cx| cx.notify());
     }
+    if self
+      .app
+      .tutorial_step()
+      .is_some_and(|step| step != TutorialStep::Completed)
+    {
+      cx.on_next_frame(window, |_, _, cx| cx.notify());
+    }
 
     let dark = Theme::global(cx).is_dark();
     if (cx.reduce_motion() || self.app.settings.reduced_motion)
@@ -563,10 +619,8 @@ impl Render for MobileSkyShield {
 
     let top_pad = status_bar_inset() + 8.0;
     let viewport = window.viewport_size();
-    let available = (
-      f32::from(viewport.width),
-      f32::from(viewport.height) - top_pad - bottom_inset(),
-    );
+    let raw_viewport = (f32::from(viewport.width), f32::from(viewport.height));
+    let available = (raw_viewport.0, raw_viewport.1 - top_pad - bottom_inset());
     let body = match &self.app.transition {
       Some(trans) => self.render_transition(trans, available, palette, cx),
       None => self.render_screen(&self.app.screen, available, palette, cx, ScreenFade::None),
@@ -635,6 +689,24 @@ impl Render for MobileSkyShield {
       app = app.child(self.render_guess_flight(palette, flight, to));
     }
 
+    if self.app.tutorial_offer_pending() {
+      app = app.child(self.render_tutorial_offer_modal(palette, cx));
+    } else if self.app.tutorial_step() == Some(TutorialStep::Completed) {
+      app = app.child(self.render_tutorial_completion_modal(palette, cx));
+    } else if let Some(step) = self.app.tutorial_step()
+      && self.app.transition.is_none()
+      && matches!(self.app.screen, Screen::Playing)
+    {
+      app = app.child(self.render_tutorial_overlay(
+        palette,
+        step,
+        raw_viewport,
+        top_pad,
+        bottom_inset() + 8.0,
+        cx,
+      ));
+    }
+
     if self.confirm_stats_reset {
       app = app.child(self.render_stats_reset_modal(palette, cx));
     }
@@ -687,7 +759,8 @@ fn reduced_motion_displays_splash_then_starts_gameplay(cx: &mut gpui::TestAppCon
     cx.set_reduce_motion(true);
   });
   let (game, cx) = cx.add_window_view(|window, cx| {
-    let app = AppState::with_paths(Screen::Splash, None, None);
+    let mut app = AppState::with_paths(Screen::Splash, None, None);
+    app.settings.tutorial_completed = true;
     MobileSkyShield::with_app(app, window, cx)
   });
   cx.update(|window, cx| {

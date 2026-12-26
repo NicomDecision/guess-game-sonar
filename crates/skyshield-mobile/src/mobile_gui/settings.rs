@@ -7,7 +7,7 @@ use gpui_kit::component::{
 
 use super::*;
 use skyshield_components::controls::{
-  button::{BackButtonVariant, back_button},
+  button::{ActionButtonStyle, BackButtonVariant, action_button, back_button},
   choice_card::radio_card,
   layout::{field_row, section_label, setting_row},
   segmented::SegmentedControl,
@@ -366,7 +366,23 @@ impl MobileSkyShield {
               }
             }
             rows
-          })),
+          }))
+          .child(
+            div().py(px(8.0)).child(
+              action_button(
+                "m-settings-restart-tutorial",
+                t!("settings.start_tutorial").to_string(),
+                ActionButtonStyle::modal(palette)
+                  .bg(palette.surface)
+                  .text_color(palette.foreground)
+                  .border(false)
+                  .full_width(true),
+              )
+              .hover(move |style| style.bg(rgb(palette.surface_elevated)))
+              .active(move |style| style.bg(rgb(palette.surface_elevated)))
+              .on_click(cx.listener(|this, _, _, cx| this.launch_tutorial(cx))),
+            ),
+          ),
       )
       .into_any_element()
   }

@@ -16,7 +16,8 @@ fn temp_paths(name: &str) -> (PathBuf, PathBuf, PathBuf) {
   (dir.join("settings.json"), dir.join("missions.json"), dir)
 }
 
-fn build(app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>) -> SkyShieldApp {
+fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>) -> SkyShieldApp {
+  app.settings.tutorial_completed = true;
   SkyShieldApp::sync_appearance(app.settings.appearance, window, cx);
   let palette = GuiPalette::for_theme(
     app.settings.theme.unwrap_or_default(),
@@ -56,6 +57,11 @@ fn build(app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>) -> 
     candidate_bounds: Rc::new(RefCell::new(Vec::new())),
     chip_numbers: Rc::new(RefCell::new(Vec::new())),
     chip_bounds: Rc::new(RefCell::new(Vec::new())),
+    radar_bounds: Rc::new(RefCell::new(None)),
+    attempt_bounds: Rc::new(RefCell::new(None)),
+    countdown_bounds: Rc::new(RefCell::new(None)),
+    numberline_bounds: Rc::new(RefCell::new(None)),
+    candidates_bounds: Rc::new(RefCell::new(None)),
   }
 }
 
@@ -353,6 +359,7 @@ fn gameplay_renders_guess_states_and_result_modals(cx: &mut TestAppContext) {
   window
     .update(&mut visual, |game, window, cx| {
       game.app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+      game.app.settings.tutorial_completed = true;
       game.start_game(Level::Easy, window, cx);
       game.finish_transition(window, cx);
       game.app.mark_playing_frame(Instant::now());
@@ -418,6 +425,7 @@ fn keyboard_shortcuts_cover_menu_playing_and_modals(cx: &mut TestAppContext) {
   window
     .update(&mut visual, |game, window, cx| {
       game.app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+      game.app.settings.tutorial_completed = true;
       game.start_game(Level::Easy, window, cx);
       game.finish_transition(window, cx);
       game.app.mark_playing_frame(Instant::now());
@@ -583,6 +591,7 @@ fn settings_and_custom_controls_update_and_render(cx: &mut TestAppContext) {
   window
     .update(&mut visual, |game, window, cx| {
       game.app = AppState::with_paths(Screen::Menu { selected: 0 }, None, None);
+      game.app.settings.tutorial_completed = true;
       game.start_game(Level::Easy, window, cx);
       game.finish_transition(window, cx);
       game.app.mark_playing_frame(Instant::now());
@@ -613,4 +622,148 @@ fn animation_helpers_and_easing_cover_edges(_cx: &mut TestAppContext) {
   for key in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "x"] {
     assert!(key_to_easy_number(key).is_some() || key == "x");
   }
+}
+
+#[gpui::test]
+fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut TestAppContext) {
+  use skyshield_core::tutorial::TutorialStep;
+
+  cx.update(gpui_kit::init);
+  let (window, settings, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-tutorial");
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.app.settings.tutorial_completed = false;
+      game.start_game(Level::Easy, window, cx);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| {
+      assert!(game.app.tutorial_offer_pending());
+      assert!(game.app.mission().is_none());
+    })
+    .unwrap();
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.accept_tutorial(window, cx);
+      game.finish_transition(window, cx);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  for expected in [
+    TutorialStep::Radar,
+    TutorialStep::Attempts,
+    TutorialStep::Countdown,
+    TutorialStep::Range,
+    TutorialStep::Options,
+    TutorialStep::Mechanic,
+  ] {
+    window
+      .update(&mut visual, |game, _, cx| {
+        game.app.tutorial_next(Instant::now());
+        cx.notify();
+      })
+      .unwrap();
+    draw(&mut visual);
+    window
+      .update(&mut visual, |game, _, _| {
+        assert_eq!(game.app.tutorial_step(), Some(expected));
+        match expected {
+          TutorialStep::Radar => assert!(game.radar_bounds.borrow().is_some()),
+          TutorialStep::Attempts => assert!(game.attempt_bounds.borrow().is_some()),
+          TutorialStep::Countdown => assert!(game.countdown_bounds.borrow().is_some()),
+          TutorialStep::Range => assert!(game.numberline_bounds.borrow().is_some()),
+          TutorialStep::Options => assert!(game.candidates_bounds.borrow().is_some()),
+          _ => {}
+        }
+      })
+      .unwrap();
+  }
+  window
+    .update(&mut visual, |game, _, cx| {
+      game.app.tutorial_next(Instant::now());
+      game.app.mark_playing_frame(Instant::now());
+      cx.notify();
+    })
+    .unwrap();
+  window
+    .update(&mut visual, |game, o, cx| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Destroy));
+      let secret = game.app.mission().unwrap().round().secret;
+      assert!(game.guess(secret, o, cx));
+      game.app.advance_mission(Instant::now(), true);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Completed));
+      assert!(instance_settings_tutorial_completed(&settings));
+    })
+    .unwrap();
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.finish_tutorial(window, cx);
+      game.finish_transition(window, cx);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| {
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
+      assert!(game.app.tutorial_step().is_none());
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+fn instance_settings_tutorial_completed(path: &std::path::Path) -> bool {
+  skyshield_core::settings::Settings::load(path).tutorial_completed
+}
+
+#[gpui::test]
+fn tutorial_spotlight_tracks_radar_after_resize(cx: &mut TestAppContext) {
+  use skyshield_core::tutorial::TutorialStep;
+
+  cx.update(gpui_kit::init);
+  cx.update(|cx| cx.set_reduce_motion(true));
+  let (window, _, _, dir) = open(cx, Screen::Menu { selected: 0 }, "desktop-tutorial-resize");
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  window
+    .update(&mut visual, |game, window, cx| {
+      game.app.settings.tutorial_completed = false;
+      game.start_game(Level::Easy, window, cx);
+      game.accept_tutorial(window, cx);
+      game.finish_transition(window, cx);
+      game.app.tutorial_next(Instant::now());
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+
+  let before = window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Radar));
+      *game.radar_bounds.borrow()
+    })
+    .unwrap()
+    .expect("radar bounds");
+  cx.simulate_window_resize(window.into(), gpui::size(px(760.0), px(1000.0)));
+  draw(&mut visual);
+  let after = window
+    .update(&mut visual, |game, _, _| {
+      game.radar_bounds.borrow().expect("resized radar bounds")
+    })
+    .unwrap();
+  assert!(before.origin.x >= px(0.0) && before.origin.x + before.size.width <= px(466.0));
+  assert!(after.origin.x >= px(0.0) && after.origin.x + after.size.width <= px(760.0));
+  assert!(after.origin.y >= px(0.0) && after.origin.y + after.size.height <= px(1000.0));
+  assert!((f32::from(before.center().x) - 233.0).abs() < 1.0);
+  assert!((f32::from(after.center().x) - 380.0).abs() < 1.0);
+  let _ = std::fs::remove_dir_all(dir);
 }

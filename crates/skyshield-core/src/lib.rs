@@ -4,3 +4,4 @@ pub mod app;
 pub mod audio;
 pub mod game;
 pub mod settings;
+pub mod tutorial;

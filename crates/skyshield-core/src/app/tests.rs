@@ -4,6 +4,147 @@ fn app() -> AppState {
   AppState::with_paths(Screen::Menu { selected: 0 }, None, None)
 }
 
+#[test]
+fn first_game_offers_tutorial_and_skip_persists_completion() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-tutorial-offer-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let settings_path = dir.join("settings.json");
+  let mut app = AppState::with_paths(
+    Screen::Menu { selected: 0 },
+    Some(settings_path.clone()),
+    None,
+  );
+  assert!(!app.request_start_game(Level::Medium, false));
+  assert!(app.tutorial_offer_pending());
+  assert!(app.mission().is_none());
+  assert!(app.transition.is_none());
+
+  app.dismiss_tutorial_offer();
+  assert!(!app.tutorial_offer_pending());
+  assert!(!Settings::load(&settings_path).tutorial_completed);
+
+  assert!(!app.request_start_game(Level::Medium, false));
+  app.skip_tutorial_offer(false);
+  assert!(app.settings.tutorial_completed);
+  assert!(Settings::load(&settings_path).tutorial_completed);
+  assert!(matches!(app.screen, Screen::Playing));
+  assert!(matches!(
+    app.mission().unwrap().config().level,
+    Some(Level::Medium)
+  ));
+
+  let mut next = AppState::with_paths(
+    Screen::Menu { selected: 0 },
+    Some(settings_path.clone()),
+    None,
+  );
+  assert!(next.request_start_game(Level::Easy, false));
+  assert!(matches!(next.screen, Screen::Playing));
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn custom_game_offer_skip_starts_the_original_custom_config() {
+  let mut app = app();
+  let target = app.custom_setup_target().unwrap();
+  app.begin_transition(target, false);
+  app.step_custom(CustomField::Min, Step::Up);
+  let config = match &app.screen {
+    Screen::CustomSetup(config) => *config,
+    _ => unreachable!(),
+  };
+  assert!(!app.request_custom_game(false));
+  assert!(app.tutorial_offer_pending());
+  app.skip_tutorial_offer(false);
+  assert!(matches!(app.screen, Screen::Playing));
+  assert_eq!(app.mission().unwrap().config().min, config.min);
+  assert_eq!(app.mission().unwrap().config().max, config.max);
+}
+
+#[test]
+fn tutorial_pauses_info_steps_and_completes_after_one_guided_hit() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-tutorial-flow-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let settings_path = dir.join("settings.json");
+  let stats_path = dir.join("missions.json");
+  let mut app = AppState::with_paths(
+    Screen::Menu { selected: 0 },
+    Some(settings_path.clone()),
+    Some(stats_path.clone()),
+  );
+  assert!(!app.request_start_game(Level::Hard, false));
+  assert!(app.accept_tutorial_offer(false));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Objective));
+  assert!(matches!(app.screen, Screen::Playing));
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert!(!app.mission().unwrap().is_running());
+  assert!(!app.accepts_guesses());
+  let secret = round(&app).secret;
+  assert!(app.guess(secret).is_none());
+  for expected in [
+    TutorialStep::Radar,
+    TutorialStep::Attempts,
+    TutorialStep::Countdown,
+    TutorialStep::Range,
+    TutorialStep::Options,
+    TutorialStep::Mechanic,
+    TutorialStep::Destroy,
+  ] {
+    app.tutorial_next(now);
+    assert_eq!(app.tutorial_step(), Some(expected));
+  }
+  assert!(app.mission().unwrap().is_running());
+  assert!(app.accepts_guesses());
+  let secret = round(&app).secret;
+  let wrong = if secret == 1 { 2 } else { 1 };
+  assert!(app.accepts_number(secret));
+  assert!(!app.accepts_number(wrong));
+  assert!(app.guess(wrong).is_none());
+  assert_eq!(app.guess(secret), Some(Feedback::Hit));
+  assert_eq!(app.mission().unwrap().hits(), 1);
+  app.advance_mission(now + Duration::from_secs(1), true);
+  assert_eq!(app.outcome(), Some(Outcome::Won));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Completed));
+  assert!(Settings::load(&settings_path).tutorial_completed);
+  assert!(!stats_path.exists());
+  assert_eq!(app.stats.totals(None).completed(), 0);
+
+  app.dismiss_tutorial();
+  app.begin_transition(Screen::Menu { selected: 0 }, false);
+  assert!(app.tutorial_step().is_none());
+  assert!(app.request_start_game(Level::Easy, false));
+  assert_eq!(app.tutorial_step(), None);
+
+  app.reset_tutorial();
+  assert!(!app.settings.tutorial_completed);
+  assert!(!Settings::load(&settings_path).tutorial_completed);
+  assert!(app.start_tutorial(false));
+  assert_eq!(app.tutorial_step(), Some(TutorialStep::Objective));
+  assert!(matches!(app.screen, Screen::Playing));
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn tutorial_mission_counts_down_ten_minutes() {
+  let mut app = app();
+  assert!(app.start_tutorial(false));
+  let mission = app.mission().unwrap();
+  assert!(mission.is_tutorial());
+  let limit = mission
+    .config()
+    .time_limit
+    .expect("tutorial has a time limit");
+  assert_eq!(limit, Duration::from_secs(600));
+  assert_eq!(mission.time_remaining(Instant::now()), Some(limit));
+}
+
 fn config(target_count: usize, attempt_budget: Option<usize>) -> MissionConfig {
   MissionConfig {
     level: None,

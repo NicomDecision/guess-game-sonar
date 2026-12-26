@@ -154,11 +154,18 @@ pub struct MissionState {
   rng: StdRng,
   running_since: Option<Instant>,
   elapsed: Duration,
+  tutorial: bool,
 }
 
 impl MissionState {
   pub fn new(config: MissionConfig, limits: MissionLimits) -> Result<Self, ConfigError> {
     Self::seeded(config, limits, rand::random(), rand::random())
+  }
+
+  pub fn tutorial(config: MissionConfig, limits: MissionLimits) -> Result<Self, ConfigError> {
+    let mut mission = Self::new(config, limits)?;
+    mission.tutorial = true;
+    Ok(mission)
   }
 
   pub fn seeded(
@@ -214,6 +221,7 @@ impl MissionState {
       rng,
       running_since: None,
       elapsed: Duration::ZERO,
+      tutorial: false,
     };
     mission.refresh_choices();
     Ok(mission)
@@ -225,6 +233,10 @@ impl MissionState {
 
   pub fn config(&self) -> MissionConfig {
     self.config
+  }
+
+  pub fn is_tutorial(&self) -> bool {
+    self.tutorial
   }
 
   pub fn phase(&self) -> Phase {
@@ -471,7 +483,7 @@ impl MissionStats {
     let Phase::Finished(outcome) = mission.phase() else {
       return false;
     };
-    if outcome == Outcome::Abandoned {
+    if outcome == Outcome::Abandoned || mission.is_tutorial() {
       return false;
     }
     let id = mission.id().to_string();
