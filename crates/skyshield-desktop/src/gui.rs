@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
+mod achievements;
 mod menu;
 mod modals;
 mod playing;
@@ -79,6 +80,7 @@ pub struct SkyShieldApp {
   loading: bool,
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
+  toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
   initial_level: Option<Level>,
   palette: GuiPalette,
   palette_transition: Option<PaletteTransition>,
@@ -129,6 +131,7 @@ impl SkyShieldApp {
       loading: true,
       splash_frame: None,
       menu_frame: None,
+      toast_scheduled: None,
       initial_level,
       palette,
       palette_transition: None,
@@ -183,6 +186,7 @@ impl SkyShieldApp {
         );
         this.volume_sliders = Self::volume_sliders(&app, cx);
         app.set_window_active(window.is_window_active());
+        app.achievements.record_launch();
         app.audio_active(true);
         this.app = app;
         this.loading = false;
@@ -604,6 +608,20 @@ impl Render for SkyShieldApp {
       });
     }
     self.app.advance_mission(now, reduced_motion);
+    let toast = self.app.achievements.notification(now);
+    if toast != self.toast_scheduled {
+      self.toast_scheduled = toast;
+      if toast.is_some() {
+        self.app.play_achievement_cue();
+        cx.spawn_in(window, async move |entity, cx| {
+          cx.background_executor()
+            .timer(skyshield_core::achievements::NOTIFICATION_DURATION)
+            .await;
+          let _ = entity.update_in(cx, |_, _, cx| cx.notify());
+        })
+        .detach();
+      }
+    }
     let animate = matches!(self.app.screen, Screen::Playing)
       && self
         .app
@@ -769,6 +787,17 @@ impl Render for SkyShieldApp {
       root = root.child(self.render_quit_modal(palette, cx));
     } else if self.confirm_stats_reset {
       root = root.child(self.render_stats_reset_modal(palette, cx));
+    }
+
+    if let Some(id) = toast {
+      root = root.child(
+        div()
+          .absolute()
+          .top(px(50.0))
+          .right(px(12.0))
+          .max_w(px(300.0))
+          .child(achievements::toast(id, palette)),
+      );
     }
 
     root

@@ -236,6 +236,7 @@ pub enum Cue {
   Hit,
   Win,
   Fail,
+  Achievement,
 }
 
 impl Cue {
@@ -248,6 +249,7 @@ impl Cue {
       Self::Hit => include_bytes!("audio/wav/hit.wav"),
       Self::Win => include_bytes!("audio/wav/win.wav"),
       Self::Fail => include_bytes!("audio/wav/fail.wav"),
+      Self::Achievement => include_bytes!("audio/wav/achievement.wav"),
     }
   }
 }
@@ -756,6 +758,7 @@ mod tests {
       Cue::Hit,
       Cue::Win,
       Cue::Fail,
+      Cue::Achievement,
     ] {
       let track = Track::new(cue.wav()).unwrap();
       assert!(

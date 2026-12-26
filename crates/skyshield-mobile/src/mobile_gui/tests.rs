@@ -17,6 +17,47 @@ fn test_state(settings: PathBuf, stats: PathBuf) -> skyshield_core::app::AppStat
 }
 
 #[gpui::test]
+fn achievement_notification_is_shown_during_splash_and_transition(cx: &mut gpui::TestAppContext) {
+  use gpui::{VisualTestContext, px, size};
+  use skyshield_core::achievements::AchievementId;
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("mobile-achievement-splash");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let mut app = test_state(settings, stats);
+    app.screen = super::Screen::Splash;
+    for _ in 0..100 {
+      app.achievements.record_launch();
+    }
+    let mut view = super::MobileSkyShield::with_app(app, window, cx);
+    view.loading = true;
+    view
+  });
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(&mut visual, |game, _, cx| {
+      assert_eq!(game.toast_scheduled, Some(AchievementId::GameLaunched100));
+      assert!(matches!(game.app.screen, super::Screen::Splash));
+      game
+        .app
+        .begin_transition(super::Screen::Menu { selected: 0 }, true);
+      cx.notify();
+    })
+    .unwrap();
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+  });
+  window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(game.toast_scheduled, Some(AchievementId::GameLaunched100));
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn difficulty_screen_lays_out_its_controls(cx: &mut gpui::TestAppContext) {
   use gpui::AppContext as _;
 

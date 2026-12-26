@@ -10,7 +10,7 @@ Always use `rg` (ripgrep) for searching files, if available.
 
 Read and follow the matching `.agents/skills/<name>/SKILL.md` before touching code. Use the skill tool to load it.
 
-- `guess-game-conventions` — code and UI conventions for writing, reviewing, refactoring, or localizing code: naming, comments, error handling, UI modules, localization, tests.
+- `skyshield-conventions` — code and UI conventions for writing, reviewing, refactoring, or localizing code: naming, comments, error handling, UI modules, localization, tests.
 
 ## Subagents
 

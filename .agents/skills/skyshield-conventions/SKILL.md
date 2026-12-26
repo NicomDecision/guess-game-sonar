@@ -1,12 +1,12 @@
 ---
-name: guess-game-conventions
+name: skyshield-conventions
 description: >
-  Code and UI conventions for the skyshield-game Rust repo. Use when writing,
+  Code and UI conventions for the Sky Shield Rust repo. Use when writing,
   reviewing, refactoring, or localizing code here: naming, comments, error
   handling, UI modules, tests.
 ---
 
-# skyshield-game conventions
+# Sky Shield conventions
 
 Conventions only. Project facts, commands, layout, and platform rules live in `AGENTS.md`; read that first. Where this file is silent, copy the nearest file.
 
@@ -16,7 +16,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 - Idioms already in use: `let ... else`, `if let` chains, `Option::is_some_and`, `saturating_*`, `abs_diff`, `is_multiple_of`.
 - Localization helpers return owned `String`: `t!("key").to_string()`, `t!("key", name = value).to_string()`.
 - Errors are non-fatal by default: `let _ = ...`, `.ok().and_then(...).unwrap_or_default()`. `expect("...")` only for true invariants, with a short lowercase message.
-- The two data files are the exception: write a temp file and rename, so a crash cannot truncate stats or settings.
+- Persisted JSON uses the shared writer, which serializes to a per-process temporary file and renames it into place; this applies to settings, mission statistics, and achievements.
 - Derive order follows the file being edited; usual set `Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize`, plus `Default` where needed.
 - Serde: persisted ids never change. Add `#[serde(rename = "...")]` when the Rust name moves (see `ThemePref`).
 - `use` groups are per file: `std` separate where the file already does it; GUI files take crate state/types first, then external crates, then `super::*` in submodules.
@@ -48,7 +48,7 @@ Conventions only. Project facts, commands, layout, and platform rules live in `A
 
 ## Localization
 
-- Keys are flat dotted names, grouped by prefix: `common`, `menu`, `nav`, `level`, `proximity`, `hint`, `play`, `stats`, `custom`, `numberline`, `candidates`, `win`, `loss`, `quit`, `settings`, `cli`. A new key goes in the group matching its screen.
+- Keys are flat dotted names, grouped by prefix: `common`, `menu`, `nav`, `level`, `proximity`, `play`, `stats`, `custom`, `numberline`, `candidates`, `win`, `loss`, `quit`, `settings`, `cli`, `mission`, `tutorial`, and `achievements`. Hint strings use the nested `play.hint` and `play.hint_button` keys. Add keys to the group matching their screen or feature.
 - Interpolation is `%{name}`.
 
 ## Tests

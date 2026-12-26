@@ -2,6 +2,134 @@ use super::*;
 use ratatui::{Terminal, backend::TestBackend};
 use skyshield_core::game::mission::{Feedback, MissionLimits, MissionState, Movement};
 
+#[test]
+fn achievements_observe_typed_hits_and_render_secrets_hidden() {
+  let mut screen = playing(MissionConfig::preset(Level::Easy));
+  let mut stats = MissionStats::default();
+  let mut achievements = Achievements::new(None, &stats);
+  let secret = state(&screen).round().secret;
+  type_and_enter(&mut screen, &mut stats, secret);
+  achievements.observe_mission(state(&screen));
+  achievements.observe_mission(state(&screen));
+  assert_eq!(achievements.targets_destroyed(), 1);
+  assert!(achievements.is_unlocked(AchievementId::FirstVictory));
+  assert!(achievements.is_unlocked(AchievementId::FirstAttemptTarget));
+  assert_eq!(
+    achievement_name(AchievementId::LastAttemptVictory, &achievements),
+    t!("achievements.secret.name").to_string()
+  );
+  let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+  terminal
+    .draw(|frame| {
+      draw_achievements(
+        frame,
+        &stats,
+        &achievements,
+        0,
+        DisplayMode::for_test(false),
+      )
+    })
+    .unwrap();
+  assert!(rows(terminal.backend()).join("\n").contains("[x]"));
+  achievements.reset();
+  assert_eq!(achievements.targets_destroyed(), 0);
+  assert!(!achievements.is_unlocked(AchievementId::FirstVictory));
+}
+
+#[test]
+fn achievement_notifications_advance_in_five_second_intervals() {
+  let mut screen = playing(MissionConfig::preset(Level::Easy));
+  let mut stats = MissionStats::default();
+  let mut achievements = Achievements::new(None, &stats);
+  let secret = state(&screen).round().secret;
+  type_and_enter(&mut screen, &mut stats, secret);
+  achievements.observe_mission(state(&screen));
+  let now = Instant::now();
+  let first = achievements.notification(now).unwrap();
+  assert_eq!(
+    achievements.notification(now + Duration::from_secs(4)),
+    Some(first)
+  );
+  assert_ne!(
+    achievements.notification(now + Duration::from_secs(5)),
+    Some(first)
+  );
+}
+
+#[test]
+fn notification_sound_plays_once_per_visible_unlock() {
+  let mut previous = None;
+  let first = Some(AchievementId::FirstContact);
+  let second = Some(AchievementId::FirstVictory);
+  assert!(notification_cue(&mut previous, first, true));
+  assert!(!notification_cue(&mut previous, first, true));
+  assert!(!notification_cue(&mut previous, second, false));
+  assert!(!notification_cue(&mut previous, second, true));
+  assert!(!notification_cue(&mut previous, None, true));
+  assert!(notification_cue(&mut previous, first, true));
+}
+
+#[test]
+fn explicit_mission_abandonment_breaks_the_streak() {
+  let mut stats = MissionStats::default();
+  let mut achievements = Achievements::new(None, &stats);
+  let mut win = playing(MissionConfig::preset(Level::Easy));
+  let secret = state(&win).round().secret;
+  type_and_enter(&mut win, &mut stats, secret);
+  achievements.observe_mission(state(&win));
+  assert_eq!(achievements.victory_streak(), 1);
+
+  let mut mission = MissionState::seeded(
+    MissionConfig::preset(Level::Medium),
+    MissionLimits::bundled(),
+    46,
+    1,
+  )
+  .unwrap();
+  mission.start(Instant::now());
+  mission.abandon(Instant::now());
+  achievements.observe_mission(&mission);
+  assert_eq!(achievements.victory_streak(), 0);
+}
+
+#[test]
+fn runtime_exit_keeps_persisted_streak_and_partial_hits() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-cli-achievement-exit-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("achievements.json");
+  let mut stats = MissionStats::default();
+  let mut achievements = Achievements::new(Some(path.clone()), &stats);
+  let mut win = playing(MissionConfig::preset(Level::Easy));
+  let secret = state(&win).round().secret;
+  type_and_enter(&mut win, &mut stats, secret);
+  achievements.observe_mission(state(&win));
+  assert_eq!(achievements.victory_streak(), 1);
+
+  let mut mission = MissionState::seeded(
+    MissionConfig::preset(Level::Medium),
+    MissionLimits::bundled(),
+    46,
+    1,
+  )
+  .unwrap();
+  mission.start(Instant::now());
+  let mut active = Screen::Mission(Box::new(Mission::from_state(mission)));
+  let secret = state(&active).round().secret;
+  type_and_enter(&mut active, &mut stats, secret);
+  achievements.observe_mission(state(&active));
+  assert_eq!(state(&active).phase(), Phase::Playing);
+  drop(achievements);
+  drop(active);
+
+  let reloaded = Achievements::new(Some(path), &stats);
+  assert_eq!(reloaded.victory_streak(), 1);
+  assert_eq!(reloaded.targets_destroyed(), 2);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
 fn playing(config: MissionConfig) -> Screen {
   let mut state = MissionState::seeded(config, MissionLimits::bundled(), 45, 1).unwrap();
   state.start(Instant::now());
@@ -443,23 +571,163 @@ fn custom_setup_draws_and_starts_a_mission() {
 }
 
 #[test]
-fn stats_screen_renders_and_resets_on_r() {
+fn stats_and_all_achievements_are_accessible_on_short_terminals() {
+  for height in [12, 14] {
+    let stats = MissionStats::default();
+    let achievements = Achievements::new(None, &stats);
+    let mut terminal = Terminal::new(TestBackend::new(80, height)).unwrap();
+    let mut scroll = 0;
+    let mut confirm = false;
+    let mut rendered_views = Vec::new();
+    for _ in 0..AchievementId::ALL.len() {
+      terminal
+        .draw(|frame| {
+          draw_achievements(
+            frame,
+            &stats,
+            &achievements,
+            scroll,
+            DisplayMode::for_test(false),
+          )
+        })
+        .unwrap();
+      rendered_views.push(rows(terminal.backend()).join("\n"));
+      handle_stats_key(KeyCode::Down, &mut confirm, &mut scroll);
+    }
+    for label in std::iter::once(t!("cli.stats_total").to_string())
+      .chain(Level::ALL.into_iter().map(|level| level.label()))
+      .chain(std::iter::once(t!("level.custom").to_string()))
+    {
+      assert!(
+        rendered_views[0].contains(&label),
+        "height {height}: missing stats row {label}"
+      );
+    }
+    assert!(rendered_views[0].contains(&t!("achievements.title").to_string()));
+    for id in AchievementId::ALL {
+      let label = achievement_name(id, &achievements);
+      assert!(
+        rendered_views[1..].iter().any(|view| view.contains(&label)),
+        "height {height}: missing achievement {label}"
+      );
+    }
+    while scroll > 0 {
+      handle_stats_key(KeyCode::Up, &mut confirm, &mut scroll);
+    }
+    terminal
+      .draw(|frame| {
+        draw_achievements(
+          frame,
+          &stats,
+          &achievements,
+          scroll,
+          DisplayMode::for_test(false),
+        )
+      })
+      .unwrap();
+    assert!(
+      rows(terminal.backend())
+        .join("\n")
+        .contains(&t!("cli.stats_total").to_string())
+    );
+  }
+}
+
+#[test]
+fn stats_and_all_achievements_are_accessible_at_80_by_20() {
+  let stats = MissionStats::default();
+  let achievements = Achievements::new(None, &stats);
+  let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+  let mut scroll = 0;
+  let mut confirm = false;
+  for id in AchievementId::ALL {
+    terminal
+      .draw(|frame| {
+        draw_achievements(
+          frame,
+          &stats,
+          &achievements,
+          scroll,
+          DisplayMode::for_test(false),
+        )
+      })
+      .unwrap();
+    let rendered = rows(terminal.backend()).join("\n");
+    for label in std::iter::once(t!("cli.stats_total").to_string())
+      .chain(Level::ALL.into_iter().map(|level| level.label()))
+      .chain(std::iter::once(t!("level.custom").to_string()))
+    {
+      assert!(rendered.contains(&label), "missing stats row: {label}");
+    }
+    assert!(rendered.contains(&achievement_name(id, &achievements)));
+    handle_stats_key(KeyCode::Down, &mut confirm, &mut scroll);
+  }
+  assert_eq!(scroll, AchievementId::ALL.len() - 1);
+  handle_stats_key(KeyCode::Up, &mut confirm, &mut scroll);
+  assert_eq!(scroll, AchievementId::ALL.len() - 2);
+}
+
+#[test]
+fn stats_reset_requires_confirmation_and_cancel_preserves_persisted_data() {
   let dir = std::env::temp_dir().join(format!("skyshield-game-cli-stats-{}", std::process::id()));
   let _ = std::fs::remove_dir_all(&dir);
+  std::fs::create_dir_all(&dir).unwrap();
   let path = dir.join("missions.json");
-  let mut screen = Screen::Stats;
+  let achievement_path = path_for_stats(&path);
   let mut stats = MissionStats::default();
-  let rendered = rows(&draw_screen(&screen, DisplayMode::for_test(false), 80, 24)).join("\n");
-  assert!(rendered.contains(t!("stats.title").as_ref()));
-  let _ = handle_key(
-    &mut screen,
-    &mut stats,
-    &mut Settings::default(),
-    Some(&path),
-    None,
-    KeyCode::Char('R'),
+  let mut achievements = Achievements::new(Some(achievement_path.clone()), &stats);
+  let mut mission = playing(MissionConfig::preset(Level::Easy));
+  let secret = state(&mission).round().secret;
+  type_and_enter(&mut mission, &mut stats, secret);
+  achievements.observe_mission(state(&mission));
+  stats.save(&path);
+  assert_eq!(stats.totals(None).completed(), 1);
+  assert!(achievements.is_unlocked(AchievementId::FirstVictory));
+
+  let mut confirm = false;
+  let mut scroll = 0;
+  handle_stats_key(KeyCode::Char('r'), &mut confirm, &mut scroll);
+  assert!(confirm);
+  let mut terminal = Terminal::new(TestBackend::new(80, 20)).unwrap();
+  terminal
+    .draw(|frame| draw_reset_confirm(frame, DisplayMode::for_test(false)))
+    .unwrap();
+  assert!(
+    rows(terminal.backend())
+      .join("\n")
+      .contains(t!("stats.reset_title").as_ref())
   );
+  assert_eq!(stats.totals(None).completed(), 1);
+  assert!(!handle_reset_key(
+    KeyCode::Esc,
+    &mut stats,
+    &mut achievements,
+    Some(&path)
+  ));
+  assert_eq!(stats.totals(None).completed(), 1);
+  assert!(achievements.is_unlocked(AchievementId::FirstVictory));
+  assert_eq!(MissionStats::load(&path).totals(None).completed(), 1);
+  assert!(
+    Achievements::new(Some(achievement_path.clone()), &stats)
+      .is_unlocked(AchievementId::FirstVictory)
+  );
+
+  confirm = false;
+  handle_stats_key(KeyCode::Char('R'), &mut confirm, &mut scroll);
+  assert!(confirm);
+  assert!(handle_reset_key(
+    KeyCode::Enter,
+    &mut stats,
+    &mut achievements,
+    Some(&path)
+  ));
   assert_eq!(stats.totals(None).completed(), 0);
+  assert!(!achievements.is_unlocked(AchievementId::FirstVictory));
+  let reloaded = MissionStats::load(&path);
+  assert_eq!(reloaded.totals(None).completed(), 0);
+  assert!(
+    !Achievements::new(Some(achievement_path), &reloaded).is_unlocked(AchievementId::FirstVictory)
+  );
   let _ = std::fs::remove_dir_all(dir);
 }
 

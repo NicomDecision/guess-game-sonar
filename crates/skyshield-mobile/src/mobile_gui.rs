@@ -27,6 +27,7 @@ use std::time::Instant;
 
 use skyshield_components::{mission_assets, volume};
 
+mod achievements;
 mod menu;
 mod modals;
 mod playing;
@@ -82,6 +83,7 @@ pub struct MobileSkyShield {
   loading: bool,
   splash_frame: Option<Instant>,
   menu_frame: Option<Instant>,
+  toast_scheduled: Option<skyshield_core::achievements::AchievementId>,
   palette_transition: Option<PaletteTransition>,
   language_picker: Entity<settings::LanguagePicker>,
   ambient_track_picker: Entity<settings::AmbientTrackPicker>,
@@ -143,6 +145,7 @@ impl MobileSkyShield {
         );
         this.volume_sliders = Self::volume_sliders(&app, cx);
         app.set_window_active(window.is_window_active());
+        crate::launch::record(&mut app.achievements);
         app.audio_active(window.is_window_active());
         app.set_haptic(crate::haptics::play);
         this.app = app;
@@ -174,6 +177,7 @@ impl MobileSkyShield {
       loading: false,
       splash_frame: None,
       menu_frame: None,
+      toast_scheduled: None,
       palette_transition: None,
       language_picker,
       ambient_track_picker,
@@ -560,6 +564,20 @@ impl Render for MobileSkyShield {
       });
     }
     self.app.advance_mission(now, reduced_motion);
+    let toast = self.app.achievements.notification(now);
+    if toast != self.toast_scheduled {
+      self.toast_scheduled = toast;
+      if toast.is_some() {
+        self.app.play_achievement_cue();
+        cx.spawn_in(window, async move |entity, cx| {
+          cx.background_executor()
+            .timer(skyshield_core::achievements::NOTIFICATION_DURATION)
+            .await;
+          let _ = entity.update_in(cx, |_, _, cx| cx.notify());
+        })
+        .detach();
+      }
+    }
     let animate = matches!(self.app.screen, Screen::Playing)
       && self
         .app
@@ -709,6 +727,17 @@ impl Render for MobileSkyShield {
 
     if self.confirm_stats_reset {
       app = app.child(self.render_stats_reset_modal(palette, cx));
+    }
+
+    if let Some(id) = toast {
+      app = app.child(
+        div()
+          .absolute()
+          .top(px(top_pad))
+          .right(px(12.0))
+          .max_w(px(300.0))
+          .child(achievements::toast(id, palette)),
+      );
     }
 
     app

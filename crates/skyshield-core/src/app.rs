@@ -323,6 +323,7 @@ pub struct AppState {
 
   guess_effect: Option<GuessEffect>,
   pub stats: MissionStats,
+  pub achievements: crate::achievements::Achievements,
   stats_path: Option<PathBuf>,
   audio: Audio,
   audio_active: bool,
@@ -360,6 +361,13 @@ impl AppState {
       .map(MissionStats::load)
       .unwrap_or_default();
 
+    let achievements = crate::achievements::Achievements::new(
+      stats_path
+        .as_deref()
+        .map(crate::achievements::path_for_stats),
+      &stats,
+    );
+
     Self {
       screen: start_screen,
       transition: None,
@@ -371,6 +379,7 @@ impl AppState {
 
       guess_effect: None,
       stats,
+      achievements,
       stats_path,
       audio: Audio::default(),
       audio_active: false,
@@ -594,6 +603,7 @@ impl AppState {
     };
     let phase = mission.phase();
     update(mission);
+    self.achievements.observe_mission(mission);
     if phase != mission.phase() {
       self.phase_started = now;
       let cue = match (phase, mission.phase()) {
@@ -715,6 +725,9 @@ impl AppState {
   }
 
   pub fn reset_stats(&mut self) {
+    self
+      .achievements
+      .reset_for_mission(self.mission.as_ref(), Some(&self.stats));
     self.stats = MissionStats::default();
     if let Some(path) = &self.stats_path {
       crate::settings::write_json_reset(path, &self.stats);
@@ -916,6 +929,11 @@ impl AppState {
       .set_ambient(self.audio_active && self.settings.ambient_sound);
   }
 
+  /// Plays the achievement notification sound using the current effects settings.
+  pub fn play_achievement_cue(&mut self) {
+    self.play_cue(Cue::Achievement);
+  }
+
   fn play_cue(&mut self, cue: Cue) {
     if self.settings.audio_enabled {
       self.audio.play(cue);
@@ -938,7 +956,14 @@ impl AppState {
 impl Drop for AppState {
   fn drop(&mut self) {
     self.audio.set_enabled(false);
-    self.abandon_mission(Instant::now());
+    if let Some(mission) = &mut self.mission {
+      let phase = mission.phase();
+      mission.abandon(Instant::now());
+      self.achievements.observe_shutdown(mission);
+      if phase != mission.phase() && self.stats.record(mission) {
+        self.save_stats();
+      }
+    }
   }
 }
 

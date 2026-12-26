@@ -6,6 +6,7 @@
 rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
 mod haptics;
+mod launch;
 mod mobile_gui;
 #[cfg(any(target_os = "android", test))]
 mod volume;
@@ -19,14 +20,18 @@ use gpui::{App, WindowOptions, prelude::*};
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: android_activity::AndroidApp) {
-  if let Some(path) = app.internal_data_path() {
-    skyshield_core::settings::set_data_home(path);
-  }
   android_logger::init_once(
     android_logger::Config::default()
       .with_max_level(log::LevelFilter::Info)
       .with_tag("skyshield-game"),
   );
+  if let Some(path) = app.internal_data_path() {
+    match query_launch_id(&app) {
+      Ok(id) => launch::set_android_launch(id),
+      Err(error) => log::warn!("failed to query Android launch identity: {error}"),
+    }
+    skyshield_core::settings::set_data_home(path);
+  }
   gpui_mobile::android::jni::install_panic_hook();
   skyshield_components::crash_reporting::install_abort_on_panic_hook();
   let _platform = gpui_mobile::android::jni::init_platform(&app);
@@ -177,6 +182,24 @@ fn install_ios_panic_log_hook() {
     log::error!(target: "startup", "PANIC: {info}");
     previous(info);
   }));
+}
+
+#[cfg(target_os = "android")]
+fn query_launch_id(app: &android_activity::AndroidApp) -> Result<i64, jni::errors::Error> {
+  use jni::{JavaVM, objects::JObject};
+
+  let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+  vm.attach_current_thread(|env| {
+    let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+    env
+      .call_method(
+        &activity,
+        jni::jni_str!("getLaunchId"),
+        jni::jni_sig!("()J"),
+        &[],
+      )?
+      .j()
+  })
 }
 
 #[cfg(target_os = "android")]

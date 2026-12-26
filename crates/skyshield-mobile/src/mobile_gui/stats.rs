@@ -195,7 +195,14 @@ impl MobileSkyShield {
                   )
                 }),
               ),
-          ),
+          )
+          .child(
+            div()
+              .font_family("Neboshchyt Pixel")
+              .text_size(px(23.0))
+              .child(t!("achievements.title").to_string()),
+          )
+          .child(super::achievements::grid(&self.app.achievements, palette)),
       )
       .into_any_element()
   }

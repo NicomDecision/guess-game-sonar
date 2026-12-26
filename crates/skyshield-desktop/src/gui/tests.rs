@@ -39,6 +39,7 @@ fn build(mut app: AppState, window: &mut Window, cx: &mut Context<SkyShieldApp>)
     loading: false,
     splash_frame: None,
     menu_frame: None,
+    toast_scheduled: None,
     initial_level: None,
     palette,
     palette_transition: None,
@@ -90,6 +91,46 @@ fn key_event(key: &'static str) -> KeyDownEvent {
     is_held: false,
     prefer_character_input: false,
   }
+}
+
+#[gpui::test]
+fn achievement_notification_is_shown_during_splash_and_transition(cx: &mut TestAppContext) {
+  cx.update(gpui_kit::init);
+  let (window, _, _, dir) = open(cx, Screen::Splash, "desktop-achievement-splash");
+  let mut visual = VisualTestContext::from_window(*window, cx);
+  window
+    .update(&mut visual, |game, _, cx| {
+      game.loading = true;
+      for _ in 0..100 {
+        game.app.achievements.record_launch();
+      }
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, cx| {
+      assert_eq!(
+        game.toast_scheduled,
+        Some(skyshield_core::achievements::AchievementId::GameLaunched100)
+      );
+      assert!(matches!(game.app.screen, Screen::Splash));
+      game
+        .app
+        .begin_transition(Screen::Menu { selected: 0 }, true);
+      cx.notify();
+    })
+    .unwrap();
+  draw(&mut visual);
+  window
+    .update(&mut visual, |game, _, _| {
+      assert_eq!(
+        game.toast_scheduled,
+        Some(skyshield_core::achievements::AchievementId::GameLaunched100)
+      );
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
 }
 
 #[gpui::test]

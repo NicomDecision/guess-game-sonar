@@ -13,6 +13,7 @@ use ratatui::{
 rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
 use rust_i18n::t;
+use skyshield_core::achievements::{AchievementId, Achievements, path_for_stats};
 use skyshield_core::app::{
   BUG_REPORT_URL, OLDBOI_URL, SITE_LABEL, SITE_URL, SUPPORT_SAVELIFE_URL, SUPPORT_U24_URL,
   VERSION_LABEL,
@@ -96,6 +97,9 @@ fn run_interactive(
     .as_deref()
     .map(MissionStats::load)
     .unwrap_or_default();
+  let mut achievements = Achievements::new(stats_path.as_deref().map(path_for_stats), &stats);
+  achievements.record_launch();
+  let mut achievement_scroll = 0usize;
   let settings_path = default_settings_path();
   let mut settings = settings_path
     .as_deref()
@@ -107,8 +111,10 @@ fn run_interactive(
   });
 
   let mut confirm_quit = false;
+  let mut confirm_reset = false;
   let mut focused = true;
   let mut audio = Audio::default();
+  let mut previous_notification = None;
 
   loop {
     audio.set_volumes(settings.music_volume, settings.effects_volume);
@@ -118,6 +124,7 @@ fn run_interactive(
     if let Screen::Mission(mission) = &mut screen {
       let previous = mission.state.phase();
       mission.state.tick(Instant::now());
+      achievements.observe_mission(&mission.state);
       mission.record(&mut stats, stats_path.as_deref());
       if settings.audio_enabled
         && let Some(cue) = mission.result_cue(previous)
@@ -133,7 +140,26 @@ fn run_interactive(
         link: None,
       };
     }
-    terminal.draw(|frame| draw(frame, &screen, &stats, &settings, mode, confirm_quit))?;
+    let notification = achievements.notification(Instant::now());
+    if notification_cue(
+      &mut previous_notification,
+      notification,
+      focused && settings.audio_enabled,
+    ) {
+      audio.play(Cue::Achievement);
+    }
+    terminal.draw(|frame| {
+      draw(frame, &screen, &stats, &settings, mode, confirm_quit);
+      if matches!(screen, Screen::Stats) && !confirm_quit {
+        draw_achievements(frame, &stats, &achievements, achievement_scroll, mode);
+      }
+      if let Some(id) = notification {
+        draw_achievement_notification(frame, id, mode);
+      }
+      if confirm_reset {
+        draw_reset_confirm(frame, mode);
+      }
+    })?;
 
     if !event::poll(Duration::from_millis(80))? {
       continue;
@@ -157,13 +183,19 @@ fn run_interactive(
       };
       continue;
     }
-    if confirm_quit {
+    if confirm_reset {
+      if handle_reset_key(
+        key.code,
+        &mut stats,
+        &mut achievements,
+        stats_path.as_deref(),
+      ) {
+        previous_notification = None;
+      }
+      confirm_reset = false;
+    } else if confirm_quit {
       match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
-          if let Screen::Mission(mission) = &mut screen {
-            mission.state.abandon(Instant::now());
-            mission.record(&mut stats, stats_path.as_deref());
-          }
           break;
         }
         _ => {
@@ -200,14 +232,26 @@ fn run_interactive(
         Screen::Loading(_) => {}
       }
     } else {
-      match handle_key(
+      if matches!(screen, Screen::Stats) {
+        handle_stats_key(key.code, &mut confirm_reset, &mut achievement_scroll);
+      }
+      let action = handle_key(
         &mut screen,
         &mut stats,
         &mut settings,
         stats_path.as_deref(),
         settings_path.as_deref(),
         key.code,
-      ) {
+      );
+      if let Screen::Mission(mission) = &screen {
+        achievements.observe_mission(&mission.state);
+        if matches!(mission.state.phase(), Phase::Finished(_))
+          && let Some(path) = stats_path.as_deref()
+        {
+          stats.save(path);
+        }
+      }
+      match action {
         KeyAction::Quit => break,
         KeyAction::Play(cue) if settings.audio_enabled => audio.play(cue),
         _ => {}
@@ -338,7 +382,7 @@ fn draw(
     }
     Screen::Mission(mission) => mission.draw(frame, area, mode),
     Screen::Stats => {
-      draw_stats(frame, area, stats, mode);
+      draw_stats(frame, area, stats, mode, false);
     }
     Screen::CustomSetup(setup) => setup.draw(frame, area, mode),
     Screen::Settings { selected } => {
@@ -582,6 +626,55 @@ fn popup_rect(area: Rect, width: u16, height: u16) -> Rect {
   }
 }
 
+fn handle_stats_key(code: KeyCode, confirm_reset: &mut bool, scroll: &mut usize) {
+  match code {
+    KeyCode::Char('r') | KeyCode::Char('R') => *confirm_reset = true,
+    KeyCode::Up => *scroll = scroll.saturating_sub(1),
+    KeyCode::Down => *scroll = (*scroll + 1).min(AchievementId::ALL.len() - 1),
+    _ => {}
+  }
+}
+
+fn handle_reset_key(
+  code: KeyCode,
+  stats: &mut MissionStats,
+  achievements: &mut Achievements,
+  path: Option<&std::path::Path>,
+) -> bool {
+  if !matches!(
+    code,
+    KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter
+  ) {
+    return false;
+  }
+  *stats = MissionStats::default();
+  if let Some(path) = path {
+    write_json_reset(path, stats);
+  }
+  achievements.reset();
+  true
+}
+
+fn draw_reset_confirm(frame: &mut Frame, mode: DisplayMode) {
+  let popup = popup_rect(frame.area(), 50, 7);
+  frame.render_widget(Clear, popup);
+  let text = format!(
+    "{}\n\nEnter: {}  Esc: {}",
+    t!("stats.reset_body"),
+    t!("stats.reset_confirm"),
+    t!("common.cancel")
+  );
+  frame.render_widget(
+    Paragraph::new(text).wrap(Wrap { trim: true }).block(
+      Block::default()
+        .title(t!("stats.reset_title").to_string())
+        .borders(Borders::ALL)
+        .border_set(mode.border_set()),
+    ),
+    popup,
+  );
+}
+
 fn draw_confirm(frame: &mut Frame, area: Rect, mode: DisplayMode) {
   let popup = popup_rect(area, 34, 5);
   frame.render_widget(Clear, popup);
@@ -602,7 +695,7 @@ fn handle_key(
   screen: &mut Screen,
   stats: &mut MissionStats,
   settings: &mut Settings,
-  stats_path: Option<&std::path::Path>,
+  _stats_path: Option<&std::path::Path>,
   settings_path: Option<&std::path::Path>,
   code: KeyCode,
 ) -> KeyAction {
@@ -665,14 +758,7 @@ fn handle_key(
       }
       _ => {}
     },
-    Screen::Stats => {
-      if matches!(code, KeyCode::Char('r') | KeyCode::Char('R')) {
-        *stats = MissionStats::default();
-        if let Some(path) = stats_path {
-          write_json_reset(path, stats);
-        }
-      }
-    }
+    Screen::Stats => {}
     Screen::CustomSetup(setup) => next_screen = setup.handle_key(code).map(mission_screen),
     Screen::Mission(mission) => match (mission.state.phase(), code) {
       (Phase::Finished(_), KeyCode::Char('y') | KeyCode::Enter) => {
@@ -687,7 +773,7 @@ fn handle_key(
       }
       (Phase::Playing, _) => {
         let cue = mission.handle_key(code, Instant::now());
-        mission.record(stats, stats_path);
+        mission.record(stats, None);
         return cue.map_or(KeyAction::Continue, KeyAction::Play);
       }
       _ => {}
@@ -759,9 +845,86 @@ fn open_external(url: &str) {
   let _ = result;
 }
 
+fn notification_cue(
+  previous: &mut Option<AchievementId>,
+  current: Option<AchievementId>,
+  effects_enabled: bool,
+) -> bool {
+  let play = current.is_some() && current != *previous && effects_enabled;
+  *previous = current;
+  play
+}
+
+fn achievement_name(id: AchievementId, achievements: &Achievements) -> String {
+  if id.is_secret() && !achievements.is_unlocked(id) {
+    return t!("achievements.secret.name").to_string();
+  }
+  let key = format!("achievements.{}.name", id.id());
+  t!(&key).to_string()
+}
+
+fn draw_achievements(
+  frame: &mut Frame,
+  stats: &MissionStats,
+  achievements: &Achievements,
+  scroll: usize,
+  mode: DisplayMode,
+) {
+  let area = frame.area();
+  frame.render_widget(Clear, area);
+  let short = area.height <= 14;
+  if short && scroll == 0 {
+    draw_stats(frame, area, stats, mode, true);
+    return;
+  }
+  let achievement_area = if short {
+    area
+  } else {
+    let chunks = Layout::vertical([Constraint::Length(12), Constraint::Min(0)]).split(area);
+    draw_stats(frame, chunks[0], stats, mode, false);
+    chunks[1]
+  };
+  let block = Block::default()
+    .title(format!(
+      "{} {}",
+      t!("achievements.title"),
+      if mode.unicode { "[↑↓]" } else { "[^v]" }
+    ))
+    .borders(Borders::ALL)
+    .border_set(mode.border_set());
+  let inner = block.inner(achievement_area);
+  frame.render_widget(block, achievement_area);
+  let lines = AchievementId::ALL
+    .iter()
+    .skip(if short { scroll - 1 } else { scroll })
+    .map(|&id| {
+      let marker = if achievements.is_unlocked(id) {
+        "[x]"
+      } else {
+        "[ ]"
+      };
+      Line::from(format!("{marker} {}", achievement_name(id, achievements)))
+    })
+    .collect::<Vec<_>>();
+  frame.render_widget(Paragraph::new(lines), inner);
+}
+
+fn draw_achievement_notification(frame: &mut Frame, id: AchievementId, mode: DisplayMode) {
+  let area = frame.area();
+  let popup = Rect::new(area.x, area.y, area.width.min(50), area.height.min(3));
+  frame.render_widget(Clear, popup);
+  let block = Block::default()
+    .title(t!("achievements.unlocked").to_string())
+    .borders(Borders::ALL)
+    .border_set(mode.border_set());
+  let key = format!("achievements.{}.name", id.id());
+  let label = t!(&key).to_string();
+  frame.render_widget(Paragraph::new(label).block(block), popup);
+}
+
 // Colour-coded table view of per-mission and overall statistics, in a wider
 // modal so columns stay aligned instead of wrapping onto the wrong row.
-fn draw_stats(frame: &mut Frame, area: Rect, stats: &MissionStats, mode: DisplayMode) {
+fn draw_stats(frame: &mut Frame, area: Rect, stats: &MissionStats, mode: DisplayMode, short: bool) {
   let header = Row::new(vec![
     Cell::from(""),
     Cell::from(t!("cli.stats_col_played").to_string()),
@@ -799,8 +962,18 @@ fn draw_stats(frame: &mut Frame, area: Rect, stats: &MissionStats, mode: Display
 
   let popup = popup_rect(area, 58, rows.len() as u16 + 6);
   frame.render_widget(Clear, popup);
+  let title = if short {
+    format!(
+      "{}  {} {}",
+      t!("stats.title"),
+      if mode.unicode { "[↓]" } else { "[v]" },
+      t!("achievements.title")
+    )
+  } else {
+    t!("stats.title").to_string()
+  };
   let block = Block::default()
-    .title(t!("stats.title").to_string())
+    .title(title)
     .borders(Borders::ALL)
     .border_set(mode.border_set());
   let inner = block.inner(popup);

@@ -414,7 +414,7 @@ impl MissionState {
     self.round.buttons = self.round.build_buttons_with(count, &mut self.rng);
   }
 
-  fn hit_outcome(&self) -> Option<Outcome> {
+  pub(crate) fn hit_outcome(&self) -> Option<Outcome> {
     if self.phase != Phase::HitFeedback {
       return None;
     }
@@ -479,6 +479,17 @@ impl MissionTotals {
 }
 
 impl MissionStats {
+  pub fn recorded_ids(&self) -> impl Iterator<Item = &str> {
+    self.records.keys().map(String::as_str)
+  }
+
+  pub(crate) fn achievement_records(&self) -> impl Iterator<Item = (&str, usize, Outcome)> + '_ {
+    self
+      .records
+      .iter()
+      .map(|(id, record)| (id.as_str(), record.hits, record.outcome))
+  }
+
   pub fn record(&mut self, mission: &MissionState) -> bool {
     let Phase::Finished(outcome) = mission.phase() else {
       return false;

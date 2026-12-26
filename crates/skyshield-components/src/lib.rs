@@ -3,6 +3,7 @@ rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 // Shared GPUI components and visual tokens for the desktop and mobile
 // frontends. This crate owns the palette, mission artwork, and reusable
 // controls; each frontend composes them into its own screens.
+pub mod achievements;
 pub mod controls;
 pub mod corner_links;
 pub mod crash_reporting;

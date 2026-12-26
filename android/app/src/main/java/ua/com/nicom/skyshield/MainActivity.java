@@ -15,14 +15,21 @@ import android.view.Window;
 import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import java.util.UUID;
 
 public final class MainActivity extends NativeActivity {
 
+  private static final String LAUNCH_ID = "launch_id";
   private final GestureBackToExit gestureBackToExit = new GestureBackToExit();
+  private long launchId;
   private OnBackInvokedCallback backCallback;
 
   @Override
   public void onCreate(Bundle savedInstanceState) {
+    launchId =
+      savedInstanceState != null && savedInstanceState.containsKey(LAUNCH_ID)
+        ? savedInstanceState.getLong(LAUNCH_ID)
+        : UUID.randomUUID().getMostSignificantBits();
     super.onCreate(savedInstanceState);
     setVolumeControlStream(AudioManager.STREAM_MUSIC);
     enableEdgeToEdge();
@@ -34,6 +41,16 @@ public final class MainActivity extends NativeActivity {
         backCallback
       );
     }
+  }
+
+  @Override
+  protected void onSaveInstanceState(Bundle outState) {
+    outState.putLong(LAUNCH_ID, launchId);
+    super.onSaveInstanceState(outState);
+  }
+
+  public long getLaunchId() {
+    return launchId;
   }
 
   // NativeActivity takes the window's input queue, so Java dispatchKeyEvent never

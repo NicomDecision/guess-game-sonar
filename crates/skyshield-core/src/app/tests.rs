@@ -5,6 +5,111 @@ fn app() -> AppState {
 }
 
 #[test]
+fn app_state_can_move_to_a_background_thread() {
+  fn assert_send<T: Send>() {}
+  assert_send::<AppState>();
+}
+
+#[test]
+fn shutdown_records_expired_mission_and_resets_streak() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-shutdown-streak-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("missions.json");
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));
+  app.start_game(Level::Easy, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert_eq!(app.guess_at(round(&app).secret, now), Some(Feedback::Hit));
+  app.advance_mission(now, true);
+  assert_eq!(app.achievements.victory_streak(), 1);
+  app.start_game(Level::Medium, false);
+  app.mark_playing_frame(now - Duration::from_secs(200));
+  drop(app);
+  let reloaded = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path));
+  assert_eq!(reloaded.achievements.victory_streak(), 0);
+  assert_eq!(reloaded.stats.totals(None).lost, 1);
+  drop(reloaded);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn final_hit_commits_achievements_without_skipping_feedback() {
+  let mut app = app();
+  app.start_game(Level::Easy, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  assert_eq!(app.guess_at(round(&app).secret, now), Some(Feedback::Hit));
+  assert_eq!(app.mission().unwrap().phase(), Phase::HitFeedback);
+  assert_eq!(app.achievements.victories(), 1);
+  assert!(
+    app
+      .achievements
+      .is_unlocked(crate::achievements::AchievementId::FlawlessVictory)
+  );
+  assert_eq!(app.stats.totals(None).completed(), 0);
+  app.advance_mission(now, true);
+  assert_eq!(app.outcome(), Some(Outcome::Won));
+  assert_eq!(app.achievements.victories(), 1);
+  assert_eq!(app.stats.totals(None).won, 1);
+}
+
+#[test]
+fn reset_during_final_hit_does_not_replay_victory() {
+  let mut app = app();
+  app.start_game(Level::Easy, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  app.guess_at(round(&app).secret, now);
+  assert_eq!(app.achievements.victories(), 1);
+  app.reset_stats();
+  app.advance_mission(now, true);
+  assert_eq!(app.achievements.victories(), 0);
+  assert_eq!(app.achievements.targets_destroyed(), 0);
+}
+
+#[test]
+fn shutdown_abandonment_preserves_streak() {
+  let dir = std::env::temp_dir().join(format!(
+    "skyshield-game-shutdown-abandon-{}",
+    std::process::id()
+  ));
+  let _ = std::fs::remove_dir_all(&dir);
+  let path = dir.join("missions.json");
+  let mut app = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path.clone()));
+  app.start_game(Level::Easy, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  app.guess_at(round(&app).secret, now);
+  app.advance_mission(now, true);
+  app.start_game(Level::Medium, false);
+  app.mark_playing_frame(now);
+  drop(app);
+  let reloaded = AppState::with_paths(Screen::Menu { selected: 0 }, None, Some(path));
+  assert_eq!(reloaded.achievements.victory_streak(), 1);
+  assert_eq!(reloaded.stats.totals(None).lost, 0);
+  drop(reloaded);
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn resetting_finished_mission_does_not_replay_achievement_events() {
+  let mut app = app();
+  app.start_game(Level::Easy, false);
+  let now = Instant::now();
+  app.mark_playing_frame(now);
+  app.guess_at(round(&app).secret, now);
+  app.advance_mission(now, true);
+  assert_eq!(app.achievements.victories(), 1);
+  app.reset_stats();
+  app.advance_mission(now, true);
+  assert_eq!(app.achievements.victories(), 0);
+  assert_eq!(app.achievements.targets_destroyed(), 0);
+}
+
+#[test]
 fn first_game_offers_tutorial_and_skip_persists_completion() {
   let dir = std::env::temp_dir().join(format!(
     "skyshield-game-tutorial-offer-{}",
