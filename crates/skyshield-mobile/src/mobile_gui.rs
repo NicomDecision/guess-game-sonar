@@ -91,6 +91,8 @@ pub struct MobileSkyShield {
   candidates_bounds: Rc<RefCell<Option<Bounds<Pixels>>>>,
   #[cfg(target_os = "android")]
   created_at: std::time::Instant,
+  #[cfg(target_os = "android")]
+  status_bar_style: Option<(u32, bool)>,
 }
 
 impl MobileSkyShield {
@@ -198,6 +200,8 @@ impl MobileSkyShield {
       candidates_bounds: Rc::new(RefCell::new(None)),
       #[cfg(target_os = "android")]
       created_at: std::time::Instant::now(),
+      #[cfg(target_os = "android")]
+      status_bar_style: None,
     };
     #[cfg(target_os = "ios")]
     log::info!(
@@ -650,15 +654,12 @@ impl Render for MobileSkyShield {
       }
     }
     #[cfg(target_os = "android")]
-    gpui_mobile::set_system_chrome(&gpui_mobile::SystemChromeStyle {
-      status_bar_color: Some(palette.background),
-      status_bar_style: if dark {
-        gpui_mobile::StatusBarContentStyle::Light
-      } else {
-        gpui_mobile::StatusBarContentStyle::Dark
-      },
-      navigation_bar_color: None,
-    });
+    {
+      let style = (palette.background, dark);
+      if self.status_bar_style != Some(style) && crate::set_status_bar_style(style.0, style.1) {
+        self.status_bar_style = Some(style);
+      }
+    }
 
     let top_pad = status_bar_inset() + 8.0;
     let viewport = window.viewport_size();

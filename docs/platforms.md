@@ -22,6 +22,8 @@ CI installs JDK 17 and 25; Gradle's daemon criteria request JDK 25. The Rust bui
 
 `android_main` exits when the event loop ends because GPUI cannot reinitialize for a recreated Activity. System back uses `OnBackInvokedCallback` on API 33+ and the native back key on API 26–32. It closes open pickers, the stats-reset confirmation and tutorial offer, or returns from secondary screens. On Home and gameplay (including tutorial and result overlays), it shows a toast and exits on a second press within two seconds. On API 26–32, the pinned GPUI key callback omits the native event timestamp: if its input loop stalls, presses more than two seconds apart can be processed together and incorrectly confirm exit. API 33+ timestamps the system callback. The edge-to-edge Rust UI pads itself by the reported inset.
 
+Android status-bar styling is currently an experimental workaround: Rust forwards changes to the Activity, which applies them on the UI thread and retries when the window attaches or regains focus. This is intended to avoid a possible platform thread-affinity issue; whether it fixes a reported Xiaomi HyperOS crash is unconfirmed. Validate on affected Xiaomi/HyperOS devices before treating it as a fix.
+
 ## iOS
 
 - Bundle ID: `ua.com.nicom.skyshield`. `ios/project.yml` generates the gitignored Xcode project and `Info.plist`; project, scheme and product are `SkyShield` (`SkyShield.app`).

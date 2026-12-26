@@ -29,6 +29,9 @@ public final class MainActivity extends NativeActivity {
   private long launchId;
   private OnBackInvokedCallback backCallback;
   private final BackLifecycle backLifecycle = new BackLifecycle();
+  private boolean statusBarStylePending;
+  private int statusBarColor;
+  private boolean statusBarDarkBackground;
 
   private native void nativeBack(long lifecycle, long pressedAt);
 
@@ -130,6 +133,61 @@ public final class MainActivity extends NativeActivity {
           View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
       );
     }
+  }
+
+  public void setStatusBarStyle(int color, boolean darkBackground) {
+    runOnUiThread(() -> {
+      if (isFinishing() || isDestroyed()) {
+        return;
+      }
+      statusBarColor = color;
+      statusBarDarkBackground = darkBackground;
+      statusBarStylePending = true;
+      applyStatusBarStyle();
+    });
+  }
+
+  @Override
+  public void onAttachedToWindow() {
+    super.onAttachedToWindow();
+    applyStatusBarStyle();
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean hasFocus) {
+    super.onWindowFocusChanged(hasFocus);
+    if (hasFocus) {
+      applyStatusBarStyle();
+    }
+  }
+
+  private void applyStatusBarStyle() {
+    if (!statusBarStylePending || isFinishing() || isDestroyed()) {
+      return;
+    }
+    Window window = getWindow();
+    window.setStatusBarColor(statusBarColor | 0xff000000);
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      android.view.WindowInsetsController controller =
+        window.getInsetsController();
+      if (controller == null) {
+        return;
+      }
+      int mask =
+        android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+      controller.setSystemBarsAppearance(
+        statusBarDarkBackground ? 0 : mask,
+        mask
+      );
+    } else {
+      View decor = window.getDecorView();
+      int flags = decor.getSystemUiVisibility();
+      int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+      decor.setSystemUiVisibility(
+        statusBarDarkBackground ? flags & ~mask : flags | mask
+      );
+    }
+    statusBarStylePending = false;
   }
 
   public void playHaptic(int cue) {

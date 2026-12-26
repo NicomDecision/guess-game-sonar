@@ -91,6 +91,30 @@ fn android_main(app: android_activity::AndroidApp) {
   std::process::exit(0);
 }
 
+#[cfg(target_os = "android")]
+fn set_status_bar_style(color: u32, dark_background: bool) -> bool {
+  use gpui_mobile::android::jni::{activity, with_env};
+  use jni::objects::JValue;
+
+  with_env(|env| {
+    let activity = activity(env)?;
+    let result = env.call_method(
+      &activity,
+      jni::jni_str!("setStatusBarStyle"),
+      jni::jni_sig!("(IZ)V"),
+      &[
+        JValue::Int(color as i32),
+        JValue::Bool(dark_background.into()),
+      ],
+    );
+    if result.is_err() && env.exception_check() {
+      env.exception_clear();
+    }
+    result.map(|_| ()).map_err(|error| error.to_string())
+  })
+  .is_ok()
+}
+
 #[cfg(any(target_os = "ios", feature = "test-support"))]
 #[derive(Clone, Copy, Default)]
 struct IosPreferences {
