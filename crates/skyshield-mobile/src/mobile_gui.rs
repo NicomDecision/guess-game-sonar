@@ -681,6 +681,7 @@ impl Render for MobileSkyShield {
       .child(
         div()
           .flex_1()
+          .min_h_0()
           .w_full()
           .flex()
           .flex_col()

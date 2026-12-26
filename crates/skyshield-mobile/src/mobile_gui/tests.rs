@@ -190,6 +190,76 @@ fn volume_sliders_keep_independent_values_and_persist_them(cx: &mut gpui::TestAp
 }
 
 #[gpui::test]
+fn settings_and_stats_scroll_with_touch_swipes(cx: &mut gpui::TestAppContext) {
+  use super::{AppState, MobileSkyShield, Screen};
+  use gpui::{TouchEvent, TouchId, TouchPhase, VisualTestContext, point, px, size};
+
+  cx.update(gpui_kit::init);
+  for screen in [Screen::Stats, Screen::Settings] {
+    let is_stats = matches!(screen, Screen::Stats);
+    let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+      let app = AppState::with_paths(screen, None, None);
+      MobileSkyShield::with_app(app, window, cx)
+    });
+    let mut visual = VisualTestContext::from_window(*window, cx);
+    let before = visual.update(|window, cx| {
+      let _ = window.draw(cx);
+      let scale = window.scale_factor();
+      window
+        .painted_quads()
+        .into_iter()
+        .find(|quad| {
+          let bounds = quad.bounds;
+          (bounds.left().0 - 12.0 * scale).abs() < 2.0
+            && (bounds.size.width.0 - 44.0 * scale).abs() < 2.0
+            && (bounds.size.height.0 - 44.0 * scale).abs() < 2.0
+        })
+        .expect("back button bounds")
+    });
+
+    for (phase, y) in [
+      (TouchPhase::Started, 450.0),
+      (TouchPhase::Moved, 434.0),
+      (TouchPhase::Ended, 434.0),
+    ] {
+      visual.simulate_event(TouchEvent {
+        id: TouchId(1),
+        phase,
+        position: point(px(160.0), px(y)),
+        predicted_position: None,
+        force: None,
+      });
+    }
+    visual.update(|window, cx| {
+      let _ = window.draw(cx);
+      let after = window
+        .painted_quads()
+        .into_iter()
+        .find(|quad| {
+          quad.bounds.left() == before.bounds.left()
+            && quad.bounds.size == before.bounds.size
+            && quad.background.as_solid() == before.background.as_solid()
+            && quad.border_color == before.border_color
+        })
+        .expect("back button remains visible after swipe");
+      assert!(
+        after.bounds.top() < before.bounds.top(),
+        "content did not move upward: before={:?}, after={:?}",
+        before.bounds,
+        after.bounds
+      );
+    });
+    window
+      .update(&mut visual, |game, _, _| {
+        assert!(matches!(game.app.screen, Screen::Stats) == is_stats);
+        assert!(matches!(game.app.screen, Screen::Stats | Screen::Settings));
+        assert!(game.app.transition.is_none());
+      })
+      .unwrap();
+  }
+}
+
+#[gpui::test]
 fn tapping_ambient_track_select_does_not_change_volume(cx: &mut gpui::TestAppContext) {
   use super::{AppState, MobileSkyShield, Screen};
   use gpui::{TouchEvent, TouchId, TouchPhase, VisualTestContext, point, px, size};

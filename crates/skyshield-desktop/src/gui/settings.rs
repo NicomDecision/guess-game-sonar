@@ -358,7 +358,7 @@ impl SkyShieldApp {
             rows
           }))
           .child(
-            setting_row(palette).py(px(8.0)).child(
+            div().py(px(8.0)).child(
               Button::new("settings-restart-tutorial")
                 .custom(
                   ButtonCustomVariant::new(cx)

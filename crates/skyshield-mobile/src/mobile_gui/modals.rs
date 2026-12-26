@@ -267,7 +267,9 @@ impl MobileSkyShield {
         t!("tutorial.next").to_string(),
         ActionButtonStyle::modal(palette)
           .full_width(true)
-          .hover_border(palette.accent),
+          .border(false)
+          .bg(palette.accent)
+          .text_color(on_fill_color(palette.accent)),
       )
       .on_click(cx.listener(|this, _, _, cx| {
         this.app.tutorial_next(Instant::now());
