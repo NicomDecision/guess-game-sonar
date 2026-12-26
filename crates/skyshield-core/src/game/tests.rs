@@ -25,9 +25,9 @@ fn limited_state(secret: u8, min: u8, max: u8, limit: usize) -> GameState {
 #[test]
 fn max_attempts_per_level() {
   assert_eq!(Level::Easy.max_attempts(), None);
-  assert_eq!(Level::Medium.max_attempts(), Some(10));
-  assert_eq!(Level::Hard.max_attempts(), Some(10));
-  assert_eq!(Level::Extreme.max_attempts(), Some(5));
+  assert_eq!(Level::Medium.max_attempts(), Some(24));
+  assert_eq!(Level::Hard.max_attempts(), Some(15));
+  assert_eq!(Level::Extreme.max_attempts(), Some(20));
 }
 
 #[test]
@@ -88,10 +88,17 @@ fn duplicate_guess_does_not_consume_try() {
 
 #[test]
 fn new_state_carries_level_limit() {
-  assert_eq!(GameState::new(Level::Medium).max_attempts, Some(10));
-  assert_eq!(GameState::new(Level::Hard).max_attempts, Some(10));
-  assert_eq!(GameState::new(Level::Extreme).max_attempts, Some(5));
+  assert_eq!(GameState::new(Level::Medium).max_attempts, Some(24));
+  assert_eq!(GameState::new(Level::Hard).max_attempts, Some(15));
+  assert_eq!(GameState::new(Level::Extreme).max_attempts, Some(20));
   assert_eq!(GameState::new(Level::Easy).max_attempts, None);
+}
+
+#[test]
+fn difficulty_meta_uses_preset_attempt_budget() {
+  assert!(Level::Medium.difficulty_meta().contains("24"));
+  assert!(Level::Hard.difficulty_meta().contains("15"));
+  assert!(Level::Extreme.difficulty_meta().contains("20"));
 }
 
 #[test]

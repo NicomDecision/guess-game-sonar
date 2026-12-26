@@ -1,15 +1,15 @@
 # Sky Shield game rules
 
-Rules live in `src/game.rs` and `src/game/mission.rs`; tests live beside them. No frontend reimplements them.
+Rules live in `crates/skyshield-core/src/game.rs` and `crates/skyshield-core/src/game/mission.rs`; tests live beside them. No frontend reimplements them.
 
 ## Missions
 
 | Mission     | Level   | Range | Targets | Shared attempts    | Clock                | Choices per turn                   |
 | ----------- | ------- | ----- | ------- | ------------------ | -------------------- | ---------------------------------- |
 | Training    | Easy    | 1–10  | 1       | Unlimited          | No limit (stopwatch) | 10                                 |
-| Patrol      | Medium  | 1–50  | 3       | 35                 | 3:00                 | 20                                 |
-| Night Watch | Hard    | 1–100 | 5       | 25                 | 2:00                 | 20                                 |
-| Last Line   | Extreme | 1–250 | 10      | 15                 | 1:30                 | 20                                 |
+| Patrol      | Medium  | 1–50  | 3       | 24                 | 3:00                 | 20                                 |
+| Night Watch | Hard    | 1–100 | 5       | 15                 | 2:00                 | 20                                 |
+| Last Line   | Extreme | 1–250 | 10      | 20                 | 1:30                 | 20                                 |
 | Custom      | —       | 1–255 | 1–48    | 1–250 or unlimited | 5–600 s or unlimited | 10, or 20 when span is at least 50 |
 
 `--level` selects a preset and skips the menu. Movement affects the radar presentation, not the secret.
