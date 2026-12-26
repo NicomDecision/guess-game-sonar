@@ -19,10 +19,20 @@ import java.util.UUID;
 
 public final class MainActivity extends NativeActivity {
 
+  static {
+    // NativeActivity loads its library through native code; Java JNI lookup needs it too.
+    System.loadLibrary("skyshield_game");
+  }
+
   private static final String LAUNCH_ID = "launch_id";
   private final GestureBackToExit gestureBackToExit = new GestureBackToExit();
   private long launchId;
   private OnBackInvokedCallback backCallback;
+  private final BackLifecycle backLifecycle = new BackLifecycle();
+
+  private native void nativeBack(long lifecycle, long pressedAt);
+
+  private native void clearPendingBack();
 
   @Override
   public void onCreate(Bundle savedInstanceState) {
@@ -35,12 +45,26 @@ public final class MainActivity extends NativeActivity {
     enableEdgeToEdge();
     // API 33+ routes both the back gesture and the nav-bar button here.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      backCallback = this::confirmBackPress;
+      backCallback = this::requestBack;
       getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
         OnBackInvokedDispatcher.PRIORITY_DEFAULT,
         backCallback
       );
     }
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    backLifecycle.resume();
+  }
+
+  @Override
+  protected void onPause() {
+    clearPendingBack();
+    backLifecycle.pause();
+    gestureBackToExit.reset();
+    super.onPause();
   }
 
   @Override
@@ -150,15 +174,49 @@ public final class MainActivity extends NativeActivity {
     }
   }
 
-  private void confirmBackPress() {
-    if (gestureBackToExit.shouldExit(SystemClock.elapsedRealtime())) {
-      finish();
-    } else {
-      Toast.makeText(
-        this,
-        "Press back again to exit",
-        Toast.LENGTH_SHORT
-      ).show();
+  private void requestBack() {
+    long pressedAt = SystemClock.elapsedRealtime();
+    long generation = backLifecycle.generation();
+    if (backLifecycle.accepts(generation)) {
+      nativeBack(generation, pressedAt);
     }
+  }
+
+  public void legacyBackKey() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+      // shortcut: GPUI drops the native event time; upgrade when its key callback exposes it.
+      long pressedAt = SystemClock.elapsedRealtime();
+      long generation = backLifecycle.generation();
+      runOnUiThread(() -> {
+        if (backLifecycle.accepts(generation)) {
+          nativeBack(generation, pressedAt);
+        }
+      });
+    }
+  }
+
+  public void completeBackPress(
+    long generation,
+    long pressedAt,
+    boolean exitCandidate
+  ) {
+    runOnUiThread(() -> {
+      if (
+        !backLifecycle.accepts(generation) || isFinishing() || isDestroyed()
+      ) {
+        return;
+      }
+      if (!exitCandidate) {
+        gestureBackToExit.reset();
+      } else if (gestureBackToExit.shouldExit(pressedAt)) {
+        finish();
+      } else {
+        Toast.makeText(
+          this,
+          "Press back again to exit",
+          Toast.LENGTH_SHORT
+        ).show();
+      }
+    });
   }
 }

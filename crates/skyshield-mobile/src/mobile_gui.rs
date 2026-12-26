@@ -113,6 +113,20 @@ impl MobileSkyShield {
     let app = AppState::with_paths(Screen::Splash, None, None);
     let mut this = Self::with_app(app, window, cx);
     this.loading = true;
+    #[cfg(target_os = "android")]
+    cx.spawn_in(window, async move |entity, cx| {
+      while let Some(event) = crate::back::next().await {
+        if entity
+          .update_in(cx, |this, window, cx| {
+            crate::back::handle(event, || !this.system_back(window, cx));
+          })
+          .is_err()
+        {
+          return;
+        }
+      }
+    })
+    .detach();
     cx.spawn_in(window, async move |entity, cx| {
       let mut app = cx
         .background_executor()
@@ -313,6 +327,29 @@ impl MobileSkyShield {
     } else {
       TRANSITION_DURATION
     }
+  }
+
+  #[cfg(any(target_os = "android", test))]
+  fn system_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    if gpui_kit::base::GlobalState::is_in_deferred_context(cx) {
+      if let Some(focus) = window.focused(cx) {
+        focus.dispatch_action(&gpui_kit::base::actions::Cancel, window, cx);
+      }
+    } else if self.confirm_stats_reset {
+      self.confirm_stats_reset = false;
+      cx.notify();
+    } else if self.app.tutorial_offer_pending() {
+      self.app.dismiss_tutorial_offer();
+      cx.notify();
+    } else {
+      self.finish_transition(cx);
+      match self.app.screen {
+        Screen::Settings => self.close_settings(cx),
+        Screen::Stats | Screen::CustomSetup(_) => self.show_menu(cx),
+        Screen::Splash | Screen::Menu { .. } | Screen::Playing => return false,
+      }
+    }
+    true
   }
 
   fn show_menu(&mut self, cx: &mut Context<Self>) {

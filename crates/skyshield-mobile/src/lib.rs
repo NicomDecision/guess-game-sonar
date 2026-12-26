@@ -5,6 +5,8 @@
 
 rust_i18n::i18n!("", backend = skyshield_locales::shared_backend());
 
+#[cfg(any(target_os = "android", test))]
+mod back;
 mod haptics;
 mod launch;
 mod mobile_gui;
@@ -73,7 +75,9 @@ fn android_main(app: android_activity::AndroidApp) {
     {
       // Replaces gpui-mobile's hardware-key bridge; the mobile UI has no text input.
       window.on_key_event(|event| {
-        if event.action == 0 {
+        if event.key_code == 4 && event.action == 1 {
+          back::legacy_key();
+        } else if event.action == 0 {
           volume::handle_key(event.key_code);
         }
       });

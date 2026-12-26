@@ -17,6 +17,82 @@ fn test_state(settings: PathBuf, stats: PathBuf) -> skyshield_core::app::AppStat
 }
 
 #[gpui::test]
+fn system_back_returns_through_screens_and_dismisses_overlays(cx: &mut gpui::TestAppContext) {
+  use super::{Level, MobileSkyShield, Screen};
+  use gpui::{px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("system-back");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    MobileSkyShield::with_app(test_state(settings, stats), window, cx)
+  });
+  window
+    .update(cx, |game, window, cx| {
+      cx.set_reduce_motion(true);
+      game.app.screen = Screen::Splash;
+      assert!(!game.system_back(window, cx));
+      game.app.screen = Screen::Menu { selected: 0 };
+      assert!(!game.system_back(window, cx));
+      game.app.screen = Screen::Stats;
+      game.confirm_stats_reset = true;
+      assert!(game.system_back(window, cx));
+      assert!(!game.confirm_stats_reset);
+      assert!(matches!(game.app.screen, Screen::Stats));
+      game.open_settings(cx);
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Stats));
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
+      game.app.screen = game.app.custom_setup_target().unwrap();
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
+      game.start_game(Level::Easy, cx);
+      assert!(game.app.tutorial_offer_pending());
+      assert!(game.system_back(window, cx));
+      assert!(!game.app.tutorial_offer_pending());
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
+      game.app.start_game(Level::Easy, false);
+      assert!(!game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Playing));
+      game.open_settings(cx);
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Playing));
+      cx.set_reduce_motion(false);
+      game.begin_transition(Screen::Stats, cx);
+      assert!(game.app.transition.is_some());
+      assert!(game.system_back(window, cx));
+      game.finish_transition(cx);
+      assert!(matches!(game.app.screen, Screen::Menu { .. }));
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
+fn system_back_from_settings_returns_to_custom_setup(cx: &mut gpui::TestAppContext) {
+  use super::{MobileSkyShield, Screen};
+  use gpui::{px, size};
+
+  cx.update(gpui_kit::init);
+  let (settings, stats, dir) = temp_paths("system-back-custom-settings");
+  let window = cx.open_window(size(px(320.0), px(600.0)), |window, cx| {
+    let mut app = test_state(settings, stats);
+    app.screen = app.custom_setup_target().unwrap();
+    MobileSkyShield::with_app(app, window, cx)
+  });
+  window
+    .update(cx, |game, window, cx| {
+      cx.set_reduce_motion(true);
+      game.open_settings(cx);
+      assert!(matches!(game.app.screen, Screen::Settings));
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::CustomSetup(_)));
+    })
+    .unwrap();
+  let _ = std::fs::remove_dir_all(dir);
+}
+
+#[gpui::test]
 fn achievement_notification_is_shown_during_splash_and_transition(cx: &mut gpui::TestAppContext) {
   use gpui::{VisualTestContext, px, size};
   use skyshield_core::achievements::AchievementId;
@@ -311,6 +387,19 @@ fn tapping_ambient_track_select_does_not_change_volume(cx: &mut gpui::TestAppCon
       px(select.center().y.0 / scale),
     ),
   );
+  visual.update(|window, cx| {
+    let _ = window.draw(cx);
+    assert!(gpui_kit::base::GlobalState::is_in_deferred_context(cx));
+  });
+  window
+    .update(&mut visual, |game, window, cx| {
+      assert!(game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Settings));
+    })
+    .unwrap();
+  visual.update(|_, cx| {
+    assert!(!gpui_kit::base::GlobalState::is_in_deferred_context(cx));
+  });
   let after = window
     .update(&mut visual, |game, _, _| {
       (
@@ -971,6 +1060,10 @@ fn tutorial_flow_renders_offer_spotlight_and_completion(cx: &mut gpui::TestAppCo
     );
     assert!(game.read(cx).app.settings.tutorial_completed);
     game.update(cx, |game, cx| {
+      assert!(!game.system_back(window, cx));
+      assert!(matches!(game.app.screen, Screen::Playing));
+      assert_eq!(game.app.tutorial_step(), Some(TutorialStep::Completed));
+      assert!(game.app.transition.is_none());
       game.finish_tutorial(cx);
       game.finish_transition(cx);
     });

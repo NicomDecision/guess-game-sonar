@@ -46,6 +46,6 @@ Bad input costs no attempt. CLI settings cover language, sound-effects/ambient t
 
 - Same screens and hierarchy as desktop; guesses are taps on the candidate grid, with the same 10/20 choice counts.
 - Header back button returns from Playing, Stats, Custom Setup and Settings; safe areas keep content clear of the status bar and bottom gesture area.
-- Android back gesture requires a second back swipe within two seconds to exit.
+- Android system back closes open pickers, the stats-reset confirmation and tutorial offer, or returns from secondary screens. Home and gameplay (including tutorial and result overlays) require a second back press within two seconds to exit.
 - Android supplies haptics where available; audio and haptics degrade to no-ops on unsupported hosts.
 - iOS forwards dark mode and reduce motion from Swift.
